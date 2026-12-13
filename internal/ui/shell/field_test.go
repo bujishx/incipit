@@ -544,7 +544,8 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 		{label: locales.ShowSettings(), foot: true},
 	}
 
-	wantX := state.laneRoom()/2 - settingsSize/2
+	wantX := state.fieldMargin(1260, 1)/2 - settingsSize/2
+	laneW := max(state.laneRoom(), wantX+settingsSize)
 	type anchor struct {
 		x, y, bottom float32
 	}
@@ -557,8 +558,8 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 		if abs(r.X-wantX) > 0.01 {
 			t.Fatalf("control %q X = %.2f, want %.2f", c.label, r.X, wantX)
 		}
-		if r.X < 0 || r.X+r.W > state.laneRoom() {
-			t.Fatalf("control %q (%v) outside field lane [0, %v]", c.label, r, state.laneRoom())
+		if r.X < 0 || r.X+r.W > laneW {
+			t.Fatalf("control %q (%v) outside field lane [0, %v]", c.label, r, laneW)
 		}
 		base[i] = anchor{x: r.X, y: r.Y, bottom: 850 - (r.Y + r.H)}
 	}
@@ -577,8 +578,8 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 				if abs(r.X-wantX) > 0.01 {
 					t.Fatalf("%dx%d: control %q X = %.2f, want %.2f", w, h, c.label, r.X, wantX)
 				}
-				if r.X < 0 || r.X+r.W > state.laneRoom() {
-					t.Fatalf("%dx%d: control %q (%v) outside field lane [0, %v]", w, h, c.label, r, state.laneRoom())
+				if r.X < 0 || r.X+r.W > laneW {
+					t.Fatalf("%dx%d: control %q (%v) outside field lane [0, %v]", w, h, c.label, r, laneW)
 				}
 				if c.foot {
 					gotBottom := float32(h) - (r.Y + r.H)

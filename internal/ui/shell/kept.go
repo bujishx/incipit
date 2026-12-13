@@ -127,15 +127,15 @@ const (
 	keptNotch, keptPull = 6, 6
 )
 
-// fieldLaneView draws the field lane at the left of the window h tall, as
+// fieldLaneView draws the field lane at the left of the window w by h, as
 // look stands the field, and the kept box over it.
-func (s *State) fieldLaneView(c *ui.Ctx, semantic theme.Theme, look stageLook, h float32, hidden, animate bool) {
+func (s *State) fieldLaneView(c *ui.Ctx, semantic theme.Theme, look stageLook, w, h float32, hidden, animate bool) {
 	k := s.Settings.UIFontSize / theme.DefaultUIFontSize
 	if hidden {
 		return
 	}
-	size, mid := settingsSize*k, s.laneRoom()/2
-	inset := mid - size/2
+	size, mid := settingsSize*k, s.fieldMargin(w, k)/2
+	inset := max(0, mid-size/2)
 	barH := titleLine(c)
 	homeTop := inset
 	if c.Env().TitleBar.Left > 0 {
@@ -144,7 +144,8 @@ func (s *State) fieldLaneView(c *ui.Ctx, semantic theme.Theme, look stageLook, h
 	trashTop := homeTop + size + 8*k
 	listTop := trashTop + size + 20*k
 	buttonsFoot := listTop + 2*size
-	lane := ui.Box(c).Float().InsetTop(0).InsetLeft(0).Size(ui.Px(s.laneRoom()), ui.Px(h)).
+	laneW := max(s.laneRoom(), inset+size)
+	lane := ui.Box(c).Float().InsetTop(0).InsetLeft(0).Size(ui.Px(laneW), ui.Px(h)).
 		Access(ui.Access{Role: input.RoleGroup, Label: locales.FieldLane()})
 	if look.Offset.X != 0 {
 		lane.TranslateX(look.Offset.X)

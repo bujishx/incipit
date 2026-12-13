@@ -26,9 +26,10 @@ func (s *State) laneShown() float32 {
 	return (laneWidth - fieldGap) * s.Settings.UIFontSize / theme.DefaultUIFontSize
 }
 
-// laneNamedRoom is the guaranteed smooth clearance between a window edge and the
-// field's outer columns, free of column-count jumps or 8px measure quantization.
-func (s *State) laneNamedRoom(w, k float32) float32 {
+// fieldMargin is the smooth clearance between a window edge and the field's
+// normal outer columns (the lane plus the field's horizontal gutter), free of
+// column-count jumps or 8px measure quantization.
+func (s *State) fieldMargin(w, k float32) float32 {
 	return min(w/2, s.laneRoom()+theme.DefaultLayout.ContentGutter*k)
 }
 
@@ -49,7 +50,7 @@ func (s *State) laneIcon(c *ui.Ctx, semantic theme.Theme, key string, icon compo
 		words += " " + thousands(count)
 	}
 	wordsW, _ := measureText(c, 0, words, text.Style{Family: theme.UIFontFamily, Size: size, Features: "tnum"})
-	named := inset+iconSize+gap+wordsW+4*k <= s.laneNamedRoom(w, k)
+	named := inset+iconSize+gap+wordsW+4*k <= s.fieldMargin(w, k)
 	var row ui.Handle
 	ui.Key(c, key, func() {
 		row = ui.Row(c).Float().InsetTop(rest.Y-24*k).Gap(gap).Align(ui.AlignStart, ui.AlignCenter).
