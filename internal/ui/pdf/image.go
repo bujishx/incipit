@@ -164,7 +164,7 @@ func (c *canvas) op(page affine, dr *Drawing, op RecordOp) {
 			}
 		}
 	case OpImage:
-		img, ok := dr.resolveImage(op.Image)
+		img, ok := dr.resolveOpImage(op)
 		if !ok {
 			return
 		}

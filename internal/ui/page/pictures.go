@@ -26,7 +26,8 @@ import (
 // ImageStore is the GPU or print image registry used to upload and release
 // decoded figure bitmaps. *ui.Ctx satisfies it directly.
 type ImageStore interface {
-	UploadImage(w, h int, rgba []byte) (gpu.ImageHandle, bool)
+	UploadImage(img image.Image) (gpu.ImageHandle, error)
+	UploadImageBytes(w, h int, data []byte, format gpu.TextureFormat) (gpu.ImageHandle, error)
 	DeleteImage(h gpu.ImageHandle) bool
 }
 
@@ -59,17 +60,37 @@ func (d *DecodedImage) HandleFor(store ImageStore) (gpu.ImageHandle, bool) {
 	}
 	d.mu.Unlock()
 
-	h, ok := store.UploadImage(d.W, d.H, d.RGBA)
-	if !ok {
+	h, err := store.UploadImageBytes(d.W, d.H, d.RGBA, gpu.TexFormatRGBA8Premul)
+	if err != nil || !h.Valid() {
 		return gpu.ImageHandle{}, false
 	}
 	d.mu.Lock()
+	if existing, ok := d.handles[store]; ok && existing.Valid() {
+		d.mu.Unlock()
+		store.DeleteImage(h)
+		return existing, true
+	}
 	if d.handles == nil {
 		d.handles = map[ImageStore]gpu.ImageHandle{}
 	}
 	d.handles[store] = h
 	d.mu.Unlock()
 	return h, true
+}
+
+func (d *DecodedImage) releaseStore(store ImageStore) {
+	if d == nil || store == nil {
+		return
+	}
+	d.mu.Lock()
+	h, ok := d.handles[store]
+	if ok {
+		delete(d.handles, store)
+	}
+	d.mu.Unlock()
+	if ok && h.Valid() {
+		store.DeleteImage(h)
+	}
 }
 
 func (d *DecodedImage) release() {
@@ -442,6 +463,25 @@ func (p *Pictures) decode(media string, entry *pictureEntry) {
 	p.mu.Unlock()
 	if wake != nil {
 		wake()
+	}
+}
+
+// ReleaseStore deletes and drops every GPU handle uploaded to store across
+// all cached pictures, unpinning destroyed views/stores.
+func (p *Pictures) ReleaseStore(store ImageStore) {
+	if p == nil || store == nil {
+		return
+	}
+	p.mu.Lock()
+	bitmaps := make([]*DecodedImage, 0, len(p.entries))
+	for _, entry := range p.entries {
+		if entry != nil && entry.bitmap != nil {
+			bitmaps = append(bitmaps, entry.bitmap)
+		}
+	}
+	p.mu.Unlock()
+	for _, bmp := range bitmaps {
+		bmp.releaseStore(store)
 	}
 }
 

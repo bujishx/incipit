@@ -47,6 +47,7 @@ type RecordOp struct {
 	TextPos        [2]float32
 	TextColorSpans []ui.TextColorSpan
 	Image          gpu.ImageHandle
+	ImageData      *ImageData
 	UV             geom.RectF
 }
 
@@ -280,7 +281,7 @@ func (r *Recorder) DrawSVG(doc *svg.Doc, dst geom.RectF, opts ...svg.DrawOptions
 }
 
 func (r *Recorder) DrawImage(dst geom.RectF, img gpu.ImageHandle, uv geom.RectF, tint ui.Color, radius float32) {
-	if r == nil || dst.W <= 0 || dst.H <= 0 || img.ID == 0 {
+	if r == nil || dst.W <= 0 || dst.H <= 0 || !img.Valid() {
 		return
 	}
 	if tint == (ui.Color{}) {
@@ -298,6 +299,30 @@ func (r *Recorder) DrawImage(dst geom.RectF, img gpu.ImageHandle, uv geom.RectF,
 		UV:    uv,
 		Color: c,
 		Image: img,
+	})
+}
+
+// DrawImageData records a CPU-side premultiplied RGBA8 image directly without
+// requiring a GPU ImageHandle.
+func (r *Recorder) DrawImageData(dst geom.RectF, img *ImageData, uv geom.RectF, tint ui.Color, radius float32) {
+	if r == nil || dst.W <= 0 || dst.H <= 0 || img == nil || img.W <= 0 || img.H <= 0 {
+		return
+	}
+	if tint == (ui.Color{}) {
+		tint = ui.RGBA(1, 1, 1, 1)
+	}
+	c := r.applyOpacity(tint)
+	if colorAlpha(c) <= 0 {
+		return
+	}
+	r.ops = append(r.ops, RecordOp{
+		Kind:      OpImage,
+		State:     r.state(),
+		Rect:      dst,
+		Radii:     [4]float32{radius, radius, radius, radius},
+		UV:        uv,
+		Color:     c,
+		ImageData: img,
 	})
 }
 

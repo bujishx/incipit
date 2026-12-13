@@ -52,7 +52,7 @@ type Drawing struct {
 }
 
 func (dr *Drawing) resolveImage(h gpu.ImageHandle) (*ImageData, bool) {
-	if dr == nil || h.ID == 0 {
+	if dr == nil || !h.Valid() {
 		return nil, false
 	}
 	if dr.LookupImage != nil {
@@ -61,6 +61,13 @@ func (dr *Drawing) resolveImage(h gpu.ImageHandle) (*ImageData, bool) {
 		}
 	}
 	return nil, false
+}
+
+func (dr *Drawing) resolveOpImage(op RecordOp) (*ImageData, bool) {
+	if op.ImageData != nil && op.ImageData.W > 0 && op.ImageData.H > 0 {
+		return op.ImageData, true
+	}
+	return dr.resolveImage(op.Image)
 }
 
 // Page is the paper and its margins, in points.
@@ -124,6 +131,7 @@ type Layout struct {
 	// outlines caches glyph paths for reuse between Write and Image.
 	outlinesMu sync.RWMutex
 	outlines   map[glyphKey][]text.PathSeg
+	outlineFn  func(*text.Font, uint32) []text.PathSeg
 	// scale is a DIP of the drawing in points.
 	scale float32
 	cuts  []cut
@@ -131,18 +139,26 @@ type Layout struct {
 
 // Lay lays d out on pages o.Page, its width fitted between the margins.
 func Lay(d *Drawing, o Options) (*Layout, error) {
+	return layWithOutline(d, o, text.GlyphPath)
+}
+
+func layWithOutline(d *Drawing, o Options, outlineFn func(*text.Font, uint32) []text.PathSeg) (*Layout, error) {
 	if o.Page.Width <= 0 {
 		o.Page = A4
 	}
 	if d == nil || d.Recorder == nil || d.Width <= 0 {
 		return nil, fmt.Errorf("pdf: nothing drawn")
 	}
+	if outlineFn == nil {
+		outlineFn = text.GlyphPath
+	}
 	width, height := o.Page.Text()
 	l := &Layout{
-		drawing:  d,
-		options:  o,
-		scale:    width / d.Width,
-		outlines: map[glyphKey][]text.PathSeg{},
+		drawing:   d,
+		options:   o,
+		scale:     width / d.Width,
+		outlines:  map[glyphKey][]text.PathSeg{},
+		outlineFn: outlineFn,
 	}
 	if tall := height / l.scale; o.Flow != nil {
 		l.cuts = o.Flow.cuts(tall)
@@ -152,8 +168,11 @@ func Lay(d *Drawing, o Options) (*Layout, error) {
 	if o.Foot != nil {
 		l.foot = o.Foot(len(l.cuts))
 	}
-	l.picture(d)
-	l.picture(l.foot)
+	out1, miss1 := l.picture(d)
+	out2, miss2 := l.picture(l.foot)
+	if out1+out2 == 0 && miss1+miss2 > 0 {
+		return nil, fmt.Errorf("pdf: text glyph outlining unavailable (%d visible non-color glyph(s) produced zero vector outlines)", miss1+miss2)
+	}
 	return l, nil
 }
 
@@ -224,7 +243,11 @@ func (l *Layout) outline(f *text.Font, id uint32) []text.PathSeg {
 	if segs, ok := l.outlines[k]; ok {
 		return segs
 	}
-	segs = text.GlyphPath(f, id)
+	fn := l.outlineFn
+	if fn == nil {
+		fn = text.GlyphPath
+	}
+	segs = fn(f, id)
 	if l.outlines == nil {
 		l.outlines = map[glyphKey][]text.PathSeg{}
 	}
@@ -834,7 +857,7 @@ func (d *document) drawText(c *content, op RecordOp, scale float32, fonts map[st
 // drawImage draws a picture, its pixels kept no finer than print needs:
 // 300 dots an inch at the size it stands.
 func (d *document) drawImage(c *content, dr *Drawing, op RecordOp, scale float32) {
-	img, ok := dr.resolveImage(op.Image)
+	img, ok := dr.resolveOpImage(op)
 	if !ok {
 		return
 	}
@@ -955,10 +978,16 @@ func shrink(img *ImageData, stride int, f float32) (int, int, []byte) {
 // write writes the document: its fonts and opacities, then every object
 // and the table that finds them.
 func (d *document) write(w io.Writer) error {
+	outlined, missing := 0, 0
 	for _, fs := range d.order {
 		for _, sub := range fs.subs {
-			d.setFont(fs.font, sub)
+			o, m := d.setFont(fs.font, sub)
+			outlined += o
+			missing += m
 		}
+	}
+	if outlined == 0 && missing > 0 {
+		return fmt.Errorf("pdf: text glyph outlining unavailable (%d visible non-color glyph(s) produced zero vector outlines)", missing)
 	}
 	var alphas strings.Builder
 	alphas.WriteString("<<")
@@ -1012,8 +1041,10 @@ func sortedAlphas(m map[uint8]string) []uint8 {
 }
 
 // setFont writes the Type 3 font of sub's glyphs, drawn from their
-// outlines, and the text each spells.
-func (d *document) setFont(font *text.Font, sub *subFont) {
+// outlines, and the text each spells. It reports how many glyphs had vector
+// outlines and how many visible non-color glyphs had neither an outline nor a
+// rasterized color picture.
+func (d *document) setFont(font *text.Font, sub *subFont) (outlined, missing int) {
 	var procs strings.Builder
 	var diffs strings.Builder
 	minX, minY, maxX, maxY := float32(0), float32(0), float32(0), float32(0)
@@ -1022,6 +1053,7 @@ func (d *document) setFont(font *text.Font, sub *subFont) {
 		segs := d.layout.outline(font, id)
 		gx0, gy0, gx1, gy1 := float32(0), float32(0), float32(0), float32(0)
 		if len(segs) > 0 {
+			outlined++
 			first := true
 			for _, seg := range segs {
 				var count int
@@ -1041,6 +1073,8 @@ func (d *document) setFont(font *text.Font, sub *subFont) {
 					gx0, gy0, gx1, gy1 = min(gx0, pt[0]), min(gy0, pt[1]), max(gx1, pt[0]), max(gy1, pt[1])
 				}
 			}
+		} else if _, hasPic := d.layout.pictures[glyphKey{font, id}]; !hasPic && !font.Color() && isVisibleGlyphText(sub.texts[i]) {
+			missing++
 		}
 		c.f("%s 0 %s %s %s %s d1\n", num(sub.widths[i]), num(gx0), num(gy0), num(gx1), num(gy1))
 		if len(segs) > 0 {
@@ -1060,6 +1094,7 @@ func (d *document) setFont(font *text.Font, sub *subFont) {
 	cmap := d.stream("", []byte(toUnicode(sub)))
 	d.set(sub.obj, fmt.Sprintf("<< /Type /Font /Subtype /Type3 /FontBBox [%s %s %s %s] /FontMatrix [%s 0 0 %s 0 0] /CharProcs <<%s >> /Encoding << /Type /Encoding /Differences [1%s] >> /FirstChar 1 /LastChar %d /Widths [%s] /ToUnicode %s /Resources << >> >>",
 		num(minX), num(minY), num(maxX), num(maxY), fine(1/emOf(font)), fine(1/emOf(font)), procs.String(), diffs.String(), len(sub.glyphs), widths, ref(cmap)))
+	return outlined, missing
 }
 
 // emOf is a font's size as the PDF sets it, in DIPs.

@@ -212,6 +212,12 @@ func intentChordsFor(intent vocab.Intent, platform Platform) []Chord {
 		}
 		switch in.Unit {
 		case vocab.ByGrapheme:
+			if p == PlatformDarwin {
+				if back {
+					return []Chord{NewChord("left", ModifiersNone), NewChord("b", ModifiersControl)}
+				}
+				return []Chord{NewChord("right", ModifiersNone), NewChord("f", ModifiersControl)}
+			}
 			return []Chord{NewChord(key, ModifiersNone)}
 		case vocab.ByWord:
 			if p == PlatformDarwin {
@@ -243,8 +249,14 @@ func intentChordsFor(intent vocab.Intent, platform Platform) []Chord {
 	case vocab.VisualMove:
 		switch in.Dir {
 		case vocab.Up:
+			if p == PlatformDarwin {
+				return []Chord{NewChord("up", ModifiersNone), NewChord("p", ModifiersControl)}
+			}
 			return []Chord{NewChord("up", ModifiersNone)}
 		case vocab.Down:
+			if p == PlatformDarwin {
+				return []Chord{NewChord("down", ModifiersNone), NewChord("n", ModifiersControl)}
+			}
 			return []Chord{NewChord("down", ModifiersNone)}
 		case vocab.LineStart:
 			if p == PlatformDarwin {
@@ -257,8 +269,14 @@ func intentChordsFor(intent vocab.Intent, platform Platform) []Chord {
 			}
 			return []Chord{NewChord("end", ModifiersNone)}
 		case vocab.PageUp:
+			if p == PlatformDarwin {
+				return []Chord{NewChord("pageup", ModifiersNone), NewChord("pageup", ModifiersAlt)}
+			}
 			return []Chord{NewChord("pageup", ModifiersNone)}
 		case vocab.PageDown:
+			if p == PlatformDarwin {
+				return []Chord{NewChord("pagedown", ModifiersNone), NewChord("pagedown", ModifiersAlt)}
+			}
 			return []Chord{NewChord("pagedown", ModifiersNone)}
 		}
 	case vocab.Delete:
@@ -266,7 +284,13 @@ func intentChordsFor(intent vocab.Intent, platform Platform) []Chord {
 		switch in.Unit {
 		case vocab.ByGrapheme:
 			if back {
+				if p == PlatformDarwin {
+					return []Chord{NewChord("backspace", ModifiersNone), NewChord("h", ModifiersControl)}
+				}
 				return []Chord{NewChord("backspace", ModifiersNone)}
+			}
+			if p == PlatformDarwin {
+				return []Chord{NewChord("delete", ModifiersNone), NewChord("d", ModifiersControl)}
 			}
 			return []Chord{NewChord("delete", ModifiersNone)}
 		case vocab.ByWord:

@@ -35,11 +35,17 @@ func (p glyphPicture) rectAt(gx, gy float32) rectF {
 	return box
 }
 
+func isVisibleGlyphText(txt string) bool {
+	return strings.ContainsFunc(txt, unicode.IsGraphic) && strings.TrimSpace(txt) != ""
+}
+
 // picture reads the pictures of d's glyphs that have no outline and are seen,
 // and pre-warms all glyph outlines so concurrent Layout.Image calls only read.
-func (l *Layout) picture(d *Drawing) {
+// It returns how many visible glyphs produced vector outlines and how many
+// visible non-color glyphs produced neither an outline nor a color picture.
+func (l *Layout) picture(d *Drawing) (outlined, missing int) {
 	if d == nil || d.Recorder == nil {
-		return
+		return 0, 0
 	}
 	sys := d.TextSystem
 	if sys == nil {
@@ -58,31 +64,40 @@ func (l *Layout) picture(d *Drawing) {
 				if g.Object || g.Font == nil {
 					continue
 				}
+				if colorAlpha(glyphColor(op, line.GlyphCluster(g))) <= 0 {
+					continue
+				}
 				k := glyphKey{g.Font, g.ID}
 				segs := l.outline(g.Font, g.ID)
 				if len(segs) > 0 {
-					continue
-				}
-				if _, ok := l.pictures[k]; ok || tried[k] {
+					outlined++
 					continue
 				}
 				txt := glyphText(lay, line, g)
-				if !strings.ContainsFunc(txt, unicode.IsGraphic) || strings.TrimSpace(txt) == "" {
+				if !isVisibleGlyphText(txt) {
 					continue
 				}
-				tried[k] = true
-				pic := readGlyph(sys, g.Font, g.ID, l.nextPictureID)
-				if pic.data == nil {
+				if _, ok := l.pictures[k]; ok {
 					continue
 				}
-				l.nextPictureID++
-				if l.pictures == nil {
-					l.pictures = map[glyphKey]glyphPicture{}
+				if !tried[k] {
+					tried[k] = true
+					if pic := readGlyph(sys, g.Font, g.ID, l.nextPictureID); pic.data != nil {
+						l.nextPictureID++
+						if l.pictures == nil {
+							l.pictures = map[glyphKey]glyphPicture{}
+						}
+						l.pictures[k] = pic
+						continue
+					}
 				}
-				l.pictures[k] = pic
+				if !g.Font.Color() {
+					missing++
+				}
 			}
 		}
 	}
+	return outlined, missing
 }
 
 func glyphText(lay *text.Layout, line *text.Line, g text.Glyph) string {

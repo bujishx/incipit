@@ -439,7 +439,8 @@ func (lc *layoutCache) layStack(u *unitLayout, p *present.Presentation, comp *po
 			if s.cardFormula != 0 {
 				reserve = cardPillRoom(m)
 			}
-			fitCard(s, u.surfaces[0], m, width, reserve)
+			owner, _ := cardOwner(u, s.anchor)
+			fitCardIn(s, owner, m, 0, width, reserve)
 			y += cardPad(m) / 2
 			s.y = y + cardPad(m)/2
 			y += s.h + cardPad(m)*1.5
@@ -466,25 +467,46 @@ const panelAcross = 1.6
 // cardMin is the least a card's text is given, in body sizes.
 const cardMin = 8
 
-// fitCard sizes an open card to its text, with room to type on and any
-// trailing pill room, and puts it under its box, kept inside the column
+// cardOwner finds the non-card surface and inline node in u anchored by anchor.
+func cardOwner(u *unitLayout, anchor doc.ID) (*surfaceLayout, *doc.Node) {
+	if u == nil {
+		return nil, nil
+	}
+	for _, s := range u.surfaces {
+		if s.card {
+			continue
+		}
+		for _, sg := range s.segs {
+			if sg.kind == segBox && sg.node != nil && sg.node.ID() == anchor {
+				return s, sg.node
+			}
+		}
+	}
+	return nil, nil
+}
+
+// fitCardIn sizes an open card to its text, with room to type on and any
+// trailing pill room, and puts it under its box, kept inside [left, right]
 // (§14.1's card host).
-func fitCard(s, main *surfaceLayout, m Metrics, width, reserve float32) {
+func fitCardIn(s, main *surfaceLayout, m Metrics, left, right, reserve float32) {
 	natural := float32(0)
 	for _, l := range s.layout.Lines() {
 		natural = max(natural, l.Rect.W)
 	}
-	s.w = min(max(natural+m.Body+reserve, m.Body*cardMin), width-2*cardPad(m))
-	x := cardPad(m)
-	for i, sg := range main.segs {
-		if sg.kind == segBox && sg.node != nil && sg.node.ID() == s.anchor {
-			if r, ok := main.objectRect(i); ok {
-				x = main.x + r.X
+	avail := max(right-left-2*cardPad(m), 1)
+	s.w = min(max(natural+m.Body+reserve, min(m.Body*cardMin, avail)), avail)
+	x := left + cardPad(m)
+	if main != nil {
+		for i, sg := range main.segs {
+			if sg.kind == segBox && sg.node != nil && sg.node.ID() == s.anchor {
+				if r, ok := main.objectRect(i); ok {
+					x = main.x + r.X
+				}
+				break
 			}
-			break
 		}
 	}
-	s.x = max(min(x, width-s.w-cardPad(m)), cardPad(m))
+	s.x = max(min(x, right-s.w-cardPad(m)), left+cardPad(m))
 }
 
 // boxPad is the room either side of a box's text.

@@ -115,6 +115,28 @@ func systemKeyIntent(ev *ui.InputEvent, platform keymap.Platform) (vocab.Intent,
 	return nil, false
 }
 
+func systemKeyCommand(ev *ui.InputEvent, platform keymap.Platform) (string, bool) {
+	resolved := platform
+	if resolved == keymap.PlatformCurrent {
+		resolved = keymap.CurrentPlatform()
+	}
+	sev := *ev
+	sev.Kind = ui.EventKeyDown
+	for _, chord := range keymap.EventChords(sev, resolved) {
+		switch chord {
+		case keymap.NewChord("c", keymap.ModifiersPrimary):
+			return "copy", true
+		case keymap.NewChord("x", keymap.ModifiersPrimary):
+			return "cut", true
+		case keymap.NewChord("v", keymap.ModifiersPrimary):
+			return "paste", true
+		case keymap.NewChord("v", keymap.ModifiersPrimary|keymap.ModifiersShift):
+			return "pasteAndMatchStyle", true
+		}
+	}
+	return "", false
+}
+
 // run sends an intent with the host answers it carries: the geometry of a
 // visual move and the clipboard of a paste or a cut.
 func (el *Element) run(in vocab.Intent, at time.Time) bool {

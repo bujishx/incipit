@@ -69,9 +69,33 @@ func TestPlatformEditingDefaults(t *testing.T) {
 		{NewChord("backspace", ModifiersPrimary), "core.deleteToStart"},
 		{NewChord("delete", ModifiersPrimary), "core.deleteToEnd"},
 		{NewChord("k", ModifiersControl), "core.deleteToEnd"},
+		{NewChord("b", ModifiersControl), "core.left"},
+		{NewChord("f", ModifiersControl), "core.right"},
+		{NewChord("p", ModifiersControl), "core.up"},
+		{NewChord("n", ModifiersControl), "core.down"},
+		{NewChord("h", ModifiersControl), "core.deleteBackward"},
+		{NewChord("d", ModifiersControl), "core.deleteForward"},
+		{NewChord("pageup", ModifiersAlt), "core.pageUp"},
+		{NewChord("pagedown", ModifiersAlt), "core.pageDown"},
 	} {
 		if got := mac.CommandsFor(tc.chord); !slices.Contains(got, tc.want) {
 			t.Errorf("PlatformDarwin %s runs %v, want %s", tc.chord, got, tc.want)
+		}
+	}
+
+	// Ensure macOS-only Emacs/Option bindings are not leaked onto PlatformOther.
+	for _, chord := range []Chord{
+		NewChord("b", ModifiersControl),
+		NewChord("f", ModifiersControl),
+		NewChord("p", ModifiersControl),
+		NewChord("n", ModifiersControl),
+		NewChord("h", ModifiersControl),
+		NewChord("d", ModifiersControl),
+		NewChord("pageup", ModifiersAlt),
+		NewChord("pagedown", ModifiersAlt),
+	} {
+		if got := other.CommandsFor(chord); len(got) != 0 {
+			t.Errorf("PlatformOther %s unexpectedly runs %v", chord, got)
 		}
 	}
 

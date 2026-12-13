@@ -656,3 +656,84 @@ func TestPlatformRedoKeyIntents(t *testing.T) {
 		}
 	}
 }
+
+func TestSystemKeyCommand(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		platform keymap.Platform
+		mods     input.Modifiers
+		key      input.Key
+		want     string
+	}{
+		{"linux_ctrl_c", keymap.PlatformOther, input.ModCtrl, input.KeyC, "copy"},
+		{"linux_ctrl_x", keymap.PlatformOther, input.ModCtrl, input.KeyX, "cut"},
+		{"linux_ctrl_v", keymap.PlatformOther, input.ModCtrl, input.KeyV, "paste"},
+		{"linux_ctrl_shift_v", keymap.PlatformOther, input.ModCtrl | input.ModShift, input.KeyV, "pasteAndMatchStyle"},
+		{"mac_cmd_c", keymap.PlatformDarwin, input.ModSuper, input.KeyC, "copy"},
+		{"mac_cmd_x", keymap.PlatformDarwin, input.ModSuper, input.KeyX, "cut"},
+		{"mac_cmd_v", keymap.PlatformDarwin, input.ModSuper, input.KeyV, "paste"},
+		{"mac_cmd_shift_v", keymap.PlatformDarwin, input.ModSuper | input.ModShift, input.KeyV, "pasteAndMatchStyle"},
+		{"linux_ctrl_alt_v_ignored", keymap.PlatformOther, input.ModCtrl | input.ModAlt, input.KeyV, ""},
+		{"plain_c_ignored", keymap.PlatformOther, 0, input.KeyC, ""},
+	} {
+		got, ok := systemKeyCommand(&ui.InputEvent{Kind: ui.EventKeyDown, Mods: tc.mods, Key: tc.key}, tc.platform)
+		if (tc.want == "") == ok || got != tc.want {
+			t.Errorf("%s: got (%q, %v), want (%q, %v)", tc.name, got, ok, tc.want, tc.want != "")
+		}
+	}
+}
+
+func TestElementReduceMotionCallback(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	if el.reduceMotionActive() {
+		t.Fatal("default reduceMotionActive() = true, want false")
+	}
+	reduced := true
+	el.ReduceMotion = func() bool { return reduced }
+	if !el.reduceMotionActive() {
+		t.Fatal("reduceMotionActive() = false with ReduceMotion()=true, want true")
+	}
+	reduced = false
+	if el.reduceMotionActive() {
+		t.Fatal("reduceMotionActive() = true with ReduceMotion()=false, want false")
+	}
+	el.reduceMotion = true
+	if !el.reduceMotionActive() {
+		t.Fatal("reduceMotionActive() = false with OS reduceMotion=true, want true")
+	}
+}
+
+func TestMacOSEmacsBindingsAndShiftExtensions(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	prog := el.Editor.Engine.Program()
+	el.Keys = keymap.Default(keymap.DeclaredFor(prog.Catalog(), keymap.PlatformDarwin))
+	for _, tc := range []struct {
+		name string
+		mods input.Modifiers
+		key  input.Key
+		want vocab.Intent
+	}{
+		{"ctrl_b", input.ModCtrl, input.KeyB, vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}},
+		{"ctrl_shift_b", input.ModCtrl | input.ModShift, input.KeyB, vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward, Extend: true}},
+		{"ctrl_f", input.ModCtrl, input.KeyF, vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Forward}},
+		{"ctrl_shift_f", input.ModCtrl | input.ModShift, input.KeyF, vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Forward, Extend: true}},
+		{"ctrl_p", input.ModCtrl, input.KeyP, vocab.VisualMove{Dir: vocab.Up}},
+		{"ctrl_shift_p", input.ModCtrl | input.ModShift, input.KeyP, vocab.VisualMove{Dir: vocab.Up, Extend: true}},
+		{"ctrl_n", input.ModCtrl, input.KeyN, vocab.VisualMove{Dir: vocab.Down}},
+		{"ctrl_shift_n", input.ModCtrl | input.ModShift, input.KeyN, vocab.VisualMove{Dir: vocab.Down, Extend: true}},
+		{"ctrl_h", input.ModCtrl, input.KeyH, vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward}},
+		{"ctrl_d", input.ModCtrl, input.KeyD, vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Forward}},
+		{"opt_pageup", input.ModAlt, input.KeyPageUp, vocab.VisualMove{Dir: vocab.PageUp}},
+		{"opt_shift_pageup", input.ModAlt | input.ModShift, input.KeyPageUp, vocab.VisualMove{Dir: vocab.PageUp, Extend: true}},
+		{"opt_pagedown", input.ModAlt, input.KeyPageDown, vocab.VisualMove{Dir: vocab.PageDown}},
+		{"opt_shift_pagedown", input.ModAlt | input.ModShift, input.KeyPageDown, vocab.VisualMove{Dir: vocab.PageDown, Extend: true}},
+	} {
+		in, ok := el.keyIntentFor(&ui.InputEvent{Kind: ui.EventKeyDown, Mods: tc.mods, Key: tc.key}, keymap.PlatformDarwin)
+		if !ok || in != tc.want {
+			t.Errorf("%s: got (%#v, %v), want (%#v, true)", tc.name, in, ok, tc.want)
+		}
+	}
+}

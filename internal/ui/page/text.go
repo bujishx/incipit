@@ -419,8 +419,8 @@ func (el *Element) paintSurfaceText(p components.VectorPainter, s *surfaceLayout
 		var pc ui.Color
 		switch {
 		case c == invisible:
-			pc = ui.Color{}
-		case c == (ui.Color{}):
+			pc = ui.Transparent()
+		case c.IsZero():
 			continue
 		default:
 			pc = c

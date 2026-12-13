@@ -18,6 +18,7 @@ import (
 	"github.com/ekesti/etch/gfx/geom"
 	"github.com/ekesti/etch/gfx/text"
 	"github.com/ekesti/etch/sys/input"
+	"github.com/ekesti/etch/sys/menu"
 	"github.com/ekesti/etch/sys/transfer"
 	"github.com/ekesti/etch/ui"
 )
@@ -64,6 +65,9 @@ type Element struct {
 	OnScroll func() bool
 	// Inactive disables focusing and caret breathing while the page is offscreen.
 	Inactive bool
+	// ReduceMotion, when set, augments the OS reduced-motion preference so
+	// in-app motion controls disable page animations and caret breathing.
+	ReduceMotion func() bool
 
 	cachedTheme   theme.Theme
 	cachedPresent present.Theme
@@ -223,6 +227,10 @@ func (el *Element) wake() {
 	if el != nil && el.rev != nil {
 		el.rev.Touch()
 	}
+}
+
+func (el *Element) reduceMotionActive() bool {
+	return el.reduceMotion || (el.ReduceMotion != nil && el.ReduceMotion())
 }
 
 // Focus gives the page the keyboard focus in the next frame.
@@ -432,7 +440,7 @@ func (el *Element) View(c *ui.Ctx) {
 	nowFn := func() time.Time { return time.Unix(0, 0).Add(c.Now()) }
 	el.nowFn = nowFn
 	el.reduceMotion = c.Env().Preferences.ReduceMotion
-	el.animate = !el.reduceMotion
+	el.animate = !el.reduceMotionActive()
 	el.canLookUp = c.CanShowDefinition()
 	ed.setWake(el.wake)
 	ed.clock = nowFn
@@ -654,6 +662,13 @@ func (el *Element) View(c *ui.Ctx) {
 						if in, ok := el.keyIntent(ev); ok && el.run(in, at) {
 							reqFrame()
 							ev.StopPropagation()
+							return
+						}
+						if !menu.AppMenuSupported() {
+							if cmd, ok := systemKeyCommand(ev, keymap.PlatformCurrent); ok && el.command(cmd, at) {
+								reqFrame()
+								ev.StopPropagation()
+							}
 						}
 					},
 					OnCommand: func(ev *ui.InputEvent) {
@@ -688,7 +703,7 @@ func (el *Element) View(c *ui.Ctx) {
 								}
 								el.viewport = r
 								prevScroll := el.scroll
-								el.paintAt(p, r, focused, time.Unix(0, 0).Add(p.Now()), !el.reduceMotion)
+								el.paintAt(p, r, focused, time.Unix(0, 0).Add(p.Now()), !el.reduceMotionActive())
 								if el.tools.shown && (el.viewMoving || el.acrossMoving) {
 									el.wake()
 								} else if el.OnScroll != nil && el.scroll != prevScroll && el.OnScroll() {
@@ -722,7 +737,7 @@ func (el *Element) View(c *ui.Ctx) {
 								}
 							})
 					})
-					caretBreathActive := focused && !el.reduceMotion && ed.deco.Composition == nil && el.textGesture() == nil
+					caretBreathActive := focused && !el.reduceMotionActive() && ed.deco.Composition == nil && el.textGesture() == nil
 					if caretBreathActive {
 						sel := el.shownSelection()
 						caretBreathActive = sel.Kind == doc.SelectText && sel.IsCollapsed()
@@ -931,6 +946,11 @@ func (el *Element) handle(ev *ui.InputEvent) bool {
 		}
 		if in, ok := el.keyIntent(ev); ok && el.run(in, at) {
 			return true
+		}
+		if !menu.AppMenuSupported() {
+			if cmd, ok := systemKeyCommand(ev, keymap.PlatformCurrent); ok {
+				return el.command(cmd, at)
+			}
 		}
 		return false
 	case ui.EventCommand:

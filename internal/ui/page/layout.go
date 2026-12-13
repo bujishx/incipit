@@ -158,7 +158,7 @@ func (d deco) same(o deco) bool {
 }
 
 // invisible paints nothing; a zero color would take the layout's default.
-var invisible = ui.PremulRGBA(1, 0, 0, 0)
+var invisible = ui.Transparent()
 
 // surfaceHint is a virtual hint drawn beside a surface's marker without
 // holding stops or taking text room.

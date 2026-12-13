@@ -226,12 +226,13 @@ func objectRow(r text.Rect, radius float32) decoRow {
 // in for: the inline object its card hangs from, or its block object.
 // Whatever paints or points at a place in that surface goes there.
 func standIn(u *unitLayout, s *surfaceLayout) text.Rect {
-	if s.card && len(u.surfaces) > 0 {
-		main := u.surfaces[0]
-		for i, sg := range main.segs {
-			if sg.kind == segBox && sg.node != nil && sg.node.ID() == s.anchor {
-				if r, ok := inlineOutline(u, main, i); ok {
-					return r
+	if s.card {
+		if owner, _ := cardOwner(u, s.anchor); owner != nil {
+			for i, sg := range owner.segs {
+				if sg.kind == segBox && sg.node != nil && sg.node.ID() == s.anchor {
+					if r, ok := inlineOutline(u, owner, i); ok {
+						return r
+					}
 				}
 			}
 		}

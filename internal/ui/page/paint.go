@@ -30,7 +30,7 @@ func rectFs(rs []text.Rect) []geom.RectF {
 }
 
 func (el *Element) paint(p components.VectorPainter, r text.Rect, focused bool) {
-	el.paintAt(p, r, focused, el.viewFrameNow(), !el.reduceMotion)
+	el.paintAt(p, r, focused, el.viewFrameNow(), !el.reduceMotionActive())
 }
 
 func (el *Element) paintAt(p components.VectorPainter, r text.Rect, focused bool, now time.Time, animate bool) {
@@ -251,7 +251,7 @@ func (el *Element) paintCaretInViewAt(p components.VectorPainter, r text.Rect, f
 		return
 	}
 	el.caretMoving = false
-	animate := !el.reduceMotion
+	animate := !el.reduceMotionActive()
 	// The caret is drawn over the page at the page's offset: it is drawn
 	// again as long as either moves, or it stays where the page was as
 	// the page's glide runs on after the caret's ends.
@@ -269,7 +269,7 @@ func (el *Element) paintCaretInViewAt(p components.VectorPainter, r text.Rect, f
 
 func (el *Element) caretBreathes(view text.Rect, focused bool) bool {
 	ed := el.Editor
-	if !focused || el.still || el.reduceMotion || ed == nil || ed.deco.Composition != nil || el.textGesture() != nil {
+	if !focused || el.still || el.reduceMotionActive() || ed == nil || ed.deco.Composition != nil || el.textGesture() != nil {
 		return false
 	}
 	sel := el.shownSelection()

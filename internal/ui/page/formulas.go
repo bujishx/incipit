@@ -305,13 +305,9 @@ const partDialect part = "dialect"
 func cardPillRoom(m Metrics) float32 { return m.Body * 3.2 }
 
 func inlineFormulaNode(u *unitLayout, anchor doc.ID) *doc.Node {
-	if u == nil || len(u.surfaces) == 0 {
-		return nil
-	}
-	for _, sg := range u.surfaces[0].segs {
-		if sg.kind == segBox && sg.node != nil && sg.node.ID() == anchor && sg.node.Kind() == profile.Formula {
-			return sg.node
-		}
+	_, node := cardOwner(u, anchor)
+	if node != nil && node.Kind() == profile.Formula {
+		return node
 	}
 	return nil
 }

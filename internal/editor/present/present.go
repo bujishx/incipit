@@ -544,9 +544,11 @@ func (pr *Presenter) present(prog *policy.Program, store *policy.Store, r doc.Re
 // Marker is the unit's marker, or nil.
 func (u UnitRef) Marker() *Marker { return u.Context.Marker }
 
-// within: id is n or an inline node in n's own slots (not in an item's
-// body, which holds units of its own).
+// within: id is n or a descendant in n's own slots (for an object unit such
+// as a table, any descendant inside it; otherwise only inline nodes in n's
+// own slots, not in an item's body, which holds units of its own).
 func within(r doc.Reader, n *doc.Node, id doc.ID) bool {
+	object := r.Schema().IsObject(n.Kind())
 	for id != 0 {
 		if id == n.ID() {
 			return true
@@ -555,13 +557,25 @@ func within(r doc.Reader, n *doc.Node, id doc.ID) bool {
 		if !ok {
 			return false
 		}
-		pn, _ := r.Node(parent)
-		if !pn.Slot(slot).IsInline() {
-			return false
+		if !object {
+			pn, _ := r.Node(parent)
+			if !pn.Slot(slot).IsInline() {
+				return false
+			}
 		}
 		id = parent
 	}
 	return false
+}
+
+// isInlineChild reports whether id sits inside an inline slot of its parent.
+func isInlineChild(r doc.Reader, id doc.ID) bool {
+	parent, slot, ok := r.Parent(id)
+	if !ok {
+		return false
+	}
+	pn, _ := r.Node(parent)
+	return pn.Slot(slot).IsInline()
 }
 
 // held reports whether an object is selected, or holds a selection end in
@@ -580,7 +594,7 @@ func held(r doc.Reader, n *doc.Node, s doc.Selection) bool {
 // holding a selection end in their slot.
 func openCards(r doc.Reader, n *doc.Node, s doc.Selection) []doc.ID {
 	if s.Kind == doc.SelectNode {
-		if s.Node != n.ID() && within(r, n, s.Node) {
+		if s.Node != n.ID() && within(r, n, s.Node) && isInlineChild(r, s.Node) {
 			return []doc.ID{s.Node}
 		}
 		return nil
@@ -592,7 +606,9 @@ func openCards(r doc.Reader, n *doc.Node, s doc.Selection) []doc.ID {
 	for _, end := range []doc.Pos{s.Anchor.Pos, s.Head.Pos} {
 		// Every inline node between the end and the unit is open.
 		for id := end.Node; id != n.ID() && within(r, n, id); {
-			open = append(open, id)
+			if isInlineChild(r, id) {
+				open = append(open, id)
+			}
 			parent, _, ok := r.Parent(id)
 			if !ok {
 				break

@@ -318,3 +318,107 @@ func TestWideTableDragSelectionPastEdgeScrollsAcross(t *testing.T) {
 		t.Fatalf("table cell selection did not extend leftward: %+v", sel)
 	}
 }
+
+// An inline formula inserted in any table cell opens its source card below
+// the table with a normal text caret (not a table-wide object stand-in),
+// closes on confirm, and reopens for editing when clicked again.
+func TestInlineFormulaInTableCellOpensCardAndReopensOnClick(t *testing.T) {
+	t.Parallel()
+	el, tbl := tablePage(t, 2, 2, "a", "b", "c", "")
+	typeText(el, "$x^2\t")
+
+	u := tbl()
+	var card, owner *surfaceLayout
+	for i, s := range u.surfaces {
+		if s.card {
+			card = s
+		} else if u.table.Cell(i) == (doc.CellCoord{Row: 1, Column: 1}) {
+			owner = s
+		}
+	}
+	if card == nil || owner == nil {
+		t.Fatalf("missing card (%v) or owner (%v) surface", card != nil, owner != nil)
+	}
+	if !card.shown || card.cardFormula == 0 {
+		t.Fatalf("formula card in table cell: shown=%v cardFormula=%v, want shown with formula id", card.shown, card.cardFormula)
+	}
+	if card.y < u.box.H || u.h <= u.box.H {
+		t.Fatalf("card.y=%v u.h=%v u.box.H=%v; want card below table grid", card.y, u.h, u.box.H)
+	}
+	cm, ok := el.Editor.layout.caretMetrics(el.Editor.Selection().Head)
+	if !ok || cm.kind != spotText || cm.rect.W > 2 {
+		t.Fatalf("caret in table formula card = (%+v, ok=%v); want text caret, not object stand-in", cm, ok)
+	}
+	if ctrls := el.inlineFormulaControls(u); len(ctrls) != 1 {
+		t.Fatalf("inlineFormulaControls = %d, want 1 dialect pill", len(ctrls))
+	}
+
+	// Confirm/leave the formula: card closes and table height returns to the grid.
+	el.Editor.Do(vocab.Leave{}, time.Unix(6000, 0))
+	u = tbl()
+	card, owner = nil, nil
+	for i, s := range u.surfaces {
+		if s.card {
+			card = s
+		} else if u.table.Cell(i) == (doc.CellCoord{Row: 1, Column: 1}) {
+			owner = s
+		}
+	}
+	if card.shown || u.h != u.box.H {
+		t.Fatalf("after confirm: card.shown=%v u.h=%v u.box.H=%v", card.shown, u.h, u.box.H)
+	}
+
+	// Click the confirmed formula box in cell (1, 1): selects it and reopens the card.
+	var box text.Rect
+	foundBox := false
+	for i, sg := range owner.segs {
+		if sg.kind == segBox && sg.node != nil && sg.node.ID() == card.anchor {
+			box, foundBox = owner.objectRect(i)
+			break
+		}
+	}
+	if !foundBox {
+		t.Fatal("formula object box not found in cell (1, 1)")
+	}
+	hit, ok := el.Editor.layout.hit(u.x+owner.x+box.X+box.W/2, u.y+owner.y+box.Y+box.H/2)
+	if !ok || hit.Node != card.anchor {
+		t.Fatalf("click on formula in table cell hit %+v (ok=%v), want node %v", hit, ok, card.anchor)
+	}
+	el.Editor.Do(hit, time.Unix(6001, 0))
+	u = tbl()
+	card = nil
+	for _, s := range u.surfaces {
+		if s.card {
+			card = s
+		}
+	}
+	if !card.shown {
+		t.Fatal("clicking confirmed formula in table cell did not reopen its source card")
+	}
+
+	// Click inside the reopened source card and edit the formula.
+	cardHit, ok := el.Editor.layout.hit(u.x+card.x+card.w/2, u.y+card.y+card.h/2)
+	if !ok || cardHit.Stop.Pos.Node != card.anchor {
+		t.Fatalf("click in reopened formula card hit %+v (ok=%v), want stop in formula %v", cardHit, ok, card.anchor)
+	}
+	el.Editor.Do(cardHit, time.Unix(6002, 0))
+	typeText(el, "+1")
+	n, ok := el.Editor.Engine.Snapshot().Node(card.anchor)
+	if !ok || n.Text() != "x^2+1" {
+		t.Fatalf("edited formula text = %q (ok=%v), want %q", n.Text(), ok, "x^2+1")
+	}
+}
+
+// Vertical motion across a table row holding a confirmed formula skips its
+// closed card and lands in the row below.
+func TestVerticalMotionSkipsClosedFormulaCardInTable(t *testing.T) {
+	t.Parallel()
+	el, tbl := tablePage(t, 2, 2, "", "b", "c", "d")
+	u := tbl()
+	moveTo(t, el, u, doc.CellCoord{Row: 0, Column: 0})
+	typeText(el, "$x\t\t")
+	moveTo(t, el, tbl(), doc.CellCoord{Row: 0, Column: 0})
+	if at := cellOf(t, el, vertically(t, el, false)); at != (doc.CellCoord{Row: 1, Column: 0}) {
+		t.Fatalf("down from cell (0,0) with confirmed formula went to %v, want (1,0)", at)
+	}
+}

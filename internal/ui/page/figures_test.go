@@ -12,8 +12,10 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
+	"github.com/ekesti/etch/gfx/gpu"
 	"github.com/ekesti/etch/gfx/text"
 	"github.com/ekesti/etch/sys/input"
+	"github.com/ekesti/etch/ui"
 )
 
 // figurePage is "above", a figure of a 400×300 picture, and "below", in
@@ -423,5 +425,84 @@ func TestPicturesSetWakeIfNilRaceFree(t *testing.T) {
 	}
 	if overwritten {
 		t.Fatal("SetWakeIfNil overwrote an existing Wake callback")
+	}
+}
+
+type countingImageStore struct {
+	*ui.View
+	uploads int
+	deletes int
+}
+
+func (s *countingImageStore) UploadImageBytes(w, h int, data []byte, format gpu.TextureFormat) (gpu.ImageHandle, error) {
+	hnd, err := s.View.UploadImageBytes(w, h, data, format)
+	if err == nil && hnd.Valid() {
+		s.uploads++
+	}
+	return hnd, err
+}
+
+func (s *countingImageStore) DeleteImage(h gpu.ImageHandle) bool {
+	if s.View.DeleteImage(h) {
+		s.deletes++
+		return true
+	}
+	return false
+}
+
+func TestPicturesReleaseStore(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 4, 4)), nil); err != nil {
+		t.Fatal(err)
+	}
+	jpg := buf.Bytes()
+	pics := &Pictures{
+		Read: func(string) ([]byte, error) { return jpg, nil },
+		Sync: true,
+	}
+	bmp, state := pics.Picture("m1", time.Unix(100, 0))
+	if state != PictureReady || bmp == nil {
+		t.Fatalf("Picture state=%v bmp=%v, want ready", state, bmp)
+	}
+
+	v1 := ui.New(nil)
+	defer v1.Detach()
+	v2 := ui.New(nil)
+	defer v2.Detach()
+	s1 := &countingImageStore{View: v1}
+	s2 := &countingImageStore{View: v2}
+
+	h1, ok := bmp.HandleFor(s1)
+	if !ok || !h1.Valid() {
+		t.Fatalf("HandleFor(s1) = (%+v, %v), want valid handle", h1, ok)
+	}
+	h2, ok := bmp.HandleFor(s2)
+	if !ok || !h2.Valid() {
+		t.Fatalf("HandleFor(s2) = (%+v, %v), want valid handle", h2, ok)
+	}
+	// Cached hit should not re-upload.
+	if again, ok := bmp.HandleFor(s1); !ok || again != h1 || s1.uploads != 1 {
+		t.Fatalf("cached HandleFor(s1) = (%+v, %v) uploads=%d, want %+v uploads=1", again, ok, s1.uploads, h1)
+	}
+
+	pics.ReleaseStore(s1)
+	if s1.deletes != 1 {
+		t.Fatalf("s1.deletes = %d, want 1", s1.deletes)
+	}
+	if s2.deletes != 0 {
+		t.Fatalf("s2.deletes = %d, want 0 (other store untouched)", s2.deletes)
+	}
+	// Releasing s1 again is a no-op.
+	pics.ReleaseStore(s1)
+	if s1.deletes != 1 {
+		t.Fatalf("second ReleaseStore(s1) deletes = %d, want 1", s1.deletes)
+	}
+	// Subsequent HandleFor(s1) re-uploads cleanly, while s2 stays cached.
+	if h1b, ok := bmp.HandleFor(s1); !ok || !h1b.Valid() || s1.uploads != 2 {
+		t.Fatalf("re-upload HandleFor(s1) = (%+v, %v) uploads=%d, want valid uploads=2", h1b, ok, s1.uploads)
+	}
+	if again, ok := bmp.HandleFor(s2); !ok || again != h2 || s2.uploads != 1 {
+		t.Fatalf("cached HandleFor(s2) = (%+v, %v) uploads=%d, want %+v uploads=1", again, ok, s2.uploads, h2)
 	}
 }

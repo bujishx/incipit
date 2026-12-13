@@ -16,7 +16,6 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/page/table"
 	"github.com/caelyreth/incipit/internal/ui/pdf"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/gfx/gpu"
 	"github.com/ekesti/etch/gfx/svg"
 	"github.com/ekesti/etch/gfx/text"
 	"github.com/ekesti/etch/ui"
@@ -80,37 +79,33 @@ const printView uint64 = 1
 // printing is a page as it prints.
 type printing struct {
 	// tall is how much of it a sheet of paper holds, in DIPs.
-	tall float32
+	tall   float32
+	nextID uint64
+	images map[*DecodedImage]*pdf.ImageData
 }
 
-type printImageStore struct {
-	next   uint16
-	images map[uint16]*pdf.ImageData
-}
-
-func (s *printImageStore) UploadImage(w, h int, rgba []byte) (gpu.ImageHandle, bool) {
-	if w <= 0 || h <= 0 || len(rgba) < w*h*4 {
-		return gpu.ImageHandle{}, false
+func (pr *printing) imageData(d *DecodedImage) *pdf.ImageData {
+	if pr == nil || d == nil || d.W <= 0 || d.H <= 0 || len(d.RGBA) < d.W*d.H*4 {
+		return nil
 	}
-	s.next++
-	if s.images == nil {
-		s.images = map[uint16]*pdf.ImageData{}
+	if pr.images == nil {
+		pr.images = map[*DecodedImage]*pdf.ImageData{}
 	}
-	pix := make([]byte, w*h*4)
-	copy(pix, rgba[:len(pix)])
-	s.images[s.next] = &pdf.ImageData{
-		ID:     uint64(s.next),
-		W:      w,
-		H:      h,
-		Stride: w * 4,
+	if img, ok := pr.images[d]; ok {
+		return img
+	}
+	pr.nextID++
+	pix := make([]byte, d.W*d.H*4)
+	copy(pix, d.RGBA[:len(pix)])
+	img := &pdf.ImageData{
+		ID:     pr.nextID,
+		W:      d.W,
+		H:      d.H,
+		Stride: d.W * 4,
 		Pix:    pix,
 	}
-	return gpu.ImageHandle{ID: s.next, Generation: 1}, true
-}
-
-func (s *printImageStore) DeleteImage(h gpu.ImageHandle) bool {
-	delete(s.images, h.ID)
-	return true
+	pr.images[d] = img
+	return img
 }
 
 // Print lays e's page out as it prints, width DIPs wide and tall on a sheet
@@ -124,8 +119,6 @@ func Print(e *engine.Engine, colors theme.Theme, prose theme.ProseStyle, picture
 	el := NewElement(ed)
 	el.focusPending = false
 	el.Theme, el.Prose, el.print = colors, prose, &printing{tall: tall}
-	store := &printImageStore{}
-	el.images = store
 	if pictures != nil {
 		pictures.Sync = true
 		el.Pictures = pictures
@@ -142,10 +135,6 @@ func Print(e *engine.Engine, colors theme.Theme, prose theme.ProseStyle, picture
 		Height:     h,
 		Recorder:   rec,
 		TextSystem: el.textSys(),
-		LookupImage: func(h gpu.ImageHandle) (*pdf.ImageData, bool) {
-			img, ok := store.images[h.ID]
-			return img, ok
-		},
 	}, &flow
 }
 

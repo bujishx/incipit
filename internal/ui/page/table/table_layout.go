@@ -110,7 +110,7 @@ func (Kind) Lay(lc Layouter, u *Unit, p *present.Presentation, comp *policy.Comp
 	for i, s := range p.Surfaces {
 		cc := t.cells[i]
 		if cc.Row < 0 {
-			sl, _ := lc.LayCell(i, s, p, comp, th, m, TextShape{Width: width}, true, false)
+			sl, _ := lc.LayCell(i, s, p, comp, th, m, TextShape{Width: width}, true, s.Card && s.Open)
 			u.Surfaces = append(u.Surfaces, sl)
 			continue
 		}

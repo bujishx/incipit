@@ -13,6 +13,7 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/motion"
 	"github.com/caelyreth/incipit/internal/ui/page/table"
+	"github.com/caelyreth/incipit/internal/ui/pdf"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
 	"github.com/ekesti/etch/gfx/geom"
@@ -355,7 +356,13 @@ func (el *Element) paintFigure(p components.VectorPainter, u *unitLayout, ux, uy
 			// A long picture shows its top, its region kept in proportion.
 			uv.H = float64(u.crop)
 		}
-		if h, ok := bitmap.HandleFor(el.images); ok {
+		if rec, ok := p.(*pdf.Recorder); ok && el.print != nil {
+			if img := el.print.imageData(bitmap); img != nil {
+				clipRect(p, box, radius, func() {
+					rec.DrawImageData(rectF(box), img, uv, ui.RGBA(1, 1, 1, alpha), radius)
+				})
+			}
+		} else if h, ok := bitmap.HandleFor(el.images); ok {
 			clipRect(p, box, radius, func() {
 				p.DrawImage(rectF(box), h, uv, ui.RGBA(1, 1, 1, alpha), radius)
 			})

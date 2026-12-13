@@ -6,6 +6,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/present"
+	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/page/table"
@@ -42,6 +43,26 @@ func (tableKind) lay(lc *layoutCache, u *unitLayout, p *present.Presentation, co
 	u.box = tu.Box
 	u.view = u.box
 	u.frame = objectRadius(m)
+	left, right := max(u.box.X, 0), min(u.box.X+u.box.W, width)
+	if right <= left {
+		left, right = 0, width
+	}
+	y := u.h
+	for _, s := range u.surfaces {
+		if !s.card || !s.shown {
+			continue
+		}
+		owner, _ := cardOwner(u, s.anchor)
+		reserve := float32(0)
+		if s.cardFormula != 0 {
+			reserve = cardPillRoom(m)
+		}
+		fitCardIn(s, owner, m, left, right, reserve)
+		y += cardPad(m) / 2
+		s.y = y + cardPad(m)/2
+		y += s.h + cardPad(m)*1.5
+	}
+	u.h = y
 }
 
 func (tableKind) paint(el *Element, p components.VectorPainter, u *unitLayout, ux, uy float32) float32 {
@@ -330,9 +351,22 @@ type tableLayouter struct {
 }
 
 func (tl *tableLayouter) LayCell(index int, s present.Surface, p *present.Presentation, comp *policy.Composition, th present.Theme, _ table.Metrics, shape table.TextShape, keep, shown bool) (table.Surface, table.CellLayout) {
+	var formulaNode *doc.Node
+	if keep && s.Card {
+		w := shape.Width - 2*cardPad(tl.m)
+		formulaNode = inlineFormulaNode(tl.u, s.Anchor)
+		if formulaNode != nil {
+			w = max(w-cardPillRoom(tl.m), tl.m.Body*4)
+		}
+		shape = table.TextShape{Width: w}
+	}
 	sl := tl.lc.laySurface(index, s, p, comp, th, tl.m, shape)
 	if keep {
 		sl.shown = shown
+		if formulaNode != nil {
+			sl.cardFormula = formulaNode.ID()
+			sl.cardDialect = profile.MathDialectOf(formulaNode)
+		}
 		tl.u.surfaces = append(tl.u.surfaces, sl)
 	}
 	var lines []text.Line
