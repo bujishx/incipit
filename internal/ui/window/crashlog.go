@@ -32,9 +32,24 @@ func keepLog(dir string) string {
 		log.Printf("keeping the log: %v", err)
 		return ""
 	}
-	log.SetOutput(io.MultiWriter(os.Stderr, f))
+	log.SetOutput(bestEffortLogWriter{f: f, stderr: os.Stderr})
 	if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
 		log.Printf("keeping crash reports: %v", err)
 	}
 	return path
+}
+
+// bestEffortLogWriter writes to the log file first and mirrors to stderr
+// without letting an invalid stderr handle (e.g. Windows -H=windowsgui
+// binaries without an attached console) abort writes to the log file.
+type bestEffortLogWriter struct {
+	f      io.Writer
+	stderr io.Writer
+}
+
+func (w bestEffortLogWriter) Write(p []byte) (int, error) {
+	if w.stderr != nil {
+		_, _ = w.stderr.Write(p)
+	}
+	return w.f.Write(p)
 }
