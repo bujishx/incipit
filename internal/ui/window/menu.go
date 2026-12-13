@@ -91,8 +91,12 @@ func (a *AppState) mainMenuFor(goos string) *menu.Menu {
 		{Role: menu.RoleCopy},
 		{Role: menu.RolePaste},
 	}
+	var pastePlain *menu.MenuItem
 	if mac {
 		editItems = append(editItems, &menu.MenuItem{Role: menu.RolePasteAndMatchStyle})
+	} else if goos == "windows" {
+		pastePlain = &menu.MenuItem{Role: menu.RolePasteAndMatchStyle, Accelerator: "Ctrl+Shift+V"}
+		editItems = append(editItems, pastePlain)
 	}
 	editItems = append(editItems,
 		&menu.MenuItem{Role: menu.RoleDelete},
@@ -176,6 +180,9 @@ func (a *AppState) mainMenuFor(goos string) *menu.Menu {
 	}
 	top = append(top, helpMenu)
 	appMenu := menu.NewMenu(top)
+	if pastePlain != nil {
+		pastePlain.SetVisible(true)
+	}
 	a.menu = appMenu
 	a.shortcutMap = nil
 	// The system's items keep the keys their roles gave them; they stand
@@ -509,7 +516,7 @@ func isMacOnlyRole(role menu.MenuRole) bool {
 	switch role {
 	case menu.RoleAbout, menu.RoleHide, menu.RoleHideOthers, menu.RoleUnhide, menu.RoleFront,
 		menu.RoleServices, menu.RoleStartSpeaking, menu.RoleStopSpeaking, menu.RoleAppMenu,
-		menu.RolePasteAndMatchStyle, menu.RoleWindow, menu.RoleWindowMenu, menu.RoleHelp:
+		menu.RoleWindow, menu.RoleWindowMenu, menu.RoleHelp:
 		return true
 	}
 	return false
@@ -539,12 +546,21 @@ func menuItemVisibleFor(m *menu.Menu, target *menu.MenuItem, goos string) bool {
 	return walk(m.Items())
 }
 
+// appMenuSupportedFor reports whether the application menu bar is supported on
+// goos, querying Etch's live backend capability when goos matches runtime.GOOS.
+func appMenuSupportedFor(goos string) bool {
+	if goos == runtime.GOOS {
+		return menu.AppMenuSupported()
+	}
+	return goos == "darwin" || goos == "windows"
+}
+
 // menuHandlesPrimaryKey reports whether the native application menu bar on
-// goos delivers id's primary chord directly. Linux's Etch backend has a no-op
-// SetApplicationMenu, and hidden menu items never fire accelerators, so
-// windowShortcuts must keep those chords active.
+// goos delivers id's primary chord directly. Platforms without an application
+// menu bar (!menu.AppMenuSupported()) and hidden menu items never fire
+// accelerators, so windowShortcuts must keep those chords active.
 func (a *AppState) menuHandlesPrimaryKey(goos string, id keymap.CommandID) bool {
-	if goos == "linux" || a == nil || a.menu == nil {
+	if !appMenuSupportedFor(goos) || a == nil || a.menu == nil {
 		return false
 	}
 	c := a.menuItems[id]

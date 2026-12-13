@@ -21,6 +21,7 @@ func openStore(t *testing.T, root string) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = store.Close() })
 	return store
 }
 
@@ -411,6 +412,7 @@ func TestXDGDataHomeAndRoot(t *testing.T) {
 	xdg := filepath.Join(t.TempDir(), "xdg-data")
 	t.Setenv(HomeVariable, "")
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	t.Setenv("XDG_DATA_HOME", xdg+string(filepath.Separator))
 	got, err := XDGDataHome()
@@ -475,5 +477,51 @@ func TestChosenRoot(t *testing.T) {
 	}
 	if !Holds(chosen) {
 		t.Fatal("a notebook's folder does not hold it")
+	}
+}
+
+func TestOpenDatabasePreservesPragmasWithSpecialPathCharacters(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "notes #1 100% [draft]")
+	store := openStore(t, root)
+	defer store.Close()
+
+	var journalMode string
+	if err := store.db.QueryRow(`PRAGMA journal_mode`).Scan(&journalMode); err != nil {
+		t.Fatal(err)
+	}
+	if journalMode != "wal" {
+		t.Fatalf("journal_mode = %q, want wal", journalMode)
+	}
+	var synchronous int
+	if err := store.db.QueryRow(`PRAGMA synchronous`).Scan(&synchronous); err != nil {
+		t.Fatal(err)
+	}
+	if synchronous != 2 {
+		t.Fatalf("synchronous = %d, want 2 (FULL)", synchronous)
+	}
+	var foreignKeys int
+	if err := store.db.QueryRow(`PRAGMA foreign_keys`).Scan(&foreignKeys); err != nil {
+		t.Fatal(err)
+	}
+	if foreignKeys != 1 {
+		t.Fatalf("foreign_keys = %d, want 1", foreignKeys)
+	}
+
+	// Verify orphaned .partial backup sweep works even with glob metacharacters
+	// ([ and ]) in the notebook directory name.
+	backupFolder := filepath.Join(root, backupDir)
+	if err := os.MkdirAll(backupFolder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	orphan := filepath.Join(backupFolder, backupPrefix+"20260101-000000"+backupSuffix+".partial")
+	if err := os.WriteFile(orphan, []byte("partial"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.backup(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(orphan); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("orphaned .partial backup was not swept in bracketed path: %v", err)
 	}
 }

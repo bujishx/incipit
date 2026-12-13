@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -299,17 +300,23 @@ func TestSQLiteFileDSNEscapingAndVerifyAndSweep(t *testing.T) {
 		}
 	}
 
-	// Verify real SQLite opens succeed on paths containing ?, #, and %.
+	// Verify real SQLite opens succeed on paths containing URI-special characters.
+	// Windows NTFS forbids '?' in filenames, so test '#' and '%' there while
+	// sqliteFileDSNFor above covers '?' for goos=="windows".
 	root := t.TempDir()
 	s := openStore(t, root)
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	specialDir := filepath.Join(t.TempDir(), "dir?with#special%chars")
+	dirName, fileName := "dir?with#special%chars", "backup?1#2%3.db"
+	if runtime.GOOS == "windows" {
+		dirName, fileName = "dir#with%special&chars", "backup#1%2&3.db"
+	}
+	specialDir := filepath.Join(t.TempDir(), dirName)
 	if err := os.MkdirAll(specialDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	specialDB := filepath.Join(specialDir, "backup?1#2%3.db")
+	specialDB := filepath.Join(specialDir, fileName)
 	dbBytes, err := os.ReadFile(filepath.Join(root, databaseName))
 	if err != nil {
 		t.Fatal(err)

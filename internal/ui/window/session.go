@@ -28,10 +28,12 @@ type sheetSession struct {
 	saved bool
 	// engine holds the page's document from when it first shows; columns
 	// are its editors, a view of it for each column it is open in; handed
-	// is the snapshot last handed to the notebook to save.
+	// is the snapshot last handed to the notebook to save; initial holds a
+	// pre-seeded snapshot (e.g. from DuplicateSheet) until openEngine runs.
 	engine  *engine.Engine
 	columns map[workspace.ColumnID]*page.Element
 	handed  *doc.Snapshot
+	initial *doc.Snapshot
 	// summarized is the snapshot the summary was last read from, and
 	// summarizer what it keeps of the page's reading between snapshots.
 	summarized *doc.Snapshot
@@ -49,6 +51,9 @@ type sheetSession struct {
 func (s *sheetSession) text() *doc.Snapshot {
 	if s.engine != nil {
 		return s.engine.Snapshot()
+	}
+	if s.initial != nil {
+		return s.initial
 	}
 	return s.handed
 }

@@ -90,7 +90,7 @@ func (a *AppState) refreshBackupsAsync(root string) {
 			a.backupsCached = opts
 		}
 		a.backupsMu.Unlock()
-		if changed && a.mainWindow != nil {
+		if changed && a.uiReady.Load() {
 			a.onUI(func() { a.syncBackupsToSettings() })
 		}
 	}()
@@ -114,12 +114,15 @@ func (a *AppState) bindNotebookSettings() {
 		a.refreshBackupsAsync(root)
 	}
 	a.Settings.RevealNotebook = func() {
-		if a.pendingRoot != "" {
-			sysshell.ShowItemInFolder(a.pendingRoot)
+		path := a.pendingRoot
+		if path == "" && a.notebook != nil && a.notebook.store != nil {
+			path = a.notebook.store.Root()
+		}
+		if path == "" {
 			return
 		}
-		if a.notebook != nil && a.notebook.store != nil {
-			sysshell.ShowItemInFolder(a.notebook.store.Root())
+		if err := sysshell.ShowItemInFolder(path); err != nil {
+			a.fail(locales.RevealInFileManager(), err)
 		}
 	}
 	a.Settings.ChangeNotebook = a.changeNotebookFolder
@@ -223,15 +226,20 @@ func (a *AppState) restoreNotebookBackup(option settings.BackupOption) {
 			}
 			restoreErr := a.performBackupRestore(root, option.Path)
 			if restoreErr != nil {
-				_, _ = dialog.Message(dialog.MessageOptions{
-					Parent:  win,
-					Type:    dialog.MessageError,
-					Title:   locales.CouldntRestoreBackup(),
-					Message: describeNotice(restoreErr),
-				})
-				if !a.closing.Load() {
-					return
-				}
+				closing := a.closing.Load()
+				msg := describeNotice(restoreErr)
+				go func() {
+					_, _ = dialog.Message(dialog.MessageOptions{
+						Parent:  win,
+						Type:    dialog.MessageError,
+						Title:   locales.CouldntRestoreBackup(),
+						Message: msg,
+					})
+					if closing {
+						etch.RunOnMain(func() { etch.App.Relaunch() })
+					}
+				}()
+				return
 			}
 			etch.App.Relaunch()
 		})

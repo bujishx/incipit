@@ -46,8 +46,9 @@ type AppState struct {
 	// and go through putSession and dropSession.
 	sessionsRev uint64
 	projected   *projections
-	mainView    *ui.View
-	mainWindow  *etch.Window
+	mainView       *ui.View
+	mainWindow     *etch.Window
+	mainImageStore page.ImageStore
 	// exporting is the export its window shows, while it is open;
 	// exportDir is the folder last exported into this session,
 	// exportFrontMatter whether front matter was last asked for, and
@@ -89,6 +90,7 @@ type AppState struct {
 	// System theme follows, as last read while it was chosen; running is
 	// set once the app runs and can ask.
 	systemDark, running bool
+	uiReady             atomic.Bool
 	closing             atomic.Bool
 	quitConfirmed       bool
 	quitAsking          bool
@@ -154,10 +156,13 @@ type AppState struct {
 	shortcutRecording bool
 	shortcutVis       uint64
 	shortcuts         []globalShortcut
-	menuOS            string
-	quitFn      func()
-	rev         atomic.Pointer[ui.State[uint64]]
-	exportRev   atomic.Pointer[ui.State[uint64]]
+	menuOS             string
+	quitFn             func()
+	closeWindowFn      func()
+	toggleFullScreenFn func()
+	onUIHook           func(func())
+	rev                atomic.Pointer[ui.State[uint64]]
+	exportRev          atomic.Pointer[ui.State[uint64]]
 }
 
 // NewAppState is a notebook held in memory alone, as tests use.
@@ -348,6 +353,7 @@ func (a *AppState) sheetView(c *ui.Ctx, open shell.Page, frame shell.SheetFrame)
 			el.Keys = a.Product.Keymap
 			el.UIFontSize = frame.UIFontSize
 			el.Inactive = !a.Shell.OnDesk()
+			el.ReduceMotion = a.reduceMotion
 			// A press on what takes no focus, as a pane's background, leaves
 			// the focus nowhere: typing belongs to the page then, its caret
 			// shown, unless a field of the shell is taking it.
@@ -358,6 +364,7 @@ func (a *AppState) sheetView(c *ui.Ctx, open shell.Page, frame shell.SheetFrame)
 				ui.Box(c).W(ui.Pct(1)).H(ui.Flex(1)).Clip(ui.ClipRect).Body(func() {
 					ui.Boundary(c, func(c *ui.Ctx) {
 						el.View(c)
+						a.syncEditorSelection(el)
 					})
 				})
 			})
@@ -617,8 +624,11 @@ func (a *AppState) showAppearance() {
 	} else {
 		a.colors.Jump(target)
 	}
-	if window := a.mainWindow; window != nil && !window.IsDestroyed() {
-		_ = window.SetBackgroundColor(colorHex(target.Surface.Background))
+	bg := colorHex(target.Surface.Background)
+	for _, window := range []*etch.Window{a.mainWindow, a.exportWindow} {
+		if window != nil && !window.IsDestroyed() {
+			_ = window.SetBackgroundColor(bg)
+		}
 	}
 	a.redraw()
 	a.refreshAppearance()
@@ -744,11 +754,60 @@ func (a *AppState) bumpExport() {
 	}
 }
 
+func (a *AppState) reduceMotion() bool {
+	return a != nil && !a.Product.Presentation.Motion
+}
+
+// onEditorChanged runs whenever an editor mutates its document inside the
+// page ui.Boundary so saves, summaries, menu state, find counts, and search
+// indexing never wait on an outer shell rebuild.
+func (a *AppState) onEditorChanged() {
+	if a == nil || a.Shell == nil {
+		return
+	}
+	prevStats := a.Shell.Statistics
+	prevFind := a.Shell.FindCount
+	prevRev := a.sessionsRev
+	prevOutline := a.Shell.Outline
+	a.summarize()
+	a.save()
+	a.followFind()
+	a.refreshEditorChrome()
+	a.syncMenu()
+	a.reindex()
+	if a.Shell.Statistics != prevStats ||
+		a.Shell.FindCount != prevFind ||
+		a.sessionsRev != prevRev ||
+		!slices.Equal(a.Shell.Outline, prevOutline) {
+		a.bump()
+	}
+}
+
+// syncEditorSelection keeps menu offers and selection-dependent footer chrome
+// in sync when caret/selection changes rebuild only the page ui.Boundary.
+func (a *AppState) syncEditorSelection(el *page.Element) {
+	if a == nil || a.Shell == nil || el == nil || a.frontEditor() != el {
+		return
+	}
+	prevStats := a.Shell.Statistics
+	prevFind := a.Shell.FindCount
+	prevKey := a.chrome
+	a.refreshEditorChrome()
+	if a.chrome != prevKey {
+		a.syncMenu()
+		if a.Shell.Statistics != prevStats || a.Shell.FindCount != prevFind {
+			a.bump()
+		}
+	}
+}
+
 // View composes the shell and the notices.
 func (a *AppState) View(c *ui.Ctx) {
 	if a == nil || a.Shell == nil {
 		return
 	}
+	a.mainImageStore = c
+	components.ProvideReducedMotion(c, a.reduceMotion())
 	a.stateRev().Get(c)
 	a.refreshEditorChrome()
 	semantic, changing := a.colors.At(a.Shell.Settings, a.colors.FrameNow(c))

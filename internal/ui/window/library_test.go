@@ -3,11 +3,14 @@ package window
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/caelyreth/incipit/internal/app/library"
 	"github.com/caelyreth/incipit/internal/app/storage"
 	"github.com/caelyreth/incipit/internal/app/workspace"
+	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 )
 
@@ -148,6 +151,100 @@ func TestFailedSheetFilingRollsBackNewAndDuplicatePages(t *testing.T) {
 			t.Fatalf("failed filing left pages or duplicate records: pages %v, sessions %d, records %+v",
 				app.Workspace.Pages(), len(app.sessions), app.library.Records())
 		}
+	}
+}
+
+func TestDuplicateSheetPreservesFullContent(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	app := openNotebookApp(t, root)
+	el := app.pageElement()
+	now := time.Now()
+	for _, r := range "# Harbor Log\nThe tide turned at dusk." {
+		if r == '\n' {
+			if !el.Editor.Do(vocab.Break{}, now) {
+				t.Fatal("Break failed")
+			}
+		} else if !el.Editor.Do(vocab.Type{Text: string(r)}, now) {
+			t.Fatalf("Type %q failed", string(r))
+		}
+	}
+	orig := activeSession(t, app)
+	origName := sheetName(orig.page)
+
+	// Case 1: duplicate an open sheet before save flushes, then open immediately.
+	dupName := app.DuplicateSheet(origName)
+	if dupName == "" {
+		t.Fatal("DuplicateSheet returned empty name")
+	}
+	app.OpenSheet(dupName, false)
+	app.summarize()
+	if got := pageText(app); got != "heading:Harbor Log\nparagraph:The tide turned at dusk." {
+		t.Fatalf("opened duplicate content = %q", got)
+	}
+	dup := activeSession(t, app)
+	if dup.summary.Title != "Harbor Log" || dup.summary.Words == 0 {
+		t.Fatalf("duplicate summary reset: %+v", dup.summary)
+	}
+	// Editing the duplicate must not alter the original sheet.
+	typeIntoActivePage(t, app, "Edited ")
+	if got := pageText(app); !strings.Contains(got, "Edited ") {
+		t.Fatalf("expected duplicate edit to apply, got %q", got)
+	}
+	app.OpenSheet(origName, false)
+	if got := pageText(app); got != "heading:Harbor Log\nparagraph:The tide turned at dusk." {
+		t.Fatalf("editing duplicate mutated original: %q", got)
+	}
+	if err := app.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Case 2: reopen and duplicate an unopened sheet loaded from SQLite.
+	reopened := openNotebookApp(t, root)
+	for _, s := range reopened.sessions {
+		if s.engine != nil {
+			s.close()
+		}
+	}
+	var targetName string
+	for _, s := range reopened.sessions {
+		if s.summary.Title == "Harbor Log" {
+			targetName = sheetName(s.page)
+			break
+		}
+	}
+	if targetName == "" {
+		t.Fatal("could not find unopened original sheet after reopen")
+	}
+	dup2Name := reopened.DuplicateSheet(targetName)
+	if dup2Name == "" {
+		t.Fatal("DuplicateSheet on unopened sheet returned empty name")
+	}
+	// Close without ever opening dup2, then reopen and verify content survived.
+	if err := reopened.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	final := openNotebookApp(t, root)
+	defer final.Close()
+	if len(final.sessions) != 3 {
+		t.Fatalf("expected 3 sheets after two duplications, got %d", len(final.sessions))
+	}
+	harborCount, editedCount := 0, 0
+	for _, s := range final.sessions {
+		final.OpenSheet(sheetName(s.page), false)
+		got := pageText(final)
+		switch {
+		case got == "heading:Harbor Log\nparagraph:The tide turned at dusk.":
+			harborCount++
+		case strings.Contains(got, "Edited ") && strings.Contains(got, "The tide turned at dusk."):
+			editedCount++
+		default:
+			t.Fatalf("unexpected sheet content after restart: %q", got)
+		}
+	}
+	if harborCount != 2 || editedCount != 1 {
+		t.Fatalf("expected 2 original/unopened-dup sheets and 1 edited dup, got harbor=%d edited=%d", harborCount, editedCount)
 	}
 }
 

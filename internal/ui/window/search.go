@@ -167,7 +167,6 @@ func (a *AppState) openFinder(store *storage.Store) error {
 			(*wake)()
 		}
 	}
-	f.lines = newLines(changed)
 	var writeFailed atomic.Bool
 	indexed := func() {
 		if writeFailed.Swap(false) && a.Notices != nil {
@@ -242,6 +241,7 @@ func (a *AppState) openFinder(store *storage.Store) error {
 			Description: locales.SearchIndexRebuiltDescription(),
 		})
 	}
+	f.lines = newLines(changed)
 	f.index = x
 	a.finder = f
 	a.reindex()

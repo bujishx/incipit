@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"sync"
+	"sync/atomic"
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
@@ -65,6 +66,27 @@ func (f fontFailure) String() string {
 type fontDownload struct {
 	done, total int64
 	cancel      context.CancelFunc
+	remove      atomic.Bool
+}
+
+// cancelFontDownloads cancels every active font download so Close() never
+// blocks waiting on network I/O.
+func (a *AppState) cancelFontDownloads() {
+	if a == nil || a.fonts == nil {
+		return
+	}
+	fs := a.fonts
+	fs.mu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(fs.coming))
+	for _, d := range fs.coming {
+		if d != nil && d.cancel != nil {
+			cancels = append(cancels, d.cancel)
+		}
+	}
+	fs.mu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
 }
 
 // openFonts registers the faces kept in dir, after letting go of what it
@@ -175,7 +197,7 @@ func (a *AppState) refreshFontsAsync() {
 		}
 		fs.fontsLoading = false
 		fs.mu.Unlock()
-		if changed && a.mainWindow != nil {
+		if changed && a.uiReady.Load() {
 			a.onUI(func() { a.syncSystemFontsToSettings() })
 		}
 	}()
@@ -271,13 +293,19 @@ func (a *AppState) fontAct(id string, act settings.FontAct) {
 			d.cancel()
 		}
 	case act == settings.FontRemove:
-		if d := fs.coming[id]; d != nil {
-			d.cancel()
-		}
 		if fs.wanted == id {
 			fs.wanted = ""
 		}
-		if err := fs.store.Remove(f); err != nil {
+		fs.mu.Lock()
+		active := fs.coming[id]
+		fs.mu.Unlock()
+		if active != nil {
+			// Defer file removal to the download goroutine after Install exits
+			// so we never race with an open .part file handle on Windows or a
+			// trailing rename into the final path.
+			active.remove.Store(true)
+			active.cancel()
+		} else if err := fs.store.Remove(f); err != nil {
 			a.fail(locales.CouldntRemoveFont(), err)
 		}
 		fs.kept[id] = false
@@ -297,12 +325,19 @@ func (a *AppState) fontAct(id string, act settings.FontAct) {
 // it has come, and registers it once it is kept, the choice then if it is
 // still the one wanted.
 func (a *AppState) downloadFont(f fonts.Face) {
+	if a == nil || a.fonts == nil || a.closing.Load() {
+		return
+	}
 	fs := a.fonts
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &fontDownload{done: fs.store.Partial(f), total: f.Size(), cancel: cancel}
+	fs.mu.Lock()
 	fs.coming[f.ID] = d
+	fs.mu.Unlock()
 	delete(fs.failed, f.ID)
+	a.fontsWg.Add(1)
 	go func() {
+		defer a.fontsWg.Done()
 		defer cancel()
 		// Progress is told at most once a percent, not for every read.
 		step := max(f.Size()/100, 1)
@@ -317,13 +352,31 @@ func (a *AppState) downloadFont(f fonts.Face) {
 				a.refreshSettingsData()
 			})
 		})
+		removed := d.remove.Load()
+		var removeErr error
 		var data [][]byte
-		if err == nil {
+		if removed {
+			removeErr = fs.store.Remove(f)
+		} else if err == nil && ctx.Err() == nil {
 			data, err = fs.store.Read(f)
+		} else if err == nil {
+			err = ctx.Err()
 		}
 		a.onUI(func() {
-			delete(fs.coming, f.ID)
+			fs.mu.Lock()
+			if fs.coming[f.ID] == d {
+				delete(fs.coming, f.ID)
+			}
+			fs.mu.Unlock()
 			switch {
+			case removed:
+				if removeErr != nil {
+					a.fail(locales.CouldntRemoveFont(), removeErr)
+				}
+			case d.remove.Load():
+				if err := fs.store.Remove(f); err != nil {
+					a.fail(locales.CouldntRemoveFont(), err)
+				}
 			case errors.Is(err, context.Canceled):
 			case errors.Is(err, fonts.ErrMismatch):
 				fs.failed[f.ID] = fontMismatch

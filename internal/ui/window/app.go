@@ -32,6 +32,9 @@ func Run() error {
 	appFolders(runtime.GOOS)
 	userData, _ := paths.Get(paths.UserData)
 	logsDir, _ := paths.Get(paths.Logs)
+	if logsDir == "" && userData != "" {
+		logsDir = filepath.Join(userData, "Logs")
+	}
 	// Crash logs and stderr go to a local file before anything can panic,
 	// rotated when it exceeds the limit.
 	if path := keepLog(logsDir); path != "" {
@@ -113,6 +116,9 @@ func appFolders(goos string) {
 	const name = "incipit"
 	if config, err := os.UserConfigDir(); err == nil {
 		data := filepath.Join(config, name)
+		if err := os.MkdirAll(data, 0o755); err != nil {
+			log.Printf("making the app's data folder: %v", err)
+		}
 		paths.Set(paths.UserData, data)
 		paths.Set(paths.Logs, filepath.Join(data, "logs"))
 	}
@@ -203,6 +209,7 @@ func openApp(root, userData string) (*AppState, error) {
 // start shows the main window, once the app is ready, and follows the
 // system from then on.
 func (a *AppState) start() {
+	a.uiReady.Store(true)
 	a.language = syslocale.ChosenLocale()
 	systheme.SetSource(themeSource(a.Product.Appearance.Appearance))
 	a.followSystem()
@@ -289,6 +296,21 @@ func (a *AppState) showMain() {
 		// Closed, the window draws no frame to tell it by.
 		a.noteViewed(time.Now(), false)
 	})
+	window.OnClosed(func() {
+		if a.mainWindow == window {
+			if store := a.mainImageStore; store != nil {
+				if a.shownPictures != nil {
+					a.shownPictures.ReleaseStore(store)
+				}
+				if a.cardPictures != nil {
+					a.cardPictures.ReleaseStore(store)
+				}
+			}
+			a.mainImageStore = nil
+			a.mainView = nil
+			a.mainWindow = nil
+		}
+	})
 	a.mainView = view
 	a.mainWindow = window
 }
@@ -334,7 +356,11 @@ func (a *AppState) onUI(f func()) {
 	if a == nil || a.closing.Load() {
 		return
 	}
-	if a.mainWindow == nil {
+	if !a.uiReady.Load() {
+		if a.onUIHook != nil {
+			a.onUIHook(f)
+			return
+		}
 		f()
 		return
 	}

@@ -1,8 +1,13 @@
 package window
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	"github.com/caelyreth/incipit/internal/ui/settings"
@@ -104,4 +109,122 @@ func TestFontEnumerationDeferredUntilRefreshFontsAsync(t *testing.T) {
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("cached refreshFontsAsync re-enumerated fonts (%d calls)", got)
 	}
+}
+
+func TestDownloadFontCanceledOnCloseAndRemove(t *testing.T) {
+	t.Parallel()
+	face, ok := fonts.Lookup("serif-latin")
+	if !ok {
+		t.Fatal("serif-latin missing from catalog")
+	}
+
+	// Subtest 1: Close() cancels an in-flight download and returns promptly.
+	t.Run("CloseCancelsDownload", func(t *testing.T) {
+		t.Parallel()
+		started := make(chan struct{}, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("partial"))
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+			<-r.Context().Done()
+		}))
+		defer srv.Close()
+
+		app, err := OpenAppState(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app.onUIHook = func(func()) {}
+		fs := openFonts(t.TempDir())
+		fs.store.Hosts = []string{srv.URL}
+		fs.store.Client = srv.Client()
+		app.useFonts(fs)
+
+		app.downloadFont(face)
+		select {
+		case <-started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("download never reached server")
+		}
+		done := make(chan error, 1)
+		go func() {
+			app.closing.Store(true)
+			done <- app.Close()
+		}()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("Close returned error: %v", err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("Close blocked waiting on uncanceled font download")
+		}
+	})
+
+	// Subtest 2: FontRemove during an active download defers cleanup until Install
+	// exits and removes the .part file cleanly without racing.
+	t.Run("RemoveDuringDownloadCleansPart", func(t *testing.T) {
+		t.Parallel()
+		started := make(chan struct{}, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("partial-bytes"))
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+			<-r.Context().Done()
+		}))
+		defer srv.Close()
+
+		dir := t.TempDir()
+		app, err := OpenAppState(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer app.Close()
+		uiQueue := make(chan func(), 32)
+		app.onUIHook = func(fn func()) { uiQueue <- fn }
+		fs := openFonts(dir)
+		fs.store.Hosts = []string{srv.URL}
+		fs.store.Client = srv.Client()
+		app.useFonts(fs)
+
+		app.downloadFont(face)
+		select {
+		case <-started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("download never reached server")
+		}
+		app.fontAct(face.ID, settings.FontRemove)
+		app.fontsWg.Wait()
+		for {
+			select {
+			case fn := <-uiQueue:
+				fn()
+			default:
+				goto drained
+			}
+		}
+	drained:
+
+		for _, file := range face.Files {
+			part := filepath.Join(dir, filepath.Base(file.Name)+".part")
+			if _, err := os.Stat(part); !os.IsNotExist(err) {
+				t.Fatalf("expected .part file %s removed after FontRemove, got err=%v", part, err)
+			}
+		}
+		if app.fonts.coming[face.ID] != nil {
+			t.Fatalf("expected coming entry cleared after FontRemove")
+		}
+	})
 }

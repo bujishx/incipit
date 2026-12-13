@@ -101,7 +101,7 @@ func (n *NoticeCenter) bump() {
 		return
 	}
 	if st := n.rev.Load(); st != nil {
-		st.Set(st.Peek() + 1)
+		st.Touch()
 	}
 }
 

@@ -25,7 +25,7 @@ func keepLog(dir string) string {
 	}
 	path := filepath.Join(dir, "incipit.log")
 	if info, err := os.Stat(path); err == nil && info.Size() > logLimit {
-		_ = os.Rename(path, filepath.Join(dir, "incipit.previous.log"))
+		_ = replaceFile(path, filepath.Join(dir, "incipit.previous.log"))
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {

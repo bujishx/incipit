@@ -76,8 +76,8 @@ func (b *pageBitmap) handleFor(store page.ImageStore) (gpu.ImageHandle, bool) {
 	}
 	b.mu.Unlock()
 
-	h, ok := store.UploadImage(b.w, b.h, b.pix)
-	if !ok {
+	h, err := store.UploadImageBytes(b.w, b.h, b.pix, gpu.TexFormatRGBA8Premul)
+	if err != nil {
 		return gpu.ImageHandle{}, false
 	}
 	b.mu.Lock()

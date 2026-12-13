@@ -530,14 +530,15 @@ func (a *AppState) chooseExportDir() {
 			Directory: true, CreateDirectories: true, ButtonLabel: locales.ChooseFolder(),
 		})
 		if err != nil {
-			go func() {
+			if window != nil && !window.IsDestroyed() {
 				_, _ = dialog.Message(dialog.MessageOptions{
 					Parent:  window,
 					Type:    dialog.MessageError,
 					Title:   locales.CouldntOpenDialog(),
 					Message: describeNotice(err),
 				})
-			}()
+				return
+			}
 			a.onUI(func() { a.fail(locales.CouldntOpenDialog(), err) })
 			return
 		}
@@ -574,7 +575,11 @@ func (a *AppState) runExport() {
 			}
 			a.closeExport()
 			a.Notices.Post(Notice{Kind: NoticeSuccess, Title: locales.Exported(job.name), Description: shownPath(top),
-				Action: locales.RevealInFileManager(), OnAction: func() { sysshell.ShowItemInFolder(top) }})
+				Action: locales.RevealInFileManager(), OnAction: func() {
+					if err := sysshell.ShowItemInFolder(top); err != nil {
+						a.fail(locales.RevealInFileManager(), err)
+					}
+				}})
 		})
 	}()
 }

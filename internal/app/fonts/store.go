@@ -150,7 +150,10 @@ func (s *Store) fetch(ctx context.Context, file File, progress func(int64)) erro
 	if err != nil {
 		return err
 	}
-	return os.Rename(s.partial(file), s.path(file))
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return replaceFile(s.partial(file), s.path(file))
 }
 
 // resume asks for what has not come of file yet and appends it, verifying

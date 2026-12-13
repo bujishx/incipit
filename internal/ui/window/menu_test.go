@@ -282,6 +282,18 @@ func TestNonDarwinMenusAndShortcutsExposeSettingsShortcutsQuit(t *testing.T) {
 				if !app.pressedCommandsFor("linux", nil, &ui.InputEvent{Kind: ui.EventKeyDown, Mods: input.ModCtrl, Key: input.KeyQ}) || !quitCalled {
 					t.Fatal("linux pressedCommands did not handle Ctrl+Q Quit")
 				}
+				// On Field, Ctrl+W closes the window; F11 toggles fullscreen.
+				app.Shell.ShowField()
+				closeWinCalled := false
+				app.closeWindowFn = func() { closeWinCalled = true }
+				if !app.pressedCommandsFor("linux", nil, &ui.InputEvent{Kind: ui.EventKeyDown, Mods: input.ModCtrl, Key: input.KeyW}) || !closeWinCalled {
+					t.Fatal("linux pressedCommands did not handle Ctrl+W close window on Field")
+				}
+				fullScreenCalled := false
+				app.toggleFullScreenFn = func() { fullScreenCalled = true }
+				if !app.pressedCommandsFor("linux", nil, &ui.InputEvent{Kind: ui.EventKeyDown, Key: input.KeyF11}) || !fullScreenCalled {
+					t.Fatal("linux pressedCommands did not handle F11 toggle fullscreen")
+				}
 			}
 		})
 	}
@@ -303,6 +315,15 @@ func TestWindowsMenuExcludesWindowMenuAlignsRedoAndInvalidatesShortcuts(t *testi
 	}
 	if !isMacOnlyRole(menu.RoleWindowMenu) {
 		t.Fatal("RoleWindowMenu must be treated as mac-only")
+	}
+	var pastePlain *menu.MenuItem
+	eachMenuItem(m, func(item *menu.MenuItem) {
+		if item.Role == menu.RolePasteAndMatchStyle {
+			pastePlain = item
+		}
+	})
+	if pastePlain == nil || !menuItemVisibleFor(m, pastePlain, "windows") || pastePlain.Accelerator != "Ctrl+Shift+V" {
+		t.Fatalf("windows RolePasteAndMatchStyle = %#v, want visible with Ctrl+Shift+V", pastePlain)
 	}
 
 	// On Field on Windows, fieldRedo advertises Ctrl+Y (matching Etch RoleRedo).

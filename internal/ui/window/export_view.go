@@ -62,6 +62,7 @@ func (a *AppState) exportView(c *ui.Ctx) {
 	if a == nil || a.Shell == nil {
 		return
 	}
+	components.ProvideReducedMotion(c, a.reduceMotion())
 	a.exportStateRev().Get(c)
 	job := a.exporting
 	if job == nil {
@@ -81,7 +82,6 @@ func (a *AppState) exportView(c *ui.Ctx) {
 				Bg(semantic.Surface.Background).
 				PadAll(m.pad).
 				Gap(theme.Space16.DIPs(m.scale)).
-				CaptureShortcuts(true).
 				OnKeyDown(func(ev *ui.InputEvent) {
 					if a.exportKey(c, job, ev) {
 						a.bumpExport()

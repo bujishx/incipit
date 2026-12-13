@@ -75,7 +75,10 @@ func (a *AppState) columnElement(session *sheetSession, col workspace.ColumnID) 
 func (a *AppState) openEngine(session *sheetSession) (*engine.Engine, error) {
 	marks := doc.NewInterner()
 	var snap *doc.Snapshot
-	if a.notebook != nil {
+	if session.initial != nil {
+		snap = session.initial
+		session.initial = nil
+	} else if a.notebook != nil {
 		loaded, err := a.notebook.store.LoadPage(session.key, profile.Schema(), marks)
 		if err != nil {
 			return nil, err
@@ -120,6 +123,9 @@ func (a *AppState) openEditor(session *sheetSession, col workspace.ColumnID) *pa
 		}
 	}
 	ed.Keep = a.keep
+	ed.Changed = func(*doc.Snapshot) {
+		a.onEditorChanged()
+	}
 	ed.Tags = func(writing string) []string { return a.notebookTags(session, writing) }
 	ed.Guesses = spellingGuesses
 	ed.Predict = spellingPredict

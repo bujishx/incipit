@@ -238,15 +238,34 @@ func (a *AppState) pressedCommandsFor(goos string, c *ui.Ctx, ev *ui.InputEvent)
 		return false
 	}
 	mods := ev.Mods & (input.ModCtrl | input.ModAlt | input.ModShift | input.ModSuper)
-	// On Linux Etch's application menu is a no-op, so Ctrl+Q must be answered
-	// by the window directly.
-	if goos == "linux" && mods == input.ModCtrl && ev.Key == input.KeyQ {
-		if a.quitFn != nil {
-			a.quitFn()
-		} else {
-			etch.App.Quit()
+	// When the platform has no application menu bar (!menu.AppMenuSupported()),
+	// standard system-role window accelerators must be answered directly here.
+	if !appMenuSupportedFor(goos) {
+		if mods == input.ModCtrl && ev.Key == input.KeyQ {
+			if a.quitFn != nil {
+				a.quitFn()
+			} else {
+				etch.App.Quit()
+			}
+			return true
 		}
-		return true
+		desk := a.Shell != nil && a.Shell.OnDesk() && a.exportWindow == nil
+		if !desk && a.exportWindow == nil && mods == input.ModCtrl && ev.Key == input.KeyW {
+			if a.closeWindowFn != nil {
+				a.closeWindowFn()
+			} else if a.mainWindow != nil && !a.mainWindow.IsDestroyed() {
+				a.mainWindow.Close()
+			}
+			return true
+		}
+		if mods == 0 && ev.Key == input.KeyF11 {
+			if a.toggleFullScreenFn != nil {
+				a.toggleFullScreenFn()
+			} else if a.mainWindow != nil && !a.mainWindow.IsDestroyed() {
+				a.mainWindow.ToggleFullScreen()
+			}
+			return true
+		}
 	}
 	for _, sc := range a.windowShortcutsFor(goos) {
 		if !a.commandState(sc.command, "").Enabled {

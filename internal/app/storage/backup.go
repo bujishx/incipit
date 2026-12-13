@@ -260,9 +260,15 @@ func (s *Store) backupNamed(ctx context.Context, now time.Time) (string, error) 
 		return "", err
 	}
 	// Sweep orphaned .partial files from prior interrupted backup runs.
-	if partials, err := filepath.Glob(filepath.Join(folder, backupPrefix+"*"+backupSuffix+".partial")); err == nil {
-		for _, p := range partials {
-			_ = os.Remove(p)
+	if entries, err := os.ReadDir(folder); err == nil {
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			name := entry.Name()
+			if strings.HasPrefix(name, backupPrefix) && strings.HasSuffix(name, backupSuffix+".partial") {
+				_ = os.Remove(filepath.Join(folder, name))
+			}
 		}
 	}
 	name, _ := uniqueBackupPath(folder, now)

@@ -2,6 +2,7 @@ package window
 
 import (
 	"errors"
+	"log"
 
 	"github.com/caelyreth/incipit/internal/app/storage"
 	"github.com/caelyreth/incipit/locales"
@@ -84,7 +85,7 @@ func saveFailure(writer saver, err error, center *NoticeCenter) Notice {
 }
 
 // recovered tells what opening the notebook repaired.
-func recovered(store *storage.Store) (Notice, bool) {
+func recovered(store *storage.Store, center *NoticeCenter) (Notice, bool) {
 	notice := Notice{ID: recoveryNotice, Kind: NoticeWarning, Sticky: true}
 	recovery := store.Recovery
 	switch {
@@ -98,7 +99,15 @@ func recovered(store *storage.Store) (Notice, bool) {
 		return Notice{}, false
 	}
 	notice.Action = locales.RevealInFileManager()
-	notice.OnAction = func() { sysshell.ShowItemInFolder(recovery.Damaged) }
+	notice.OnAction = func() {
+		if err := sysshell.ShowItemInFolder(recovery.Damaged); err != nil {
+			if center != nil {
+				center.Report(locales.RevealInFileManager(), err)
+			} else {
+				log.Printf("revealing damaged notebook: %v", err)
+			}
+		}
+	}
 	return notice, true
 }
 

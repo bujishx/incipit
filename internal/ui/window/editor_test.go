@@ -9,6 +9,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/policies/find"
 	"github.com/caelyreth/incipit/internal/editor/profile"
+	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/ekesti/etch/sys/input"
 )
@@ -336,5 +337,51 @@ func TestTheCaretBreathesWithoutInput(t *testing.T) {
 	tester.Frame()
 	if got := pageText(app); got != "paragraph:xy" {
 		t.Fatalf("typing into the field search reached the page: %q", got)
+	}
+}
+
+// Regression test: edits inside the page ui.Boundary fire ed.Changed without
+// bubbling keydown to AppState.View, and must immediately update summary,
+// title, word count, statistics, and queue persistence to SQLite.
+func TestEditorChangedQueuesSaveAndUpdatesSummaryWithoutOuterView(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	app := openNotebookApp(t, root)
+	el := app.pageElement()
+	if el == nil {
+		t.Fatal("pageElement nil")
+	}
+	now := time.Now()
+	for _, r := range "# Boundary Title\nThree new words" {
+		if r == '\n' {
+			if !el.Editor.Do(vocab.Break{}, now) {
+				t.Fatal("Break failed")
+			}
+		} else if !el.Editor.Do(vocab.Type{Text: string(r)}, now) {
+			t.Fatalf("Type %q failed", string(r))
+		}
+	}
+	session := activeSession(t, app)
+	if session.summary.Title != "Boundary Title" {
+		t.Fatalf("summary title = %q, want %q", session.summary.Title, "Boundary Title")
+	}
+	if session.summary.Words != 5 {
+		t.Fatalf("summary words = %d, want 5", session.summary.Words)
+	}
+	if !strings.Contains(app.Shell.Statistics, "5") {
+		t.Fatalf("Shell.Statistics = %q, expected word count 5", app.Shell.Statistics)
+	}
+	// Flush the saver directly (without calling AppState.View or AppState.save)
+	// to prove ed.Changed already queued the content snapshot.
+	if err := app.notebook.saver.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := openNotebookApp(t, root)
+	defer reopened.Close()
+	if got := pageText(reopened); got != "heading:Boundary Title\nparagraph:Three new words" {
+		t.Fatalf("reopened page after ed.Changed save = %q", got)
 	}
 }

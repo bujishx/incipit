@@ -22,8 +22,10 @@ import (
 // page is laid out for at least this much room. It fits a 13-inch
 // laptop's screen.
 const (
-	onboardingWidth  = 1200
-	onboardingHeight = 820
+	onboardingWidth     = 1200
+	onboardingHeight    = 820
+	onboardingMinWidth  = 860
+	onboardingMinHeight = 620
 )
 
 // welcome opens the first launch's walkthrough in a window of its own,
@@ -65,6 +67,9 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 					return
 				}
 				etch.RunOnMain(func() {
+					if window == nil || window.IsDestroyed() {
+						return
+					}
 					chosen(paths[0])
 					wakeWindow()
 				})
@@ -99,6 +104,9 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 				})
 				if err != nil {
 					etch.RunOnMain(func() {
+						if window == nil || window.IsDestroyed() {
+							return
+						}
 						done(false, err)
 						wakeWindow()
 					})
@@ -106,6 +114,9 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 				}
 				if res.Button != 1 {
 					etch.RunOnMain(func() {
+						if window == nil || window.IsDestroyed() {
+							return
+						}
 						done(false, nil)
 						wakeWindow()
 					})
@@ -113,6 +124,9 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 				}
 				restoreErr := storage.RestoreBackup(root, backup.Path)
 				etch.RunOnMain(func() {
+					if window == nil || window.IsDestroyed() {
+						return
+					}
 					done(restoreErr == nil, restoreErr)
 					wakeWindow()
 				})
@@ -120,6 +134,9 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 		},
 		SystemDark: systheme.IsDark,
 		Appearance: func(choice appsettings.ThemeChoice) {
+			if window == nil || window.IsDestroyed() {
+				return
+			}
 			systheme.SetSource(themeSource(choice))
 			settings := theme.DefaultSettings()
 			settings.Appearance = theme.Appearance(choice.Resolved(systheme.IsDark()))
@@ -130,6 +147,9 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 				app, err := openApp(result.Root, userData)
 				if err != nil {
 					etch.RunOnMain(func() {
+						if window == nil || window.IsDestroyed() {
+							return
+						}
 						done(err)
 						wakeWindow()
 					})
@@ -138,12 +158,19 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 				if err := storage.ChooseRoot(userData, result.Root); err != nil {
 					_ = app.Close()
 					etch.RunOnMain(func() {
+						if window == nil || window.IsDestroyed() {
+							return
+						}
 						done(err)
 						wakeWindow()
 					})
 					return
 				}
 				etch.RunOnMain(func() {
+					if window == nil || window.IsDestroyed() {
+						_ = app.Close()
+						return
+					}
 					done(nil)
 					for _, change := range result.Changes {
 						app.Settings.Apply(change)
@@ -151,7 +178,9 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 					second()
 					opened(app)
 					app.start()
-					window.Close()
+					if !window.IsDestroyed() {
+						window.Close()
+					}
 				})
 			}()
 		},
@@ -169,8 +198,8 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 		Title:                locales.OnboardingTitle(),
 		Width:                onboardingWidth,
 		Height:               onboardingHeight,
-		MinWidth:             onboardingWidth,
-		MinHeight:            onboardingHeight,
+		MinWidth:             onboardingMinWidth,
+		MinHeight:            onboardingMinHeight,
 		TitleBarStyle:        etch.TitleBarHidden,
 		TrafficLightPosition: trafficLights(),
 		Content:              view.Content(),
@@ -182,7 +211,7 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 		return
 	}
 	second = sysshell.OnSecondInstance(func([]string, string) {
-		if !window.IsDestroyed() {
+		if window != nil && !window.IsDestroyed() {
 			window.Focus()
 		}
 	})

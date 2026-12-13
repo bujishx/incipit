@@ -50,7 +50,7 @@ func (a *AppState) openNotebook(store *storage.Store) ([]workspace.Session, work
 	}
 	a.notebook.saver = store.Autosave()
 	a.watchSaving(a.notebook.saver)
-	if notice, ok := recovered(store); ok {
+	if notice, ok := recovered(store, a.Notices); ok {
 		a.Notices.Post(notice)
 	}
 	// Pages filed just now, as those the library did not know, are kept so.
@@ -313,6 +313,7 @@ func (a *AppState) Close() error {
 	// what it missed at the next launch.
 	a.closeFinder()
 	a.backupsWg.Wait()
+	a.cancelFontDownloads()
 	a.fontsWg.Wait()
 	if a.notebook == nil || a.notebook.closed {
 		return nil
