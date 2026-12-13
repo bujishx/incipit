@@ -1377,9 +1377,13 @@
   "@deleteImmediatelyWithSheets": {
     "description": "A group's menu item in the Trash."
   },
-  "yesterday": "Yesterday",
-  "@yesterday": {
-    "description": "When a sheet was written."
+  "yesterdayAt": "Yesterday {time}",
+  "@yesterdayAt": {
+    "description": "When a sheet was written yesterday; time is its clock time, as 21:05."
+  },
+  "weekdayAt": "{weekday} {time}",
+  "@weekdayAt": {
+    "description": "When a sheet was written earlier this week; weekday is its abbreviated weekday and time its clock time, as Wed 14:20."
   },
   "words": "{count, plural, =0 {No words yet} one {# word} other {{total} words}}",
   "@words": {
@@ -3370,7 +3374,7 @@
   "@policiesSpelling": {
     "description": "The name of a group of editor settings, in Settings."
   },
-  "policiesSpellingDescription": "The system's checker marks words it doesn't know with a wave, in the languages your Mac is set to. Right-click a word to learn or ignore it. Code, formulas and tags aren't checked.",
+  "policiesSpellingDescription": "The system's checker marks words it doesn't know with a wave, in the languages your system is set to. Right-click a word to learn or ignore it. Code, formulas and tags aren't checked.",
   "@policiesSpellingDescription": {
     "description": "What a group of editor settings does, under its name in Settings."
   },

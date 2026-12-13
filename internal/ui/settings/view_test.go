@@ -104,6 +104,41 @@ func TestNotebookSectionAndBackupsPopover(t *testing.T) {
 	if !pendingTester.HasText(state.PendingRoot) || !pendingTester.HasText(locales.NotebookChangedDescription()) {
 		t.Fatalf("missing pending relocation feedback: %#v", pendingTester.Texts())
 	}
+
+	// Keyboard activation on backupsPanel rows (Enter and Space).
+	restored = BackupOption{}
+	if err := tester.Click(locales.RestoreBackupEllipsis()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	node, ok := tester.AccessByRole(input.RoleListItem, "Nov 26, 2026, 9:00 AM")
+	if !ok {
+		t.Fatal("missing backup list item accessibility node")
+	}
+	tester.tv.Focus(node.Key)
+	tester.Frame()
+	tester.Key(0, input.KeyEnter)
+	tester.Frame()
+	if restored.Path != "/tmp/b1.db" {
+		t.Fatalf("Enter on backup row did not restore: %+v", restored)
+	}
+
+	restored = BackupOption{}
+	if err := tester.Click(locales.RestoreBackupEllipsis()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	node, ok = tester.AccessByRole(input.RoleListItem, "Nov 26, 2026, 9:00 AM")
+	if !ok {
+		t.Fatal("missing backup list item accessibility node on reopen")
+	}
+	tester.tv.Focus(node.Key)
+	tester.Frame()
+	tester.Key(0, input.KeySpace)
+	tester.Frame()
+	if restored.Path != "/tmp/b1.db" {
+		t.Fatalf("Space on backup row did not restore: %+v", restored)
+	}
 }
 
 func TestNotebookFolderPathInsetsAndBounds(t *testing.T) {

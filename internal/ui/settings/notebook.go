@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"slices"
+
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
@@ -154,9 +156,22 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 		if openSt.Peek() != wantOpen {
 			openSt.Set(wantOpen)
 		}
-		if wantOpen {
-			revSt.Set(revSt.Peek() + 1)
+		type backupsSnap struct {
+			open     bool
+			backups  []BackupOption
+			scale    float32
+			semantic theme.Theme
 		}
+		prevSnap := ui.Use(c, func() *backupsSnap { return &backupsSnap{} })
+		if wantOpen && (!prevSnap.open || prevSnap.scale != scale || prevSnap.semantic != semantic || !slices.Equal(prevSnap.backups, s.Backups)) {
+			revSt.Set(revSt.Peek() + 1)
+			prevSnap.backups = slices.Clone(s.Backups)
+		} else if !wantOpen {
+			prevSnap.backups = nil
+		}
+		prevSnap.open = wantOpen
+		prevSnap.scale = scale
+		prevSnap.semantic = semantic
 		wasOpen := ui.Use(c, func() *bool { return new(bool) })
 
 		components.SettingRow{
@@ -256,6 +271,12 @@ func (s *State) backupsPanel(c *ui.Ctx, semantic theme.Theme, pop overlay.Popove
 							Gap(theme.Space08.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).
 							Radius(controls.Radius).
 							Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverSpring(animate)).
+							OnKeyDown(func(ev *ui.InputEvent) {
+								if ev.Mods == 0 && (ev.Key == input.KeyEnter || ev.Key == input.KeySpace) {
+									activate()
+									ev.StopPropagation()
+								}
+							}).
 							OnClick(func(*ui.InputEvent) { activate() })
 						row.Body(func() {
 							components.Label(c, option.Date, theme.TextSmall, semantic.Text.Default).

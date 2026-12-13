@@ -293,7 +293,7 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 	caret := slot.buf.RuneSelection()[1]
 	needFrame := s.offer(byteOffset(s.field.words, caret))
 	focused := c.Env().Focused && inputRef.IsFocused()
-	if pressing := focused && s.pressesKeys(); pressing != s.field.pressing && s.AppSettings != nil {
+	if pressing := focused && !s.OnDesk() && !s.field.hidden && s.pressesKeys(); pressing != s.field.pressing && s.AppSettings != nil {
 		s.field.pressing = pressing
 		s.AppSettings.Pressing(pressing)
 	}

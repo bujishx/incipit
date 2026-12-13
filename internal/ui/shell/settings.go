@@ -187,6 +187,17 @@ func (s *State) FindSettings(words string) {
 	s.field.focus = true
 }
 
+func (s *State) leaveSettings() {
+	if s.AppSettings == nil {
+		return
+	}
+	if s.field.pressing {
+		s.field.pressing = false
+		s.AppSettings.Pressing(false)
+	}
+	s.AppSettings.Away()
+}
+
 type settingsSource struct{}
 
 func (settingsSource) answer(s *State, text string, f *found) {
@@ -416,12 +427,12 @@ func (s *State) ShowShortcuts() {
 // would be cut off, begun as a sentence is.
 func sectionLine(desc string) string {
 	line := desc
-	for _, stop := range []string{". ", ": ", "; ", " — "} {
+	for _, stop := range []string{". ", ": ", "; ", " — ", "。", "：", "；"} {
 		if i := strings.Index(line, stop); i > 0 {
 			line = line[:i]
 		}
 	}
-	line = strings.TrimSuffix(strings.TrimSpace(line), ".")
+	line = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(line), "."), "。")
 	if r, size := utf8.DecodeRuneInString(line); size > 0 {
 		line = string(unicode.ToUpper(r)) + line[size:]
 	}

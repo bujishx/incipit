@@ -6,6 +6,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
+	"github.com/ekesti/etch/sys/input"
 )
 
 // typefaceState is the section's state with every face of the catalog,
@@ -168,5 +169,29 @@ func TestFontPickerFiltersAndSelectsSystemFont(t *testing.T) {
 	tester.Frame()
 	if len(changes) != 2 || changes[1].Appearance.Kind != appsettings.SetProseFont || changes[1].Appearance.Font != "" {
 		t.Fatalf("reset changes = %+v", changes)
+	}
+}
+
+func TestFontPickerUpDownScrollsActiveItemIntoView(t *testing.T) {
+	t.Parallel()
+	state := typefaceState(appsettings.AppearanceSettings{Typeface: fonts.Serif}, nil)
+	for i := 0; i < 20; i++ {
+		state.SystemFonts = append(state.SystemFonts, FontFamily{Name: string(rune('A'+i)) + " Font"})
+	}
+	tester := newTester(t, state.cards(appsettings.Appearance), 700, 2000)
+	tester.Frame()
+	if err := tester.Click("System Default"); err != nil {
+		t.Fatalf("open font picker: %v", err)
+	}
+	tester.Frame()
+	if state.fontPicker.scroll == nil {
+		t.Fatal("fontPicker.scroll not initialized")
+	}
+	for i := 0; i < 12; i++ {
+		tester.Key(0, input.KeyDown)
+		tester.Frame()
+	}
+	if _, sy := state.fontPicker.scroll.Offset(); sy <= 0 {
+		t.Fatalf("expected font picker scroll Y > 0 after KeyDown navigation, got %v", sy)
 	}
 }

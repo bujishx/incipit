@@ -147,14 +147,14 @@ func (r *brandResources) ensure(c *ui.Ctx, art brandArt, stepW int) (gpu.Materia
 	}
 	r.c = c
 	if !r.matOK {
-		mat, ok := c.RegisterMaterial(gpu.MaterialDesc{
+		mat, err := c.RegisterMaterial(gpu.MaterialDesc{
 			Name:            "incipit-brand-stamp",
 			ExpectsTextures: 1,
 			BlendMode:       gpu.MaterialBlendPremul,
 			MSLSource:       brandStampMSL,
 			SoftwareFrag:    brandStampSoftwareFrag,
 		})
-		if !ok {
+		if err != nil {
 			return gpu.MaterialHandle{}, gpu.TextureHandle{}, false
 		}
 		r.mat, r.matOK = mat, true
@@ -162,16 +162,15 @@ func (r *brandResources) ensure(c *ui.Ctx, art brandArt, stepW int) (gpu.Materia
 	if !r.texOK || r.texW != stepW {
 		hPx := max(1, int(math.Ceil(float64(art.h*float32(stepW)/art.w))))
 		pix := rasterizeBrandMask(art, stepW, hPx)
-		tex, ok := c.RegisterTexture(gpu.ExternalTextureDesc{
-			Kind:          gpu.ExternalHandleSoftwareBuffer,
-			Width:         stepW,
-			Height:        hPx,
-			Format:        gpu.TexFormatRGBA8Premul,
-			Premultiplied: true,
-			CPUPixels:     pix,
-			CPUStride:     stepW * 4,
+		tex, err := c.RegisterTexture(gpu.ExternalTextureDesc{
+			Kind:      gpu.ExternalHandleSoftwareBuffer,
+			Width:     stepW,
+			Height:    hPx,
+			Format:    gpu.TexFormatRGBA8Premul,
+			CPUPixels: pix,
+			CPUStride: stepW * 4,
 		})
-		if !ok {
+		if err != nil {
 			return gpu.MaterialHandle{}, gpu.TextureHandle{}, false
 		}
 		if r.texOK {

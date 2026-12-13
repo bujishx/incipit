@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/ekesti/etch/gfx/text"
 	"github.com/ekesti/etch/ui"
 	"github.com/ekesti/etch/ui/uitest"
 )
@@ -66,6 +67,66 @@ func TestMotionEnabledCombinesWindowAndDesktopPolicy(t *testing.T) {
 	tv.OverrideEnv(uitest.EnvOverride{ReduceMotion: &tr})
 	if got {
 		t.Fatal("reduced motion animated")
+	}
+}
+
+func TestProvideReducedMotionScopedPerView(t *testing.T) {
+	t.Parallel()
+	reducedA := ui.NewState(true)
+	reducedB := ui.NewState(false)
+	var gotA, gotB, enabledA, enabledB bool
+	var sysA *text.System
+
+	tvA, err := uitest.NewTestView(func(c *ui.Ctx) {
+		sysA = c.TextSystem()
+		ProvideReducedMotion(c, reducedA.Get(c))
+		gotA = ReducedMotion(c)
+		enabledA = MotionEnabled(c, true)
+		ui.Box(c).Fill()
+	}, uitest.TestViewOptions{Width: 100, Height: 100, Scale: 1, Backend: "software"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tvB, err := uitest.NewTestView(func(c *ui.Ctx) {
+		ProvideReducedMotion(c, reducedB.Get(c))
+		gotB = ReducedMotion(c)
+		enabledB = MotionEnabled(c, true)
+		ui.Box(c).Fill()
+	}, uitest.TestViewOptions{Width: 100, Height: 100, Scale: 1, Backend: "software"})
+	if err != nil {
+		tvA.Close()
+		t.Fatal(err)
+	}
+	defer tvB.Close()
+
+	tvA.StepFrame(16 * time.Millisecond)
+	tvB.StepFrame(16 * time.Millisecond)
+	if !gotA || enabledA {
+		t.Fatalf("view A with ProvideReducedMotion(true): gotA=%v enabledA=%v", gotA, enabledA)
+	}
+	if gotB || !enabledB {
+		t.Fatalf("view B with ProvideReducedMotion(false): gotB=%v enabledB=%v", gotB, enabledB)
+	}
+
+	// OS ReduceMotion overrides ProvideReducedMotion(false).
+	tr := true
+	tvB.OverrideEnv(uitest.EnvOverride{ReduceMotion: &tr})
+	if !gotB || enabledB {
+		t.Fatalf("view B with OS ReduceMotion: gotB=%v enabledB=%v", gotB, enabledB)
+	}
+	fa := false
+	tvB.OverrideEnv(uitest.EnvOverride{ReduceMotion: &fa})
+	if gotB || !enabledB {
+		t.Fatalf("view B after clearing OS ReduceMotion: gotB=%v enabledB=%v", gotB, enabledB)
+	}
+
+	// Closing tvA cleans up its entry without affecting tvB.
+	tvA.Close()
+	reducedMotionMu.RLock()
+	_, ok := reducedMotionByView[sysA]
+	reducedMotionMu.RUnlock()
+	if ok {
+		t.Fatal("closing view A did not clean up reducedMotionByView entry")
 	}
 }
 

@@ -43,7 +43,6 @@ var sameInEveryLanguage = map[string]string{
 	"Plus":              "a menu accelerator's key",
 	"Search Index":      "a folder's name on disk",
 	"Hm":                "a date pattern's skeleton",
-	"EEEE":              "a date pattern's skeleton",
 	"MMMd":              "a date pattern's skeleton",
 	"yMMMd":             "a date pattern's skeleton",
 }

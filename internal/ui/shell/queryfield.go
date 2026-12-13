@@ -386,6 +386,9 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 							Cursor(input.CursorPointer).
 							Access(ui.Access{Role: input.RoleListItem, Label: item.Label, Actions: input.ActionPress}).
 							OnClick(func(*ui.InputEvent) {
+								if !in.completing(*curValPtr) || slot.buf.Text() != *curValPtr {
+									return
+								}
 								ed := in.replacement(*curValPtr, item)
 								slot.buf.SetSelectionRunes(ed.from, ed.to)
 								slot.buf.ReplaceText(nil, ed.text)
@@ -424,8 +427,9 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 					})
 				}
 				if chosen.Help != "" {
-					ui.Box(c).W(ui.Pct(1)).H(ui.Px(1)).
-						PadXY(0, pad).Bg(semantic.Border.Variant)
+					ui.Box(c).W(ui.Pct(1)).PadXY(0, pad).Body(func() {
+						components.HorizontalDivider(c, semantic, components.VariantDivider)
+					})
 					components.Label(c, chosen.Help, theme.RowNote, semantic.Text.Muted).
 						W(ui.Pct(1)).PadXY(theme.Space06.DIPs(scale), theme.Space02.DIPs(scale)).
 						MaxLines(3)
@@ -451,14 +455,16 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 
 func (in *queryInput) replacement(text string, item query.Suggestion) *queryEdit {
 	span := in.completion.Span
+	from := max(0, min(span.From, len(text)))
+	to := max(from, min(span.To, len(text)))
 	ed := &queryEdit{
-		from: utf8.RuneCountInString(text[:span.From]),
-		to:   utf8.RuneCountInString(text[:span.To]),
+		from: utf8.RuneCountInString(text[:from]),
+		to:   utf8.RuneCountInString(text[:to]),
 		text: item.Text,
 	}
 	if item.Done {
 		ed.text += " "
-		if strings.HasPrefix(text[span.To:], " ") {
+		if strings.HasPrefix(text[to:], " ") {
 			ed.to++
 		}
 	}

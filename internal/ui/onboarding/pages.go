@@ -38,16 +38,35 @@ type metrics struct {
 func newMetrics(c *ui.Ctx) metrics {
 	scale := components.UIFontSize(c)
 	k := scale / theme.DefaultUIFontSize
+	vp := c.Viewport()
+	top, pad, gap := 52*k, 56*k, 72*k
+	if vp.H > 0 && float32(vp.H) < 720*k {
+		top = max(32*k, float32(vp.H)*0.05)
+		pad = max(24*k, float32(vp.H)*0.04)
+	}
+	if vp.W > 0 && float32(vp.W) < 960*k {
+		pad = min(pad, max(24*k, float32(vp.W)*0.04))
+		gap = max(36*k, float32(vp.W)*0.045)
+	}
 	return metrics{
 		scale: scale, k: k,
-		top: 52 * k, pad: 56 * k, gap: 72 * k, measure: 1080 * k,
+		top: top, pad: pad, gap: gap, measure: 1080 * k,
 		words: 260 * k, display: 34 * k, wordmark: 56 * k,
 		radius: theme.DefaultControls.Scaled(scale).PanelRadius,
 	}
 }
 
 // The keys the way on answers to, their caps on its buttons.
-var escapeKey = components.ButtonKey{Key: input.KeyEscape, Cap: "esc"}
+func escapeKey() components.ButtonKey {
+	return escapeKeyFor(runtime.GOOS)
+}
+
+func escapeKeyFor(goos string) components.ButtonKey {
+	if goos == "darwin" {
+		return components.ButtonKey{Key: input.KeyEscape, Cap: "⎋"}
+	}
+	return components.ButtonKey{Key: input.KeyEscape, Cap: locales.KeyEsc()}
+}
 
 func returnKey() components.ButtonKey {
 	return returnKeyFor(runtime.GOOS)
@@ -165,7 +184,7 @@ func (s *State) choiceRow(c *ui.Ctx, m metrics, label string, order int, animate
 // notebook shows the folder chosen: its name, its path, and
 // whether a notebook is there already, with the way to choose another.
 func (s *State) notebook(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool) {
-	holds := s.Host.Holds != nil && s.Host.Holds(s.root)
+	holds := s.holdsNotebook()
 	folder := ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).PadXY(28*m.k, 24*m.k).Gap(10 * m.k).
 		Radius(m.radius).Bg(semantic.Surface.Page).Border(ui.Border{Width: 1, Color: semantic.Border.Variant})
 	folder.Body(func() {
@@ -503,7 +522,7 @@ func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, s
 		// The way on comes up with the first page counted, and as its words
 		// change, each button grows or shrinks to them.
 		grow("back", components.Button{Key: "back", Label: locales.Back(), Style: components.SubtleButton, Disabled: s.finishing, Animate: animate,
-			Shortcut: escapeKey, Action: func() { s.turn(-1) }}.View(c, semantic))
+			Shortcut: escapeKey(), Action: func() { s.turn(-1) }}.View(c, semantic))
 		label := locales.OnboardingContinue()
 		if s.at == pageDone {
 			if s.finishing {

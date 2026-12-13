@@ -98,6 +98,66 @@ func TestConfirmButtonKeyboardFocusAndEscapeDisarm(t *testing.T) {
 	}
 }
 
+func TestConfirmButtonOutsidePressAndGlobalEscapeDisarm(t *testing.T) {
+	t.Parallel()
+	state := New()
+	state.Appearance.Motion = false
+	semantic := state.Settings.Semantic()
+
+	const key = "confirm-trash"
+	const label = "Empty Trash"
+	const armedLabel = "Confirm empty"
+
+	fired := 0
+	tester := newShellTester(t, func(c *ui.Ctx) {
+		_ = state.revState().Get(c)
+		now := state.Colors.FrameNow(c)
+		state.syncClock(c, now)
+		ui.Row(c).Fill().Gap(8).Body(func() {
+			state.confirmButton(c, semantic, key, label, armedLabel, false, func() {
+				fired++
+			})
+			ui.Box(c).Focusable().PreserveFocus().Size(ui.Px(100), ui.Px(28)).
+				Access(ui.Access{Role: input.RoleButton, Label: "Preserve Sibling", States: input.AccessFocusable})
+			ui.Box(c).Focusable().Size(ui.Px(100), ui.Px(28)).
+				Access(ui.Access{Role: input.RoleButton, Label: "Other Focusable", States: input.AccessFocusable})
+		})
+	}, 400, 120)
+	tester.Frame()
+
+	// 1. Click to arm, then click a PreserveFocus sibling (which doesn't blur confirmButton).
+	if err := tester.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if state.armedKey != key {
+		t.Fatalf("click should arm %q, got %q", key, state.armedKey)
+	}
+	if err := tester.Click("Preserve Sibling"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if state.armedKey != "" || fired != 0 {
+		t.Fatalf("outside press on PreserveFocus sibling should disarm without firing: armedKey=%q fired=%d", state.armedKey, fired)
+	}
+
+	// 2. Arm via state while another widget has focus, then press Escape globally.
+	if err := tester.Click("Other Focusable"); err != nil {
+		t.Fatal(err)
+	}
+	state.arm(key)
+	state.markDirty()
+	tester.Frame()
+	if state.armedKey != key {
+		t.Fatalf("expected armedKey=%q, got %q", key, state.armedKey)
+	}
+	tester.Key(0, input.KeyEscape)
+	tester.Frame()
+	if state.armedKey != "" || fired != 0 {
+		t.Fatalf("global Escape should disarm confirmButton without firing: armedKey=%q fired=%d", state.armedKey, fired)
+	}
+}
+
 func TestShellViewCompletesThemeTransitionAfterViewReopen(t *testing.T) {
 	t.Parallel()
 	var colors theme.Transition

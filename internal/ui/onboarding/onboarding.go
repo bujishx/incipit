@@ -20,6 +20,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/ekesti/etch/gfx/geom"
+	"github.com/ekesti/etch/kit/pane"
 	"github.com/ekesti/etch/sys/input"
 	"github.com/ekesti/etch/ui"
 )
@@ -92,6 +94,9 @@ type State struct {
 	// defaultRoot is where the notebook goes unless another folder is
 	// chosen, root the folder chosen.
 	defaultRoot, root string
+	holdsRoot         string
+	holdsSet          bool
+	holds             bool
 	// values are the settings as chosen so far, which the previews and
 	// the window show; changes the choices made, by what each sets.
 	values  appsettings.State
@@ -244,7 +249,20 @@ func (s *State) chooseRoot(root string) {
 		return
 	}
 	s.root, s.failure = filepath.Clean(root), ""
+	s.holdsSet = false
 	s.bump()
+}
+
+func (s *State) holdsNotebook() bool {
+	if s.Host.Holds == nil {
+		return false
+	}
+	if !s.holdsSet || s.holdsRoot != s.root {
+		s.holdsRoot = s.root
+		s.holds = s.Host.Holds(s.root)
+		s.holdsSet = true
+	}
+	return s.holds
 }
 
 // option is the value of a policy option as chosen so far.
@@ -401,9 +419,32 @@ func (s *State) View(c *ui.Ctx) {
 					}
 					foot = components.Follow(c, "foot", foot, components.MotionPanel, animate)
 					page.Body(func() {
+						bodyH := ui.Use(c, func() *ui.State[float32] { return ui.NewState[float32](0) })
 						ui.Key(c, s.at, func() {
-							body := ui.Col(c).W(ui.Pct(1)).H(ui.Flex(1)).MinH(ui.Px(0)).Justify(ui.AlignCenter)
-							body.Body(func() { s.pageView(c, semantic, m, animate, now) })
+							pane.ScrollArea(c, nil, func(c *ui.Ctx) {
+								content := ui.Col(c).W(ui.Pct(1)).Justify(ui.AlignCenter)
+								if h := bodyH.Get(c); h > 0 {
+									content.MinH(ui.Px(h))
+								}
+								content.Body(func() { s.pageView(c, semantic, m, animate, now) })
+							}, pane.ScrollAreaOpts{
+								Axes: ui.ScrollVertical,
+								Scrollbar: pane.ScrollbarStyle{
+									Enabled:        true,
+									ThumbColor:     semantic.Scrollbar.Thumb,
+									HoverColor:     semantic.Scrollbar.ThumbHover,
+									Thickness:      6,
+									HoverThickness: 8,
+									Inset:          2,
+									AutoHide:       true,
+								},
+							}).W(ui.Pct(1)).H(ui.Flex(1)).MinH(ui.Px(0)).
+								OnLayout(func(b, _ geom.RectF) {
+									h := float32(b.H)
+									if max(h-bodyH.Peek(), bodyH.Peek()-h) > 0.5 {
+										bodyH.Set(h)
+									}
+								})
 						})
 						s.foot(c, semantic, m, animate, foot)
 					})

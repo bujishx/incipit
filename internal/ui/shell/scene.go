@@ -33,6 +33,7 @@ func (s *State) ShowDesk() {
 	s.onDesk = true
 	s.field.focus = false
 	s.desk.claim = s.ActiveColumn
+	s.leaveSettings()
 }
 
 // ShowField has the window go to the field, its pill taking the keyboard.

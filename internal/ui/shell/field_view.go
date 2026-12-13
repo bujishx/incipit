@@ -31,6 +31,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 		outer.Float().Pos(x, 0).Size(ui.Px(w), ui.Px(h)).Clip(ui.ClipRect).
 			Access(ui.Access{Role: input.RoleGroup, Label: locales.Field()})
 		if hidden {
+			s.leaveSettings()
 			outer.PassThrough().Disabled(true).Opacity(0)
 			return
 		}
@@ -457,10 +458,7 @@ func (s *State) pillBackdrop(c *ui.Ctx, semantic theme.Theme, w, edge, fade, rib
 		ui.Key(c, "blur-held", func() {
 			bh := ui.Box(c).Float().InsetLeft(0).Size(ui.Px(w), ui.Px(held)).
 				Opacity(shown).PassThrough().
-				Blur(ui.Blur{
-					Radius:   8,
-					Backdrop: true,
-				})
+				BackdropBlur(8)
 			place(bh, 0)
 		})
 	}
@@ -468,13 +466,7 @@ func (s *State) pillBackdrop(c *ui.Ctx, semantic theme.Theme, w, edge, fade, rib
 		ui.Key(c, "blur-fade", func() {
 			b := ui.Box(c).Float().InsetLeft(0).Size(ui.Px(w), ui.Px(reach-held)).
 				Opacity(shown).PassThrough().
-				Blur(ui.Blur{
-					Radius:      8,
-					Backdrop:    true,
-					Progressive: true,
-					DirY:        dirY,
-					StartFrac:   0,
-				})
+				BackdropFilters(ui.FilterProgressiveBlur(8, 0, dirY, 0))
 			place(b, held)
 		})
 	}

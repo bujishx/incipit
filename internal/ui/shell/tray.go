@@ -146,14 +146,15 @@ func (s *State) trayView(c *ui.Ctx, semantic theme.Theme, h, k float32, hidden, 
 			components.MenuItem(m.Item(locales.EmptyTray(), func() { s.outOfTray(ids) }), components.IconTray)
 		}
 	}
-	inner := desk.W - 2*10*k - 12*k
+	inner := max(0, desk.W-2*10*k-12*k)
 	cols := max(1, min(2, int((inner+8*k)/(180*k+8*k))))
 	dropped, ok := s.shelfView(c, semantic, sh, &s.lane.tray, k, hidden, animate, func(out float32) {
 		for at := 0; at < len(held); at += cols {
 			ui.Key(c, at, func() {
 				ui.Row(c).W(ui.Pct(1)).Gap(8 * k).Align(ui.AlignStart, ui.AlignStretch).Body(func() {
+					cardW := max(0, (inner-float32(cols-1)*8*k)/float32(cols))
 					for _, sheet := range held[at:min(at+cols, len(held))] {
-						s.trayCard(c, semantic, sheet, (inner-float32(cols-1)*8*k)/float32(cols), out, k, animate)
+						s.trayCard(c, semantic, sheet, cardW, out, k, animate)
 					}
 				})
 			})

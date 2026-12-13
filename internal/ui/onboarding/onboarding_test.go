@@ -661,4 +661,93 @@ func TestWindowsPathAndReturnKeyLabels(t *testing.T) {
 	if got := shortPathFor("/Users/alice/Documents/Incipit", "/Users/alice", "darwin"); got != "~/Documents/Incipit" {
 		t.Fatalf("darwin shortPathFor = %q, want ~/Documents/Incipit", got)
 	}
+	if got := escapeKeyFor("darwin").Cap; got != "⎋" {
+		t.Fatalf("darwin escapeKey cap = %q, want ⎋", got)
+	}
+	if got := escapeKeyFor("windows").Cap; got != locales.KeyEsc() {
+		t.Fatalf("windows escapeKey cap = %q, want %q", got, locales.KeyEsc())
+	}
+}
+
+func TestHoldsCachedAcrossFrames(t *testing.T) {
+	t.Parallel()
+	root1 := filepath.Join(t.TempDir(), "N1")
+	root2 := filepath.Join(t.TempDir(), "N2")
+	calls := map[string]int{}
+	s := New(root1, Platform{Mac: false}, Host{
+		Holds: func(r string) bool {
+			calls[r]++
+			return r == root2
+		},
+	})
+	ot := newOnboardingTester(t, s.View, true)
+	s.at = pageNotebook
+	ot.Frame()
+	ot.Frame()
+	ot.Frame()
+	if calls[root1] != 1 {
+		t.Fatalf("Holds(%q) called %d times across 3 frames, want 1", root1, calls[root1])
+	}
+	s.chooseRoot(root2)
+	ot.Frame()
+	ot.Frame()
+	if calls[root2] != 1 {
+		t.Fatalf("Holds(%q) called %d times after root change, want 1", root2, calls[root2])
+	}
+}
+
+func TestCompactWindowKeepsFooterVisible(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "Incipit")
+	s := New(root, Platform{Mac: true}, Host{
+		Holds: func(string) bool { return false },
+	})
+	rev := ui.NewState[uint64](0)
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		_ = rev.Get(c)
+		s.View(c)
+	}, uitest.TestViewOptions{
+		Width:   860,
+		Height:  620,
+		Scale:   1,
+		Backend: "noop",
+	})
+	if err != nil {
+		t.Fatalf("uitest.NewTestView: %v", err)
+	}
+	defer tv.Close()
+	tv.SetAccessibility(true)
+	still := true
+	on := true
+	tv.OverrideEnv(uitest.EnvOverride{Focused: &on, Active: &on, ReduceMotion: &still})
+	ot := &onboardingTester{tv: tv, rev: rev}
+
+	ot.Frame()
+	begin, ok := ot.Find(locales.OnboardingBegin())
+	if !ok || begin.Y < 0 || begin.Y+begin.H > 620 {
+		t.Fatalf("welcome Begin button clipped at 860x620: %+v (ok=%v)", begin, ok)
+	}
+
+	steps := []struct {
+		p          page
+		nextLabel  string
+	}{
+		{pageNotebook, locales.OnboardingContinue()},
+		{pageWriting, locales.OnboardingContinue()},
+		{pageLook, locales.OnboardingContinue()},
+		{pageMac, locales.OnboardingContinue()},
+		{pageDone, locales.OnboardingStart()},
+	}
+	for _, st := range steps {
+		s.at = st.p
+		ot.Frame()
+		back, okBack := ot.Find(locales.Back())
+		next, okNext := ot.Find(st.nextLabel)
+		if !okBack || back.Y < 0 || back.Y+back.H > 620 {
+			t.Fatalf("page %s Back button clipped at 860x620: %+v (ok=%v)", st.p.name(), back, okBack)
+		}
+		if !okNext || next.Y < 0 || next.Y+next.H > 620 {
+			t.Fatalf("page %s %q button clipped at 860x620: %+v (ok=%v)", st.p.name(), st.nextLabel, next, okNext)
+		}
+	}
 }

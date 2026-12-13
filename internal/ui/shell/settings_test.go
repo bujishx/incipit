@@ -529,6 +529,54 @@ func TestPressingAShortcutFindsItsActions(t *testing.T) {
 	}
 }
 
+func TestShowDeskClearsPressingAndCallsAway(t *testing.T) {
+	t.Parallel()
+	state, settings, tester := settingsState(t)
+	state.Open = sheetPages("1")
+	state.ActiveColumn = "1"
+	tester.Frame()
+	if err := tester.Click("Show settings"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tester)
+	if err := tester.Click("Key"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tester)
+	if !settings.pressing {
+		t.Fatalf("expected pressing=true while $key ribbon is open")
+	}
+	awayBefore := settings.away
+
+	state.ShowDesk()
+	tester.Frame()
+	settle(tester)
+	if settings.pressing || state.field.pressing {
+		t.Fatalf("ShowDesk left pressing=true (settings=%v field=%v)", settings.pressing, state.field.pressing)
+	}
+	if settings.away <= awayBefore {
+		t.Fatalf("ShowDesk did not call AppSettings.Away() (before=%d after=%d)", awayBefore, settings.away)
+	}
+}
+
+func TestSectionLineSplitsOnASCIIAndCJKPunctuation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{"first sentence. second sentence.", "First sentence"},
+		{"first clause: details follow", "First clause"},
+		{"first clause; second clause", "First clause"},
+		{"系统检查器会按系统设定的语言，在未收录的词下划出波浪线。右键点按可学习或忽略。", "系统检查器会按系统设定的语言，在未收录的词下划出波浪线"},
+		{"第一部分：详细说明", "第一部分"},
+		{"第一部分；第二部分。", "第一部分"},
+	} {
+		if got := sectionLine(tc.in); got != tc.want {
+			t.Errorf("sectionLine(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestTheSettingsCannotBeListed(t *testing.T) {
 	t.Parallel()
 	state, _, tester := settingsState(t)

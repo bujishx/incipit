@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/locales"
 	"github.com/ekesti/etch/sys/input"
 	"github.com/ekesti/etch/ui"
@@ -182,5 +183,33 @@ func TestQueryFieldSuggestionsPopoverSettlesToIdle(t *testing.T) {
 	settle(tester)
 	if st := tester.tv.IdleStatus(); !st.Idle {
 		t.Fatalf("suggestions popover did not settle to idle after further typing: %+v", st)
+	}
+}
+
+func TestQueryInputReplacementClampsOutOfBoundsSpanAndGuardsStaleCompletion(t *testing.T) {
+	t.Parallel()
+	in := &queryInput{
+		query: "$has:formula",
+		completion: query.Completion{
+			Span: query.Span{From: 5, To: 12},
+			Items: []query.Suggestion{
+				{Label: "formula", Text: "formula", Done: true},
+			},
+		},
+	}
+	// Shorter text than completion.Span must not panic.
+	ed := in.replacement("$h", in.completion.Items[0])
+	if ed.from != 2 || ed.to != 2 || ed.text != "formula " {
+		t.Fatalf("clamped replacement on short text = %+v", ed)
+	}
+	// Negative From and huge To must clamp safely.
+	in.completion.Span = query.Span{From: -3, To: 999}
+	ed = in.replacement("abc", in.completion.Items[0])
+	if ed.from != 0 || ed.to != 3 {
+		t.Fatalf("clamped replacement on negative/huge span = %+v", ed)
+	}
+	// Stale completion check must reject mismatched text.
+	if in.completing("$h") {
+		t.Fatal("in.completing should be false when text != in.query")
 	}
 }

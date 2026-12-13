@@ -140,9 +140,25 @@ func (s *State) confirmButton(
 					s.markDirty()
 				}
 			}).
+			OnOutsidePress(func(*ui.InputEvent) {
+				if s.armedKey == key {
+					s.disarm()
+					s.markDirty()
+				}
+			}).
 			OnClick(func(*ui.InputEvent) {
 				activate()
 			})
+		if armed {
+			ui.Key(c, "arm-esc", func() {
+				ui.OnWindowShortcut(c, input.KeyEscape, 0, func() {
+					if s.armedKey == key {
+						s.disarm()
+						s.markDirty()
+					}
+				}, ui.ShortcutOpts{AllowInTextInput: true})
+			})
+		}
 		amount, dangerInk := dangerTone(c, button, semantic, armed, false, animate,
 			semantic.GhostElement.Background, ui.Transparent())
 		// Both labels stand in one cell, so the button is as wide as the longer

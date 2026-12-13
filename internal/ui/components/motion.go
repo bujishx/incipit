@@ -2,8 +2,10 @@ package components
 
 import (
 	"math"
+	"sync"
 	"time"
 
+	"github.com/ekesti/etch/gfx/text"
 	rtmotion "github.com/ekesti/etch/motion"
 	"github.com/ekesti/etch/ui"
 )
@@ -22,16 +24,91 @@ const (
 	settleBounce = 0.25
 )
 
+var (
+	reducedMotionMu     sync.RWMutex
+	reducedMotionByView = map[*text.System]*reducedMotionState{}
+)
+
+type reducedMotionState struct {
+	flag bool
+	refs int
+}
+
+type reducedMotionGuard struct {
+	sys   *text.System
+	entry *reducedMotionState
+}
+
+func (g *reducedMotionGuard) Dispose() {
+	if g == nil || g.sys == nil || g.entry == nil {
+		return
+	}
+	reducedMotionMu.Lock()
+	g.entry.refs--
+	if g.entry.refs <= 0 && reducedMotionByView[g.sys] == g.entry {
+		delete(reducedMotionByView, g.sys)
+	}
+	reducedMotionMu.Unlock()
+}
+
+// ProvideReducedMotion records the window's effective reduced-motion override
+// (e.g. from Product.Presentation.Motion) for c's View and its flyout portals,
+// cleaned up automatically when the enclosing scope unmounts.
+func ProvideReducedMotion(c *ui.Ctx, reduced bool) {
+	if c == nil {
+		return
+	}
+	sys := c.TextSystem()
+	if sys == nil {
+		return
+	}
+	guard := ui.Use(c, func() *reducedMotionGuard {
+		reducedMotionMu.Lock()
+		defer reducedMotionMu.Unlock()
+		e := reducedMotionByView[sys]
+		if e == nil {
+			e = &reducedMotionState{}
+			reducedMotionByView[sys] = e
+		}
+		e.refs++
+		return &reducedMotionGuard{sys: sys, entry: e}
+	})
+	if guard != nil && guard.entry != nil {
+		reducedMotionMu.Lock()
+		guard.entry.flag = reduced
+		reducedMotionMu.Unlock()
+	}
+}
+
+// ReducedMotion reports whether motion should be reduced for c's View,
+// honoring both OS Reduce Motion and any per-View override set via
+// ProvideReducedMotion.
+func ReducedMotion(c *ui.Ctx) bool {
+	if c == nil {
+		return false
+	}
+	if c.Env().Preferences.ReduceMotion {
+		return true
+	}
+	if sys := c.TextSystem(); sys != nil {
+		reducedMotionMu.RLock()
+		e := reducedMotionByView[sys]
+		reduced := e != nil && e.flag
+		reducedMotionMu.RUnlock()
+		return reduced
+	}
+	return false
+}
+
 // MotionEnabled is the app's effective motion policy for a window: visible
 // windows keep animating even when unfocused or inactive so blur-driven
-// transitions run smoothly; only disabled motion, an occluded window, or OS
+// transitions run smoothly; only disabled motion, an occluded window, or OS/app
 // Reduce Motion suppresses animations.
 func MotionEnabled(c *ui.Ctx, enabled bool) bool {
 	if c == nil || !enabled {
 		return false
 	}
-	env := c.Env()
-	return !env.Occluded && !env.Preferences.ReduceMotion
+	return !c.Env().Occluded && !ReducedMotion(c)
 }
 
 // Smoothstep is Incipit's bounded chrome interpolation:

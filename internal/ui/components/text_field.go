@@ -20,6 +20,7 @@ type TextField struct {
 	Animate        bool
 	AutoFocus      bool
 	FocusRequested bool
+	OnKeyDown      func(*ui.InputEvent)
 	Submit         func()
 	Changed        func()
 	Prominent      bool
@@ -73,7 +74,12 @@ func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			Radius(metrics.Radius).
 			Border(ui.Border{Width: 1, Color: borderCol}).
 			Bg(semantic.Surface.Inset).
-			Cursor(input.CursorText)
+			Cursor(input.CursorText).
+			OnClick(func(*ui.InputEvent) {
+				if !inputRef.IsFocused() {
+					inputRef.Focus(ui.FocusOpts{PreventScroll: true})
+				}
+			})
 
 		field.Body(func() {
 			if f.Icon != nil {
@@ -90,6 +96,7 @@ func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 				CaretColor:       semantic.Accent.Foreground,
 				SelectionColor:   semantic.Prose.Selection,
 				Label:            f.Label,
+				OnKeyDown:        f.OnKeyDown,
 				OnChange: func(v string) {
 					slot.lastSynced = v
 					if f.Value != nil {

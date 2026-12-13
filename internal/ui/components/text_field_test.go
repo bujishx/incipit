@@ -94,3 +94,38 @@ func TestTextFieldExternalSyncIsSilent(t *testing.T) {
 		t.Fatalf("undo reverted silent external sync to %q", got)
 	}
 }
+
+func TestTextFieldClickOuterPaddingOrIconFocusesInput(t *testing.T) {
+	t.Parallel()
+	settings := theme.DefaultSettings()
+	semantic := settings.Semantic()
+	value := ""
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		theme.Provide(c, settings, semantic, func() {
+			ui.Col(c).Fill().Body(func() {
+				TextField{
+					Key:         "click-target",
+					Label:       "Search",
+					Placeholder: "Search",
+					Value:       &value,
+					Icon:        IconSearch.SVG(),
+				}.View(c, semantic)
+			})
+		})
+	}, uitest.TestViewOptions{Width: 320, Height: 80, Scale: 1, Backend: "software"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tv.Close()
+
+	tv.StepFrame(16 * time.Millisecond)
+	if tv.TextInputState().Active {
+		t.Fatal("expected text field initially unfocused")
+	}
+	// Click near the left padding / icon area of the field row (X=6, Y=16).
+	tv.ClickAt(6, 16)
+	tv.StepFrame(16 * time.Millisecond)
+	if !tv.TextInputState().Active {
+		t.Fatal("clicking outer padding/icon did not focus TextInput")
+	}
+}

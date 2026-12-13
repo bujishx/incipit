@@ -352,25 +352,34 @@ func deleteGroupLabel(group GroupItem) string {
 }
 
 // when is when a sheet was written, at now, in the language the app shows:
-// the time today, then the day, the weekday this week, and the date.
+// the time today, yesterday with its time, the weekday and time within the
+// week, and the date before that.
 func when(at, now time.Time) string {
+	return whenIn(i18n.Locale(), at, now)
+}
+
+func whenIn(loc string, at, now time.Time) string {
 	if at.IsZero() {
 		return ""
 	}
 	at, now = at.Local(), now.Local()
+	format := func(skeleton string) string {
+		return i18n.FormatDate(loc, at, i18n.DateOptions{Skeleton: skeleton})
+	}
+	msgs := locales.In(loc)
 	days := daysBetween(at, now)
-	skeleton := "yMMMd"
 	switch {
 	case days <= 0:
-		skeleton = "Hm"
+		return format("Hm")
 	case days == 1:
-		return locales.Yesterday()
+		return msgs.YesterdayAt(format("Hm"))
 	case days < 7:
-		skeleton = "EEEE"
+		return msgs.WeekdayAt(format("E"), format("Hm"))
 	case at.Year() == now.Year():
-		skeleton = "MMMd"
+		return format("MMMd")
+	default:
+		return format("yMMMd")
 	}
-	return i18n.FormatDate(i18n.Locale(), at, i18n.DateOptions{Skeleton: skeleton})
 }
 
 // daysBetween is how many days of the calendar now is after at.

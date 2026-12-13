@@ -44,7 +44,7 @@ func Hint(c *ui.Ctx, semantic theme.Theme, el ui.Handle, label, binding string, 
 		anchor = ui.AnchorOpts{Side: ui.AnchorTop, Align: ui.AnchorCenter, Offset: gap, Margin: 6}
 	}
 
-	animate := MotionEnabled(c, true)
+	animate := !ReducedMotion(c) && MotionEnabled(c, true)
 
 	return overlay.AttachTooltip(c, el,
 		func(c *ui.Ctx, h ui.Handle, st overlay.OverlayState) {

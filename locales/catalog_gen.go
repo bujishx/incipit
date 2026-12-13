@@ -12,7 +12,7 @@ import (
 var catalogLanguages = []string{"en", "ja", "zh-Hans", "zh-Hant"}
 
 func init() {
-	i18n.RegisterCatalog("locales", "en", catalogLanguages, 1009)
+	i18n.RegisterCatalog("locales", "en", catalogLanguages, 1010)
 }
 
 // Languages returns the catalog's supported languages in priority order.
@@ -343,7 +343,6 @@ var msgTblCloseFind = [4]string{"Close Find", "検索を閉じる", "关闭查�
 var msgTblNoMatches = [4]string{"No matches", "一致なし", "无匹配项", "沒有相符項目"}
 var msgTblMoveTo = [4]string{"Move To", "移動先", "移到", "移至"}
 var msgTblTopLevel = [4]string{"Top Level", "最上位", "顶层", "最上層"}
-var msgTblYesterday = [4]string{"Yesterday", "昨日", "昨天", "昨天"}
 var msgTblTheGroup = [4]string{"the group", "グループ", "该分组", "該群組"}
 var msgTblNewGroupTold = [4]string{"New group", "新規グループ", "新建分组", "新增群組"}
 var msgTblDuplicated = [4]string{"Duplicated", "複製しました", "已创建副本", "已製作副本"}
@@ -733,7 +732,7 @@ var msgTblExportEmptyFile = [4]string{"This file is empty.", "このファイル
 var msgTblChooseFolder = [4]string{"Choose Folder", "フォルダを選択", "选择文件夹", "選擇資料夾"}
 var msgTblErrorExportTaken = [4]string{"Something was saved where the export would write while it was open. Its files are planned again with free names; export again.", "書き出し画面を開いている間に、書き出し先へ別のファイルが保存されました。重ならない名前で計画し直したので、もう一度書き出してください。", "导出窗口打开期间，目标位置保存了新文件。现已避开重名重新规划，请再次导出。", "匯出視窗開啟期間，目標位置寫入了新檔案。現已避開重複名稱重新規劃，請再次匯出。"}
 var msgTblPoliciesSpelling = [4]string{"Spelling and Grammar", "スペルと文法", "拼写和语法", "拼字與文法"}
-var msgTblPoliciesSpellingDescription = [4]string{"The system's checker marks words it doesn't know with a wave, in the languages your Mac is set to. Right-click a word to learn or ignore it. Code, formulas and tags aren't checked.", "Mac に設定された言語を使い、未知の単語に波線を引きます。単語を右クリックすると学習や無視ができます。コード、数式、タグは対象外です。", "系统检查器会按 Mac 设定的语言，在未收录的词下划出波浪线。右键点按可学习或忽略；代码、公式与标签除外。", "系統檢查器會依 Mac 設定的語言，在未收錄的單字下方加上波浪線。按右鍵點選即可學習或忽略；程式碼、公式與標籤不檢查。"}
+var msgTblPoliciesSpellingDescription = [4]string{"The system's checker marks words it doesn't know with a wave, in the languages your system is set to. Right-click a word to learn or ignore it. Code, formulas and tags aren't checked.", "システムに設定された言語を使い、未知の単語に波線を引きます。単語を右クリックすると学習や無視ができます。コード、数式、タグは対象外です。", "系统检查器会按系统设定的语言，在未收录的词下划出波浪线。右键点按可学习或忽略；代码、公式与标签除外。", "系統檢查器會依系統設定的語言，在未收錄的單字下方加上波浪線。按右鍵點選即可學習或忽略；程式碼、公式與標籤不檢查。"}
 var msgTblSettingsSpellingGrammar = [4]string{"Check grammar with spelling", "スペルと一緒に文法をチェック", "检查拼写时检查语法", "檢查拼字時檢查文法"}
 var msgTblSettingsSpellingGrammarDescription = [4]string{"Questioned grammar waves in a calmer color than a misspelled word.", "文法の指摘には、スペルミスより控えめな色の波線を使います。", "可能存在语法问题处，会用比拼写错误更柔和的波浪线标示。", "可能存在文法問題之處，會以較拼字錯誤更柔和的波浪線標示。"}
 var msgTblSettingsSpellingCorrect = [4]string{"Correct spelling automatically", "スペルを自動的に修正", "自动更正拼写", "自動更正拼字"}
@@ -5041,12 +5040,68 @@ func (msgs Messages) DeleteImmediatelyWithSheets(count int) string {
 	return _b.String()
 }
 
-// Yesterday returns "Yesterday".
-// When a sheet was written.
-func Yesterday() string                 { return In(i18n.Locale()).Yesterday() }
-func (msgs Messages) Yesterday() string { return catalogStatic(msgs.locale, &msgTblYesterday) }
-func YesterdayText() i18n.Text {
-	return i18n.Dynamic(func(_loc string) string { return In(_loc).Yesterday() })
+// YesterdayAt returns "Yesterday {time}".
+// When a sheet was written yesterday; time is its clock time, as 21:05.
+func YesterdayAt(time string) string { return In(i18n.Locale()).YesterdayAt(time) }
+func YesterdayAtText(time string) i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).YesterdayAt(time) })
+}
+func (msgs Messages) YesterdayAt(time string) string {
+	_pseudo := i18n.IsPseudo(msgs.locale)
+	_idx := i18n.ResolveIndex(msgs.locale, catalogLanguages)
+	var _b strings.Builder
+	switch _idx {
+	default:
+		_b.WriteString("Yesterday ")
+		_b.WriteString(time)
+	case 1:
+		_b.WriteString("昨日 ")
+		_b.WriteString(time)
+	case 2:
+		_b.WriteString("昨天 ")
+		_b.WriteString(time)
+	case 3:
+		_b.WriteString("昨天 ")
+		_b.WriteString(time)
+	}
+	if _pseudo {
+		return i18n.Pseudo(msgs.locale, _b.String())
+	}
+	return _b.String()
+}
+
+// WeekdayAt returns "{weekday} {time}".
+// When a sheet was written earlier this week; weekday is its abbreviated weekday and time its clock time, as Wed 14:20.
+func WeekdayAt(weekday string, time string) string { return In(i18n.Locale()).WeekdayAt(weekday, time) }
+func WeekdayAtText(weekday string, time string) i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).WeekdayAt(weekday, time) })
+}
+func (msgs Messages) WeekdayAt(weekday string, time string) string {
+	_pseudo := i18n.IsPseudo(msgs.locale)
+	_idx := i18n.ResolveIndex(msgs.locale, catalogLanguages)
+	var _b strings.Builder
+	switch _idx {
+	default:
+		_b.WriteString(weekday)
+		_b.WriteString(" ")
+		_b.WriteString(time)
+	case 1:
+		_b.WriteString(weekday)
+		_b.WriteString("曜 ")
+		_b.WriteString(time)
+	case 2:
+		_b.WriteString(weekday)
+		_b.WriteString(" ")
+		_b.WriteString(time)
+	case 3:
+		_b.WriteString(weekday)
+		_b.WriteString(" ")
+		_b.WriteString(time)
+	}
+	if _pseudo {
+		return i18n.Pseudo(msgs.locale, _b.String())
+	}
+	return _b.String()
 }
 
 // Words returns "{count, plural, =0 {No words yet} one {# word} other {{total} words}}".
@@ -12839,7 +12894,7 @@ func PoliciesSpellingText() i18n.Text {
 	return i18n.Dynamic(func(_loc string) string { return In(_loc).PoliciesSpelling() })
 }
 
-// PoliciesSpellingDescription returns "The system's checker marks words it doesn't know with a wave, in the languages your Mac is set to. Right-click a word to learn or ignore it. Code, formulas and tags aren't checked.".
+// PoliciesSpellingDescription returns "The system's checker marks words it doesn't know with a wave, in the languages your system is set to. Right-click a word to learn or ignore it. Code, formulas and tags aren't checked.".
 // What a group of editor settings does, under its name in Settings.
 func PoliciesSpellingDescription() string { return In(i18n.Locale()).PoliciesSpellingDescription() }
 func (msgs Messages) PoliciesSpellingDescription() string {
@@ -15054,7 +15109,6 @@ var staticKeyTables = map[string]*[4]string{
 	"noMatches":                              &msgTblNoMatches,
 	"moveTo":                                 &msgTblMoveTo,
 	"topLevel":                               &msgTblTopLevel,
-	"yesterday":                              &msgTblYesterday,
 	"theGroup":                               &msgTblTheGroup,
 	"newGroupTold":                           &msgTblNewGroupTold,
 	"duplicated":                             &msgTblDuplicated,
@@ -15630,6 +15684,8 @@ var messageArgsTable = map[string][]string{
 	"matches":                       {"count", "total"},
 	"moveToTrashWithSheets":         {"count"},
 	"deleteImmediatelyWithSheets":   {"count"},
+	"yesterdayAt":                   {"time"},
+	"weekdayAt":                     {"weekday", "time"},
 	"words":                         {"count", "total"},
 	"quoted":                        {"name"},
 	"countSheets":                   {"count"},
@@ -16579,6 +16635,40 @@ func FormatWith(locale, key string, resolve func(arg string) string) (string, bo
 			_b.WriteString("連同 ")
 			_b.WriteByte('#')
 			_b.WriteString(" 份文稿立即刪除…")
+		}
+	case "yesterdayAt":
+		switch _idx {
+		default:
+			_b.WriteString("Yesterday ")
+			_b.WriteString(resolve("time"))
+		case 1:
+			_b.WriteString("昨日 ")
+			_b.WriteString(resolve("time"))
+		case 2:
+			_b.WriteString("昨天 ")
+			_b.WriteString(resolve("time"))
+		case 3:
+			_b.WriteString("昨天 ")
+			_b.WriteString(resolve("time"))
+		}
+	case "weekdayAt":
+		switch _idx {
+		default:
+			_b.WriteString(resolve("weekday"))
+			_b.WriteString(" ")
+			_b.WriteString(resolve("time"))
+		case 1:
+			_b.WriteString(resolve("weekday"))
+			_b.WriteString("曜 ")
+			_b.WriteString(resolve("time"))
+		case 2:
+			_b.WriteString(resolve("weekday"))
+			_b.WriteString(" ")
+			_b.WriteString(resolve("time"))
+		case 3:
+			_b.WriteString(resolve("weekday"))
+			_b.WriteString(" ")
+			_b.WriteString(resolve("time"))
 		}
 	case "words":
 		switch _idx {

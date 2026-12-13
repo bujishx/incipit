@@ -319,7 +319,7 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 			}
 			slot.open.Set(!slot.open.Peek())
 		}
-		animate := MotionEnabled(c, true)
+		animate := !ReducedMotion(c) && MotionEnabled(c, true)
 		menuOpts := incipitMenuOpts(semantic, scale, label, PopoverTransition(scale, animate))
 		menuOpts.OnOpenChange = func(bool) {
 			slot.overlayToggled = true
@@ -381,7 +381,7 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 		closeMenu := func() { slot.open.Set(false) }
 		controls := theme.DefaultControls.Scaled(scale)
 		inset := theme.Space04.DIPs(scale) + 1
-		animate := MotionEnabled(c, true)
+		animate := !ReducedMotion(c) && MotionEnabled(c, true)
 		overlay.ContextMenu(c, slot.items, renderTarget,
 			func(c *ui.Ctx, h ui.Handle, it overlay.MenuItem, st overlay.MenuRenderItemState) {
 				renderIncipitMenuItem(c, h, it, st, semantic, scale, closeMenu)

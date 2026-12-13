@@ -17,11 +17,12 @@ import (
 )
 
 type fontPickerState struct {
-	open    bool
-	wasOpen bool
-	query   string
-	active  int
-	scroll  *ui.ScrollState
+	open         bool
+	wasOpen      bool
+	query        string
+	active       int
+	revealActive bool
+	scroll       *ui.ScrollState
 }
 
 type fontPickerItem struct {
@@ -116,9 +117,37 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 	if openSt.Peek() != s.fontPicker.open {
 		openSt.Set(s.fontPicker.open)
 	}
-	if s.fontPicker.open {
-		revSt.Set(revSt.Peek() + 1)
+	type fontPickerSnap struct {
+		open     bool
+		query    string
+		active   int
+		scale    float32
+		semantic theme.Theme
+		animate  bool
+		items    []fontPickerItem
 	}
+	prevSnap := ui.Use(c, func() *fontPickerSnap { return &fontPickerSnap{} })
+	if s.fontPicker.open {
+		items := s.fontPickerItems()
+		if !prevSnap.open ||
+			prevSnap.query != s.fontPicker.query ||
+			prevSnap.active != s.fontPicker.active ||
+			prevSnap.scale != scale ||
+			prevSnap.semantic != semantic ||
+			prevSnap.animate != animate ||
+			!slices.Equal(prevSnap.items, items) {
+			revSt.Set(revSt.Peek() + 1)
+			prevSnap.items = items
+		}
+	} else {
+		prevSnap.items = nil
+	}
+	prevSnap.open = s.fontPicker.open
+	prevSnap.query = s.fontPicker.query
+	prevSnap.active = s.fontPicker.active
+	prevSnap.scale = scale
+	prevSnap.semantic = semantic
+	prevSnap.animate = animate
 	wasOpen := ui.Use(c, func() *bool { return new(bool) })
 
 	components.SettingRow{
@@ -280,31 +309,44 @@ func (s *State) fontPickerPanel(
 		s.bump()
 	}
 
+	handleKey := func(ev *ui.InputEvent) {
+		switch ev.Key {
+		case input.KeyDown:
+			if ev.Mods != 0 {
+				return
+			}
+			if len(items) > 0 {
+				s.fontPicker.active = (s.fontPicker.active + 1) % len(items)
+				s.fontPicker.revealActive = true
+				revSt.Touch()
+			}
+			ev.StopPropagation()
+			s.bump()
+		case input.KeyUp:
+			if ev.Mods != 0 {
+				return
+			}
+			if len(items) > 0 {
+				s.fontPicker.active = (s.fontPicker.active - 1 + len(items)) % len(items)
+				s.fontPicker.revealActive = true
+				revSt.Touch()
+			}
+			ev.StopPropagation()
+			s.bump()
+		case input.KeyEnter:
+			if ev.Mods != 0 {
+				return
+			}
+			pickActive()
+			ev.StopPropagation()
+		}
+	}
+
 	panel := components.ElevatedSurface(pop.Handle, semantic, scale, components.PopoverElevation).
 		W(ui.Px(310 * k)).MaxW(ui.Pct(1)).PadAll(pad).
 		BindOpacity(pop.State.Progress).
 		Access(ui.Access{Role: input.RoleDialog, Label: locales.ProseFont()}).
-		OnKeyDown(func(ev *ui.InputEvent) {
-			switch ev.Key {
-			case input.KeyDown:
-				if len(items) > 0 {
-					s.fontPicker.active = (s.fontPicker.active + 1) % len(items)
-					revSt.Touch()
-				}
-				ev.StopPropagation()
-				s.bump()
-			case input.KeyUp:
-				if len(items) > 0 {
-					s.fontPicker.active = (s.fontPicker.active - 1 + len(items)) % len(items)
-					revSt.Touch()
-				}
-				ev.StopPropagation()
-				s.bump()
-			case input.KeyEnter:
-				pickActive()
-				ev.StopPropagation()
-			}
-		})
+		OnKeyDown(handleKey)
 
 	panel.Body(func() {
 		ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space08.DIPs(scale)).Body(func() {
@@ -317,6 +359,7 @@ func (s *State) fontPickerPanel(
 				ClearIcon:   components.IconClose.SVG(),
 				Animate:     animate,
 				AutoFocus:   !s.fontPicker.wasOpen,
+				OnKeyDown:   handleKey,
 				Submit:      pickActive,
 				Changed: func() {
 					s.fontPicker.active = 0
@@ -366,7 +409,9 @@ func (s *State) fontPickerOption(
 		states |= input.AccessSelected
 	}
 	ui.Key(c, item.key, func() {
+		rowRef := ui.UseRef(c)
 		row := ui.Row(c).
+			Ref(rowRef).
 			Focusable().PreserveFocus().Cursor(input.CursorPointer).
 			Access(ui.Access{
 				Role:    input.RoleListItem,
@@ -394,6 +439,10 @@ func (s *State) fontPickerOption(
 			row = row.Bg(semantic.GhostElement.Hover)
 		default:
 			row = row.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverSpring(animate))
+		}
+		if highlighted && s.fontPicker.revealActive {
+			s.fontPicker.revealActive = false
+			rowRef.ScrollIntoView(ui.ScrollIntoOpts{Margin: ui.PadAll(4)})
 		}
 
 		row.Body(func() {
