@@ -95,18 +95,6 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 	}
 	reach := dropReach * k
 	zone, near, fromNear, droppedNear := s.reachFor(c, sh.key+"-reach", sh.takes)
-	if zone.Key() != 0 {
-		zone.InsetTop(st.top+24*k-reach).Size(ui.Px(s.laneShown()+reach), ui.Px(st.height+2*reach)).
-			TranslateX(sh.offset)
-		if hidden {
-			zone.PassThrough().Disabled(true).Opacity(0)
-		}
-		if sh.right {
-			zone.InsetRight(0)
-		} else {
-			zone.InsetLeft(0)
-		}
-	}
 
 	var droppedOut shellDrag
 	var okOut bool
@@ -177,7 +165,7 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 				OnLayout(func(b, _ geom.RectF) {
 					if h := float32(b.H); abs32(h-st.heldH) > 0.5 {
 						st.heldH = h
-						s.markDirty()
+						s.markRelayout()
 					}
 				})
 			if sh.fixed {
@@ -194,7 +182,7 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 							ui.Col(c).W(ui.Pct(1)).Gap(6 * k).OnLayout(func(b, _ geom.RectF) {
 								if h := float32(b.H); abs32(h-listH.Peek()) > 0.5 {
 									listH.Set(h)
-									s.markDirty()
+									s.markRelayout()
 								}
 							}).Body(func() { list(out) })
 						}, pane.ScrollAreaOpts{
@@ -234,6 +222,18 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 			})
 		}
 	})
+	if zone.Key() != 0 {
+		zone.InsetTop(st.top+24*k-reach).Size(ui.Px(s.laneShown()+reach), ui.Px(st.height+2*reach)).
+			TranslateX(sh.offset)
+		if hidden {
+			zone.PassThrough().Disabled(true).Opacity(0)
+		}
+		if sh.right {
+			zone.InsetRight(0)
+		} else {
+			zone.InsetLeft(0)
+		}
+	}
 	if !hidden {
 		label := s.laneIcon(c, semantic, sh.key+"-label", sh.icon, sh.name, sh.count, stageRect{Y: st.top + 24*k}, !sh.right, k)
 		if sh.offset != 0 {

@@ -173,6 +173,13 @@ func (s *State) markDirty() {
 	}
 }
 
+func (s *State) markRelayout() {
+	if s != nil {
+		s.field.relayoutDirty = true
+	}
+	s.markDirty()
+}
+
 func New() *State {
 	return &State{
 		Appearance: settings.DefaultPresentation(),

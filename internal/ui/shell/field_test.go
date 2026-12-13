@@ -544,9 +544,7 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 		{label: locales.ShowSettings(), foot: true},
 	}
 
-	wantX := func(w, h int) float32 {
-		return state.fieldMargin(float32(w), float32(h))/2 - settingsSize/2
-	}
+	wantX := state.laneRoom()/2 - settingsSize/2
 	type anchor struct {
 		x, y, bottom float32
 	}
@@ -556,11 +554,11 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing control %q", c.label)
 		}
-		if want := wantX(1260, 850); abs(r.X-want) > 0.01 {
-			t.Fatalf("control %q X = %.2f, want %.2f", c.label, r.X, want)
+		if abs(r.X-wantX) > 0.01 {
+			t.Fatalf("control %q X = %.2f, want %.2f", c.label, r.X, wantX)
 		}
-		if r.X < 0 || r.X+r.W > state.fieldMargin(1260, 850) {
-			t.Fatalf("control %q (%v) outside field left margin [0, %v]", c.label, r, state.fieldMargin(1260, 850))
+		if r.X < 0 || r.X+r.W > state.laneRoom() {
+			t.Fatalf("control %q (%v) outside field lane [0, %v]", c.label, r, state.laneRoom())
 		}
 		base[i] = anchor{x: r.X, y: r.Y, bottom: 850 - (r.Y + r.H)}
 	}
@@ -571,29 +569,24 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 		for _, h := range heights {
 			tester.SetSize(w, h)
 			tester.Frame()
-			margin := state.fieldMargin(float32(w), float32(h))
 			for i, c := range controls {
 				r, ok := tester.Find(c.label)
 				if !ok {
 					t.Fatalf("%dx%d: missing control %q", w, h, c.label)
 				}
-				want := wantX(w, h)
-				if abs(r.X-want) > 0.01 {
-					t.Fatalf("%dx%d: control %q X = %.2f, want %.2f", w, h, c.label, r.X, want)
+				if abs(r.X-wantX) > 0.01 {
+					t.Fatalf("%dx%d: control %q X = %.2f, want %.2f", w, h, c.label, r.X, wantX)
 				}
-				if r.X < 0 || r.X+r.W > margin {
-					t.Fatalf("%dx%d: control %q (%v) outside field left margin [0, %v]", w, h, c.label, r, margin)
+				if r.X < 0 || r.X+r.W > state.laneRoom() {
+					t.Fatalf("%dx%d: control %q (%v) outside field lane [0, %v]", w, h, c.label, r, state.laneRoom())
 				}
 				if c.foot {
 					gotBottom := float32(h) - (r.Y + r.H)
-					if abs(gotBottom-want) > 0.01 {
-						t.Fatalf("%dx%d: control %q bottom inset = %.2f, want %.2f", w, h, c.label, gotBottom, want)
+					if abs(gotBottom-base[i].bottom) > 0.01 {
+						t.Fatalf("%dx%d: control %q bottom inset = %.2f, want %.2f", w, h, c.label, gotBottom, base[i].bottom)
 					}
-				} else {
-					wantY := base[i].y + (want - base[i].x)
-					if abs(r.Y-wantY) > 0.01 {
-						t.Fatalf("%dx%d: control %q Y = %.2f, want %.2f", w, h, c.label, r.Y, wantY)
-					}
+				} else if abs(r.Y-base[i].y) > 0.01 {
+					t.Fatalf("%dx%d: control %q Y = %.2f, want %.2f", w, h, c.label, r.Y, base[i].y)
 				}
 			}
 		}

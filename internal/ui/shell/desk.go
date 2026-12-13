@@ -268,7 +268,7 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, animate bool) {
 		}
 		if s.desk.viewport != b {
 			s.desk.viewport = b
-			s.markDirty()
+			s.markRelayout()
 		}
 	})
 	viewport := s.desk.viewport
@@ -331,7 +331,7 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, animate bool) {
 		flow.OnLayout(func(b, _ geom.RectF) {
 			if ox := float32(b.X); ox != s.desk.flowOrigin {
 				s.desk.flowOrigin = ox
-				s.markDirty()
+				s.markRelayout()
 			}
 		})
 		s.pan(flow)
@@ -484,7 +484,7 @@ func (s *State) column(c *ui.Ctx, of deskColumn, w, settled, origin float32, ani
 		}
 		if s.desk.colBounds[key] != b {
 			s.desk.colBounds[key] = b
-			s.markDirty()
+			s.markRelayout()
 		}
 	})
 	var shown geom.RectF

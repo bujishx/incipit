@@ -148,8 +148,11 @@ type fieldState struct {
 	stuckFoot    bool
 	backdrop     float32
 	backdropSpan float32
-	// room is the room the field was last laid out in.
-	room fieldRoom
+	// room is the room the field was last laid out in; relayoutDirty and
+	// resizing latch resize state across all same-frame relayout passes.
+	room          fieldRoom
+	relayoutDirty bool
+	resizing      bool
 	// ribbonHold is what the ribbons about the pill hold to while it
 	// stands as it is (pill.go).
 	ribbonHold ribbonHold

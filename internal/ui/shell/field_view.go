@@ -22,7 +22,7 @@ import (
 func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w, h float32, hidden, animate bool) {
 	m := s.blockMetrics(w, h)
 	k := m.k
-	if room := (fieldRoom{w, h, m.scale}); !hidden && room != s.field.room {
+	if room := (fieldRoom{w, h, m.scale}); !hidden && (room != s.field.room || s.field.resizing) {
 		animate = false
 		s.field.room = room
 	}

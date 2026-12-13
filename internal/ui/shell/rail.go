@@ -65,6 +65,7 @@ type railSpec struct {
 	key            string
 	state          *railState
 	left, width    float32 // width 0 fills parent (InsetLeft(0).InsetRight(0))
+	offset         float32
 	top, bottom    float32
 	count, current int
 	cardWidth      float32 // 0 defaults to railCard*k
@@ -107,6 +108,9 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 		strip.W(ui.Px(spec.width))
 	} else {
 		strip.InsetRight(0)
+	}
+	if spec.offset != 0 {
+		strip.TranslateX(spec.offset)
 	}
 	near := followHandle(c, strip, "near", boolFloat(spec.state.over), components.MotionQuick, animate)
 	_, sy := spec.state.scroll.Offset()
@@ -167,11 +171,14 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 	card := ui.Col(c).Float().Pos(spec.left+(railLong+12)*k, cardTop).W(ui.Px(cardW)).
 		PadAll(12*k).Gap(4*k).Radius(12*k).PassThrough().ZOrder(1).
 		Bg(semantic.Surface.Elevated).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Opacity(near)
+	if spec.offset != 0 {
+		card.TranslateX(spec.offset)
+	}
 	card.Body(func() { spec.cardBody(shown) })
 	})
 }
 
-func (s *State) contentsRail(c *ui.Ctx, semantic theme.Theme, mid, top, bottom, k float32, animate bool) {
+func (s *State) contentsRail(c *ui.Ctx, semantic theme.Theme, mid, top, bottom, offset, k float32, animate bool) {
 	stops := s.field.rail
 	if !s.field.listed || len(stops) < 2 {
 		return
@@ -184,7 +191,7 @@ func (s *State) contentsRail(c *ui.Ctx, semantic theme.Theme, mid, top, bottom, 
 	}
 	s.drawRail(c, semantic, railSpec{
 		key: "contents-rail", state: &s.field.railState,
-		left: mid - railTick*k/2, top: top, bottom: bottom,
+		left: mid - railTick*k/2, width: s.laneRoom(), offset: offset, top: top, bottom: bottom,
 		count: len(stops), current: current,
 		label:   func(i int) string { return stops[i].name },
 		onClick: func(i int) { s.field.home, s.field.homeTo = true, max(s.field.lo, min(stops[i].y, s.field.hi)) },

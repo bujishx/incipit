@@ -375,7 +375,7 @@ func (sc settingsCard) view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Ha
 				if !s.field.holding {
 					s.field.settled = true
 				}
-				s.markDirty()
+				s.markRelayout()
 			}
 		})
 		content.Body(func() { s.AppSettings.SectionView(c, semantic, sc.id, sc.find) })
