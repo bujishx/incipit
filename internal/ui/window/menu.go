@@ -22,6 +22,7 @@ func (a *AppState) MainMenu() *menu.Menu {
 }
 
 func (a *AppState) mainMenuFor(goos string) *menu.Menu {
+	a.menuOS = goos
 	a.menuItems = map[keymap.CommandID]*commandItem{}
 	a.menuShown = map[*menu.MenuItem]menuShown{}
 	a.menuOffers = map[vocab.CommandID]engine.Offered{}
@@ -169,9 +170,11 @@ func (a *AppState) mainMenuFor(goos string) *menu.Menu {
 				command(keymap.PreviousPage),
 			},
 		},
-		&menu.MenuItem{Role: menu.RoleWindowMenu},
-		helpMenu,
 	)
+	if mac {
+		top = append(top, &menu.MenuItem{Role: menu.RoleWindowMenu})
+	}
+	top = append(top, helpMenu)
 	appMenu := menu.NewMenu(top)
 	a.menu = appMenu
 	a.shortcutMap = nil
@@ -302,7 +305,10 @@ func (a *AppState) syncMenu() {
 			}
 		}
 		if id == keymap.ClosePage {
-			c.item.SetVisible(!closeWindow)
+			if c.item.Hidden != closeWindow {
+				c.item.SetVisible(!closeWindow)
+				a.shortcutMap = nil
+			}
 		}
 		label := state.Label
 		if c.ellipsis && !strings.HasSuffix(label, "…") {
@@ -338,6 +344,10 @@ func (a *AppState) syncMenu() {
 	// what they take back; elsewhere, the system's, which the page and
 	// text fields answer.
 	field := a.Shell.FieldUndoes() && a.exportWindow == nil
+	redoKey := "CmdOrCtrl+Shift+Z"
+	if a.effectiveMenuOS() == "windows" {
+		redoKey = "Ctrl+Y"
+	}
 	for _, u := range [...]struct {
 		item  *menu.MenuItem
 		verb  string
@@ -346,7 +356,7 @@ func (a *AppState) syncMenu() {
 		key   string
 	}{
 		{a.undoItem, locales.Undo(), locales.UndoAction, a.Shell.CanUndo, "CmdOrCtrl+Z"},
-		{a.redoItem, locales.Redo(), locales.RedoAction, a.Shell.CanRedo, "CmdOrCtrl+Shift+Z"},
+		{a.redoItem, locales.Redo(), locales.RedoAction, a.Shell.CanRedo, redoKey},
 	} {
 		if u.item == nil {
 			continue
@@ -457,8 +467,16 @@ func (a *AppState) setPressing(pressing bool) { a.pressingKey = pressing; a.stan
 func (a *AppState) standKeysDown() {
 	if down := a.recordingKey || a.pressingKey; a.recording != down {
 		a.recording = down
+		a.shortcutMap = nil
 		a.syncMenu()
 	}
+}
+
+func (a *AppState) effectiveMenuOS() string {
+	if a != nil && a.menuOS != "" {
+		return a.menuOS
+	}
+	return runtime.GOOS
 }
 
 // reservedKey names the menu item that keeps chord for itself: a key of the
@@ -491,7 +509,7 @@ func isMacOnlyRole(role menu.MenuRole) bool {
 	switch role {
 	case menu.RoleAbout, menu.RoleHide, menu.RoleHideOthers, menu.RoleUnhide, menu.RoleFront,
 		menu.RoleServices, menu.RoleStartSpeaking, menu.RoleStopSpeaking, menu.RoleAppMenu,
-		menu.RolePasteAndMatchStyle, menu.RoleWindow, menu.RoleHelp:
+		menu.RolePasteAndMatchStyle, menu.RoleWindow, menu.RoleWindowMenu, menu.RoleHelp:
 		return true
 	}
 	return false

@@ -129,7 +129,7 @@ func (s *Store) dropUnusedMedia(ctx context.Context, now time.Time) error {
 
 // keepUsedIn takes out of unused the pictures a backup's pages name.
 func keepUsedIn(ctx context.Context, path string, unused map[string]bool) error {
-	db, err := sql.Open("sqlite", path+"?_pragma=query_only(1)")
+	db, err := sql.Open("sqlite", sqliteFileDSN(path, "_pragma=query_only(1)"))
 	if err != nil {
 		return err
 	}

@@ -164,12 +164,22 @@ func (a *AppState) windowShortcuts() []globalShortcut {
 }
 
 func (a *AppState) windowShortcutsFor(goos string) []globalShortcut {
+	if a.recording {
+		return nil
+	}
 	km := a.Product.Keymap
-	if km != nil && km == a.shortcutMap && goos == a.shortcutOS {
+	desk := a.Shell != nil && a.Shell.OnDesk() && a.exportWindow == nil
+	vis := a.menuVisibilitySig(goos)
+	if km != nil && km == a.shortcutMap && goos == a.shortcutOS &&
+		a.menu == a.shortcutMenu && desk == a.shortcutDesk && !a.shortcutRecording && vis == a.shortcutVis {
 		return a.shortcuts
 	}
 	a.shortcutMap = km
 	a.shortcutOS = goos
+	a.shortcutMenu = a.menu
+	a.shortcutDesk = desk
+	a.shortcutRecording = a.recording
+	a.shortcutVis = vis
 	a.shortcuts = a.shortcuts[:0]
 	if km == nil {
 		return nil
@@ -191,6 +201,28 @@ func (a *AppState) windowShortcutsFor(goos string) []globalShortcut {
 		}
 	}
 	return a.shortcuts
+}
+
+// menuVisibilitySig captures which command items are currently handled by the
+// native menu bar on goos so windowShortcutsFor invalidates whenever any
+// menu item's visibility changes.
+func (a *AppState) menuVisibilitySig(goos string) uint64 {
+	if a == nil || a.menu == nil {
+		return 0
+	}
+	var sig uint64 = 1
+	for id := range a.menuItems {
+		if a.menuHandlesPrimaryKey(goos, id) {
+			// Order-independent FNV-1a hash XOR so map iteration order is irrelevant.
+			var h uint64 = 14695981039346656037
+			for i := 0; i < len(id); i++ {
+				h ^= uint64(id[i])
+				h *= 1099511628211
+			}
+			sig ^= h
+		}
+	}
+	return sig
 }
 
 // pressedCommands runs the commands whose keys were pressed in the main

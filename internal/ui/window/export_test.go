@@ -156,3 +156,11 @@ func TestExportViewBoundsWithLongFolderName(t *testing.T) {
 		t.Fatalf("preview folder meta %+v (ok=%v) escaped preview panel", metaRect, ok)
 	}
 }
+
+func TestShownPathForWindowsKeepsNativePath(t *testing.T) {
+	t.Parallel()
+	winPath := `C:\Users\admini\Documents\Exports`
+	if got := shownPathFor(winPath, `C:\Users\admini`, "windows"); got != winPath {
+		t.Fatalf("windows shownPathFor = %q, want %q", got, winPath)
+	}
+}

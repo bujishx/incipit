@@ -12,7 +12,7 @@ import (
 var catalogLanguages = []string{"en", "ja", "zh-Hans", "zh-Hant"}
 
 func init() {
-	i18n.RegisterCatalog("locales", "en", catalogLanguages, 1005)
+	i18n.RegisterCatalog("locales", "en", catalogLanguages, 1009)
 }
 
 // Languages returns the catalog's supported languages in priority order.
@@ -183,7 +183,6 @@ var msgTblPressKeys = [4]string{"Press keys…", "キーを押してください
 var msgTblCancel = [4]string{"Cancel", "キャンセル", "取消", "取消"}
 var msgTblReplace = [4]string{"Replace", "置き換える", "替换", "取代"}
 var msgTblPressAnotherKey = [4]string{"Press another key", "別のキーを押してください", "请改按其他按键", "請改按其他按鍵"}
-var msgTblEscCancelsBackspaceClears = [4]string{"Esc cancels · ⌫ clears", "Esc でキャンセル · ⌫ で消去", "Esc 取消 · ⌫ 清除", "Esc 取消 · ⌫ 清除"}
 var msgTblEscToCancel = [4]string{"Esc to cancel", "Esc でキャンセル", "按 Esc 取消", "按 Esc 取消"}
 var msgTblUseDefault = [4]string{"Use default", "デフォルトを使用", "使用默认", "使用預設值"}
 var msgTblCouldntAddPicture = [4]string{"Couldn't add the picture", "画像を追加できませんでした", "无法添加图片", "無法加入圖片"}
@@ -232,6 +231,10 @@ var msgTblMenuFormat = [4]string{"Format", "フォーマット", "格式", "格�
 var msgTblMenuView = [4]string{"View", "表示", "显示", "顯示方式"}
 var msgTblMenuGo = [4]string{"Go", "移動", "前往", "前往"}
 var msgTblMenuHelp = [4]string{"Help", "ヘルプ", "帮助", "輔助說明"}
+var msgTblMenuCut = [4]string{"Cut", "カット", "剪切", "剪下"}
+var msgTblMenuCopy = [4]string{"Copy", "コピー", "复制", "複製"}
+var msgTblMenuPaste = [4]string{"Paste", "ペースト", "粘贴", "貼上"}
+var msgTblMenuSelectAll = [4]string{"Select All", "すべてを選択", "全选", "全選"}
 var msgTblUndo = [4]string{"Undo", "取り消す", "撤销", "復原"}
 var msgTblRedo = [4]string{"Redo", "やり直す", "重做", "重做"}
 var msgTblShowDesk = [4]string{"Show Desk", "デスクを表示", "显示书桌", "顯示書桌"}
@@ -608,12 +611,10 @@ var msgTblQueryOpenHelp = [4]string{"Sheets open in a tab", "タブで開いて�
 var msgTblQuerySettings = [4]string{"Settings", "設定", "设置", "設定"}
 var msgTblQuerySettingsHelp = [4]string{"The app's settings, found by their words", "語句でアプリ設定を検索", "按关键词搜索应用设置", "依關鍵字搜尋應用程式設定"}
 var msgTblQueryKey = [4]string{"Key", "キー", "按键", "按鍵"}
-var msgTblQueryKeyHelp = [4]string{"Actions by their shortcut, as $key:⌘K", "ショートカットで操作を探す（例：$key:⌘K）", "按快捷键查找操作，如 $key:⌘K", "依快速鍵尋找操作，如 $key:⌘K"}
 var msgTblResetKeys = [4]string{"Changed Keys", "変更したキー", "已更改的按键", "已變更的按鍵"}
 var msgTblResetKeysDescription = [4]string{"Put every key you changed back as it was.", "変更したキー割り当てをすべて初期状態に戻します。", "把你更改过的按键全部恢复原样。", "將你變更過的按鍵全部還原。"}
 var msgTblResetKeysKeywords = [4]string{"keymap keys shortcuts reset changed custom", "keymap keys shortcuts reset changed キーマップ キー ショートカット リセット 変更", "keymap keys shortcuts reset changed 键位 按键 快捷键 重置 更改", "keymap keys shortcuts reset changed 鍵位 按鍵 快速鍵 重設 變更"}
 var msgTblQuerySheet = [4]string{"In this sheet", "このシート内", "在当前文稿中", "在此文稿中"}
-var msgTblQuerySheetHelp = [4]string{"Find in the sheet in front, as ⌘F does", "手前のシート内を検索（⌘F と同様）", "在当前文稿中查找，效果同 ⌘F", "在目前檢視的文稿中尋找，效果同 ⌘F"}
 var msgTblQuerySort = [4]string{"Sorted by", "並び順", "排序方式", "排序方式"}
 var msgTblQuerySortHelp = [4]string{"Order: relevance, updated, created, title, words; -updated turns it", "並び順：relevance、updated、created、title、words（-updated で逆順）", "排序依据：relevance、updated、created、title、words；-updated 表示倒序", "排序依據：relevance、updated、created、title、words；-updated 可反轉順序"}
 var msgTblQueryBands = [4]string{"Bands by", "グループ分け", "分组依据", "分區依據"}
@@ -3000,14 +3001,40 @@ func PressAnotherKeyText() i18n.Text {
 	return i18n.Dynamic(func(_loc string) string { return In(_loc).PressAnotherKey() })
 }
 
-// EscCancelsBackspaceClears returns "Esc cancels · ⌫ clears".
-// While recording: what Esc and Backspace do.
-func EscCancelsBackspaceClears() string { return In(i18n.Locale()).EscCancelsBackspaceClears() }
-func (msgs Messages) EscCancelsBackspaceClears() string {
-	return catalogStatic(msgs.locale, &msgTblEscCancelsBackspaceClears)
+// EscCancelsBackspaceClears returns "Esc cancels · {key} clears".
+// While recording: what Esc and Backspace do; key is the Backspace label.
+func EscCancelsBackspaceClears(key string) string {
+	return In(i18n.Locale()).EscCancelsBackspaceClears(key)
 }
-func EscCancelsBackspaceClearsText() i18n.Text {
-	return i18n.Dynamic(func(_loc string) string { return In(_loc).EscCancelsBackspaceClears() })
+func EscCancelsBackspaceClearsText(key string) i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).EscCancelsBackspaceClears(key) })
+}
+func (msgs Messages) EscCancelsBackspaceClears(key string) string {
+	_pseudo := i18n.IsPseudo(msgs.locale)
+	_idx := i18n.ResolveIndex(msgs.locale, catalogLanguages)
+	var _b strings.Builder
+	switch _idx {
+	default:
+		_b.WriteString("Esc cancels · ")
+		_b.WriteString(key)
+		_b.WriteString(" clears")
+	case 1:
+		_b.WriteString("Esc でキャンセル · ")
+		_b.WriteString(key)
+		_b.WriteString(" で消去")
+	case 2:
+		_b.WriteString("Esc 取消 · ")
+		_b.WriteString(key)
+		_b.WriteString(" 清除")
+	case 3:
+		_b.WriteString("Esc 取消 · ")
+		_b.WriteString(key)
+		_b.WriteString(" 清除")
+	}
+	if _pseudo {
+		return i18n.Pseudo(msgs.locale, _b.String())
+	}
+	return _b.String()
 }
 
 // EscToCancel returns "Esc to cancel".
@@ -3491,6 +3518,38 @@ func MenuHelp() string                 { return In(i18n.Locale()).MenuHelp() }
 func (msgs Messages) MenuHelp() string { return catalogStatic(msgs.locale, &msgTblMenuHelp) }
 func MenuHelpText() i18n.Text {
 	return i18n.Dynamic(func(_loc string) string { return In(_loc).MenuHelp() })
+}
+
+// MenuCut returns "Cut".
+// The Edit menu's item.
+func MenuCut() string                 { return In(i18n.Locale()).MenuCut() }
+func (msgs Messages) MenuCut() string { return catalogStatic(msgs.locale, &msgTblMenuCut) }
+func MenuCutText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).MenuCut() })
+}
+
+// MenuCopy returns "Copy".
+// The Edit menu's item.
+func MenuCopy() string                 { return In(i18n.Locale()).MenuCopy() }
+func (msgs Messages) MenuCopy() string { return catalogStatic(msgs.locale, &msgTblMenuCopy) }
+func MenuCopyText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).MenuCopy() })
+}
+
+// MenuPaste returns "Paste".
+// The Edit menu's item.
+func MenuPaste() string                 { return In(i18n.Locale()).MenuPaste() }
+func (msgs Messages) MenuPaste() string { return catalogStatic(msgs.locale, &msgTblMenuPaste) }
+func MenuPasteText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).MenuPaste() })
+}
+
+// MenuSelectAll returns "Select All".
+// The Edit menu's item.
+func MenuSelectAll() string                 { return In(i18n.Locale()).MenuSelectAll() }
+func (msgs Messages) MenuSelectAll() string { return catalogStatic(msgs.locale, &msgTblMenuSelectAll) }
+func MenuSelectAllText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).MenuSelectAll() })
 }
 
 // Undo returns "Undo".
@@ -10154,12 +10213,35 @@ func (msgs Messages) QueryKeyIs(not string, value string) string {
 	return _b.String()
 }
 
-// QueryKeyHelp returns "Actions by their shortcut, as $key:⌘K".
-// What the filter $key finds, in the search's suggestions; keep $key:⌘K as written.
-func QueryKeyHelp() string                 { return In(i18n.Locale()).QueryKeyHelp() }
-func (msgs Messages) QueryKeyHelp() string { return catalogStatic(msgs.locale, &msgTblQueryKeyHelp) }
-func QueryKeyHelpText() i18n.Text {
-	return i18n.Dynamic(func(_loc string) string { return In(_loc).QueryKeyHelp() })
+// QueryKeyHelp returns "Actions by their shortcut, as $key:{key}".
+// What the filter $key finds, in the search's suggestions; keep $key:{key} as written.
+func QueryKeyHelp(key string) string { return In(i18n.Locale()).QueryKeyHelp(key) }
+func QueryKeyHelpText(key string) i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).QueryKeyHelp(key) })
+}
+func (msgs Messages) QueryKeyHelp(key string) string {
+	_pseudo := i18n.IsPseudo(msgs.locale)
+	_idx := i18n.ResolveIndex(msgs.locale, catalogLanguages)
+	var _b strings.Builder
+	switch _idx {
+	default:
+		_b.WriteString("Actions by their shortcut, as $key:")
+		_b.WriteString(key)
+	case 1:
+		_b.WriteString("ショートカットで操作を探す（例：$key:")
+		_b.WriteString(key)
+		_b.WriteString("）")
+	case 2:
+		_b.WriteString("按快捷键查找操作，如 $key:")
+		_b.WriteString(key)
+	case 3:
+		_b.WriteString("依快速鍵尋找操作，如 $key:")
+		_b.WriteString(key)
+	}
+	if _pseudo {
+		return i18n.Pseudo(msgs.locale, _b.String())
+	}
+	return _b.String()
 }
 
 // ResetKeys returns "Changed Keys".
@@ -10198,14 +10280,36 @@ func QuerySheetText() i18n.Text {
 	return i18n.Dynamic(func(_loc string) string { return In(_loc).QuerySheet() })
 }
 
-// QuerySheetHelp returns "Find in the sheet in front, as ⌘F does".
-// What the filter $sheet finds, in the search's suggestions.
-func QuerySheetHelp() string { return In(i18n.Locale()).QuerySheetHelp() }
-func (msgs Messages) QuerySheetHelp() string {
-	return catalogStatic(msgs.locale, &msgTblQuerySheetHelp)
+// QuerySheetHelp returns "Find in the sheet in front, as {key} does".
+// What the filter $sheet finds, in the search's suggestions; key is the Find shortcut.
+func QuerySheetHelp(key string) string { return In(i18n.Locale()).QuerySheetHelp(key) }
+func QuerySheetHelpText(key string) i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).QuerySheetHelp(key) })
 }
-func QuerySheetHelpText() i18n.Text {
-	return i18n.Dynamic(func(_loc string) string { return In(_loc).QuerySheetHelp() })
+func (msgs Messages) QuerySheetHelp(key string) string {
+	_pseudo := i18n.IsPseudo(msgs.locale)
+	_idx := i18n.ResolveIndex(msgs.locale, catalogLanguages)
+	var _b strings.Builder
+	switch _idx {
+	default:
+		_b.WriteString("Find in the sheet in front, as ")
+		_b.WriteString(key)
+		_b.WriteString(" does")
+	case 1:
+		_b.WriteString("手前のシート内を検索（")
+		_b.WriteString(key)
+		_b.WriteString(" と同様）")
+	case 2:
+		_b.WriteString("在当前文稿中查找，效果同 ")
+		_b.WriteString(key)
+	case 3:
+		_b.WriteString("在目前檢視的文稿中尋找，效果同 ")
+		_b.WriteString(key)
+	}
+	if _pseudo {
+		return i18n.Pseudo(msgs.locale, _b.String())
+	}
+	return _b.String()
 }
 
 // QuerySort returns "Sorted by".
@@ -14790,7 +14894,6 @@ var staticKeyTables = map[string]*[4]string{
 	"cancel":                                 &msgTblCancel,
 	"replace":                                &msgTblReplace,
 	"pressAnotherKey":                        &msgTblPressAnotherKey,
-	"escCancelsBackspaceClears":              &msgTblEscCancelsBackspaceClears,
 	"escToCancel":                            &msgTblEscToCancel,
 	"useDefault":                             &msgTblUseDefault,
 	"couldntAddPicture":                      &msgTblCouldntAddPicture,
@@ -14839,6 +14942,10 @@ var staticKeyTables = map[string]*[4]string{
 	"menuView":                               &msgTblMenuView,
 	"menuGo":                                 &msgTblMenuGo,
 	"menuHelp":                               &msgTblMenuHelp,
+	"menuCut":                                &msgTblMenuCut,
+	"menuCopy":                               &msgTblMenuCopy,
+	"menuPaste":                              &msgTblMenuPaste,
+	"menuSelectAll":                          &msgTblMenuSelectAll,
 	"undo":                                   &msgTblUndo,
 	"redo":                                   &msgTblRedo,
 	"showDesk":                               &msgTblShowDesk,
@@ -15215,12 +15322,10 @@ var staticKeyTables = map[string]*[4]string{
 	"querySettings":                               &msgTblQuerySettings,
 	"querySettingsHelp":                           &msgTblQuerySettingsHelp,
 	"queryKey":                                    &msgTblQueryKey,
-	"queryKeyHelp":                                &msgTblQueryKeyHelp,
 	"resetKeys":                                   &msgTblResetKeys,
 	"resetKeysDescription":                        &msgTblResetKeysDescription,
 	"resetKeysKeywords":                           &msgTblResetKeysKeywords,
 	"querySheet":                                  &msgTblQuerySheet,
-	"querySheetHelp":                              &msgTblQuerySheetHelp,
 	"querySort":                                   &msgTblQuerySort,
 	"querySortHelp":                               &msgTblQuerySortHelp,
 	"queryBands":                                  &msgTblQueryBands,
@@ -15505,6 +15610,7 @@ var messageArgsTable = map[string][]string{
 	"changeShortcutFor":             {"action"},
 	"assignedTo":                    {"keys", "action"},
 	"keptInAppMenu":                 {"keys", "action"},
+	"escCancelsBackspaceClears":     {"key"},
 	"sheetLeftClosedDescription":    {"title"},
 	"undoAction":                    {"action"},
 	"redoAction":                    {"action"},
@@ -15586,6 +15692,8 @@ var messageArgsTable = map[string][]string{
 	"queryInbox":                    {"not"},
 	"queryOpen":                     {"not"},
 	"queryKeyIs":                    {"not", "value"},
+	"queryKeyHelp":                  {"key"},
+	"querySheetHelp":                {"key"},
 	"querySortIs":                   {"value"},
 	"queryBandsIs":                  {"value"},
 	"spanDays":                      {"n"},
@@ -16112,6 +16220,25 @@ func FormatWith(locale, key string, resolve func(arg string) string) (string, bo
 			_b.WriteString(" 已被應用程式選單中的「")
 			_b.WriteString(resolve("action"))
 			_b.WriteString("」保留使用。")
+		}
+	case "escCancelsBackspaceClears":
+		switch _idx {
+		default:
+			_b.WriteString("Esc cancels · ")
+			_b.WriteString(resolve("key"))
+			_b.WriteString(" clears")
+		case 1:
+			_b.WriteString("Esc でキャンセル · ")
+			_b.WriteString(resolve("key"))
+			_b.WriteString(" で消去")
+		case 2:
+			_b.WriteString("Esc 取消 · ")
+			_b.WriteString(resolve("key"))
+			_b.WriteString(" 清除")
+		case 3:
+			_b.WriteString("Esc 取消 · ")
+			_b.WriteString(resolve("key"))
+			_b.WriteString(" 清除")
 		}
 	case "sheetLeftClosedDescription":
 		switch _idx {
@@ -17540,6 +17667,39 @@ func FormatWith(locale, key string, resolve func(arg string) string) (string, bo
 		case 3:
 			_b.WriteString("按鍵為 ")
 			_b.WriteString(resolve("value"))
+		}
+	case "queryKeyHelp":
+		switch _idx {
+		default:
+			_b.WriteString("Actions by their shortcut, as $key:")
+			_b.WriteString(resolve("key"))
+		case 1:
+			_b.WriteString("ショートカットで操作を探す（例：$key:")
+			_b.WriteString(resolve("key"))
+			_b.WriteString("）")
+		case 2:
+			_b.WriteString("按快捷键查找操作，如 $key:")
+			_b.WriteString(resolve("key"))
+		case 3:
+			_b.WriteString("依快速鍵尋找操作，如 $key:")
+			_b.WriteString(resolve("key"))
+		}
+	case "querySheetHelp":
+		switch _idx {
+		default:
+			_b.WriteString("Find in the sheet in front, as ")
+			_b.WriteString(resolve("key"))
+			_b.WriteString(" does")
+		case 1:
+			_b.WriteString("手前のシート内を検索（")
+			_b.WriteString(resolve("key"))
+			_b.WriteString(" と同様）")
+		case 2:
+			_b.WriteString("在当前文稿中查找，效果同 ")
+			_b.WriteString(resolve("key"))
+		case 3:
+			_b.WriteString("在目前檢視的文稿中尋找，效果同 ")
+			_b.WriteString(resolve("key"))
 		}
 	case "querySortIs":
 		switch _idx {

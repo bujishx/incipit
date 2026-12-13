@@ -265,3 +265,61 @@ func TestWriteRollsBackCreatedArtifactsOnFailure(t *testing.T) {
 		t.Fatalf("expected rollback to remove all newly created export artifacts, remaining: %v", entries)
 	}
 }
+
+func TestFileNameEscapesWindowsReservedDevicesAndCaseCollisions(t *testing.T) {
+	t.Parallel()
+	reserved := []string{"CON", "prn", "Aux", "nul", "com1", "COM9", "lpt1", "LPT9"}
+	for _, r := range reserved {
+		if got := fileName(r); got != r+"_" {
+			t.Errorf("fileName(%q) = %q, want %q", r, got, r+"_")
+		}
+		if got := fileName(r + ".txt"); got != r+"_.txt" {
+			t.Errorf("fileName(%q) = %q, want %q", r+".txt", got, r+"_.txt")
+		}
+	}
+	if got := fileName("con .tar.gz"); got != "con_.tar.gz" {
+		t.Errorf("fileName(%q) = %q, want %q", "con .tar.gz", got, "con_.tar.gz")
+	}
+	for _, okName := range []string{"COM0", "COM10", "LPT0", "LPT10", "CONSOLE", "CON_"} {
+		if got := fileName(okName); got != okName {
+			t.Errorf("fileName(%q) = %q, want unchanged", okName, got)
+		}
+	}
+
+	dir := t.TempDir()
+	folder := Folder{
+		Name: "Work",
+		Sheets: []Sheet{
+			{Title: "Notes", Read: page(t, heading("A"))},
+			{Title: "notes", Read: page(t, heading("B"))},
+			{Title: "NOTES", Read: page(t, heading("C"))},
+			{Title: "CON", Read: page(t, heading("D"))},
+			{Title: "con", Read: page(t, heading("E"))},
+			{Title: "CON_", Read: page(t, heading("F"))},
+		},
+		Folders: []Folder{
+			{Name: "Sub"},
+			{Name: "sub"},
+			{Name: "AUX"},
+		},
+	}
+	plan, err := PlanFolder(dir, folder, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"Work",
+		"Work/Notes.md",
+		"Work/notes 2.md",
+		"Work/NOTES 3.md",
+		"Work/CON_.md",
+		"Work/con_ 2.md",
+		"Work/CON_ 3.md",
+		"Work/Sub",
+		"Work/sub 2",
+		"Work/AUX_",
+	}
+	if got := paths(plan); !slices.Equal(got, want) {
+		t.Fatalf("paths = %v, want %v", got, want)
+	}
+}

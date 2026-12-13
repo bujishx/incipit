@@ -313,6 +313,7 @@ func (a *AppState) Close() error {
 	// what it missed at the next launch.
 	a.closeFinder()
 	a.backupsWg.Wait()
+	a.fontsWg.Wait()
 	if a.notebook == nil || a.notebook.closed {
 		return nil
 	}

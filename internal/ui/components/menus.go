@@ -6,6 +6,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 	"github.com/ekesti/etch/gfx/geom"
 	"github.com/ekesti/etch/kit/overlay"
 	"github.com/ekesti/etch/sys/input"
@@ -105,7 +106,22 @@ func (m *Menu) Separator() {
 // EditItems appends standard Cut, Copy, Paste, and Select All entries backed by overlay.EditMenuItems.
 func (m *Menu) EditItems(enabled func(cmd string) bool, run func(cmd string)) {
 	for _, it := range overlay.EditMenuItems(enabled, run) {
-		m.Item(it.Label, it.OnSelect).Disabled(it.Disabled).Accelerator(it.Shortcut)
+		m.Item(editMenuLabel(it.ID, it.Label), it.OnSelect).Disabled(it.Disabled).Accelerator(it.Shortcut)
+	}
+}
+
+func editMenuLabel(id, fallback string) string {
+	switch id {
+	case "cut":
+		return locales.MenuCut()
+	case "copy":
+		return locales.MenuCopy()
+	case "paste":
+		return locales.MenuPaste()
+	case "selectAll":
+		return locales.MenuSelectAll()
+	default:
+		return fallback
 	}
 }
 

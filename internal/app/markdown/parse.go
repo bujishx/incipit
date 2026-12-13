@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -107,7 +108,7 @@ func LocalPictures(raw string, accept func(path string) bool) []LocalPicture {
 						continue
 					}
 					dst := string(part.img.Destination)
-					if path, ok := localFile(dst); ok && accept(path) {
+					if path, ok := LocalFile(dst); ok && accept(path) {
 						out = append(out, LocalPicture{
 							Source: dst,
 							Path:   path,
@@ -124,24 +125,67 @@ func LocalPictures(raw string, accept func(path string) bool) []LocalPicture {
 	return out
 }
 
-func localFile(source string) (string, bool) {
+// LocalFile returns the local filesystem path named by source when source
+// refers to a file on this computer (an absolute path, ~/..., or a file: URL).
+func LocalFile(source string) (string, bool) {
+	return localFileFor(source, runtime.GOOS)
+}
+
+func localFileFor(source, goos string) (string, bool) {
 	switch {
-	case strings.HasPrefix(source, "file://"):
+	case len(source) >= 7 && strings.EqualFold(source[:7], "file://"):
 		u, err := url.Parse(source)
-		if err != nil || (u.Host != "" && u.Host != "localhost") {
+		if err != nil {
 			return "", false
 		}
-		return filepath.FromSlash(u.Path), u.Path != ""
+		if goos == "windows" {
+			if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
+				rest := strings.TrimPrefix(u.Path, "/")
+				if rest == "" {
+					return "", false
+				}
+				return `\\` + u.Host + `\` + strings.ReplaceAll(rest, "/", `\`), true
+			}
+			p := u.Path
+			if p == "" {
+				return "", false
+			}
+			if len(p) >= 3 && p[0] == '/' && isASCIIAlpha(p[1]) && p[2] == ':' && (len(p) == 3 || p[3] == '/') {
+				p = p[1:]
+			}
+			return strings.ReplaceAll(p, "/", `\`), true
+		}
+		if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
+			return "", false
+		}
+		if u.Path == "" {
+			return "", false
+		}
+		return filepath.FromSlash(u.Path), true
 	case strings.HasPrefix(source, "~/"):
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return "", false
 		}
 		return filepath.Join(home, source[2:]), true
-	case filepath.IsAbs(source):
+	case isAbsPathFor(source, goos):
 		return source, true
 	}
 	return "", false
+}
+
+func isASCIIAlpha(b byte) bool {
+	return ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z')
+}
+
+func isAbsPathFor(source, goos string) bool {
+	if goos == "windows" {
+		if strings.HasPrefix(source, `\\`) {
+			return true
+		}
+		return len(source) >= 3 && isASCIIAlpha(source[0]) && source[1] == ':' && (source[2] == '\\' || source[2] == '/')
+	}
+	return filepath.IsAbs(source)
 }
 
 type mdConverter struct {

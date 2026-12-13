@@ -94,7 +94,8 @@ type AppState struct {
 	quitAsking          bool
 	userDataDir         string
 	// fonts are the faces for Chinese and Japanese, kept and coming.
-	fonts *fontState
+	fonts   *fontState
+	fontsWg sync.WaitGroup
 	// themes holds built-in and custom user color schemes.
 	themes *themeState
 	// sessions are the pages' sessions by identity, which the notebook
@@ -144,10 +145,16 @@ type AppState struct {
 	// sought is the column a sheet's find last ran in, while seeking.
 	sought  workspace.ColumnID
 	seeking bool
-	// shortcutMap caches globalShortcut resolution while Product.Keymap is unchanged.
-	shortcutMap *keymap.Keymap
-	shortcutOS  string
-	shortcuts   []globalShortcut
+	// shortcutMap caches globalShortcut resolution while Product.Keymap, scene,
+	// recording state, and menu visibility are unchanged.
+	shortcutMap       *keymap.Keymap
+	shortcutOS        string
+	shortcutMenu      *menu.Menu
+	shortcutDesk      bool
+	shortcutRecording bool
+	shortcutVis       uint64
+	shortcuts         []globalShortcut
+	menuOS            string
 	quitFn      func()
 	rev         atomic.Pointer[ui.State[uint64]]
 	exportRev   atomic.Pointer[ui.State[uint64]]
@@ -536,7 +543,7 @@ func (a *AppState) refreshSettingsData() {
 	a.Settings.Reserved = a.reservedKey
 	a.Settings.Languages, a.Settings.Language, a.Settings.SetLanguage = locales.Languages(), a.language, a.chooseLanguage
 	a.Settings.Fonts, a.Settings.Font = a.fonts.rows(), a.fontAct
-	a.Settings.SystemFonts = a.fonts.families()
+	a.Settings.SystemFonts = a.fonts.cachedFamilies()
 	a.bindThemeSettings()
 	a.bindNotebookSettings()
 	a.Settings.Apply = func(change appsettings.Change) {
@@ -752,11 +759,13 @@ func (a *AppState) View(c *ui.Ctx) {
 	inSettings := a.Shell.InSettings() && !a.Shell.OnDesk()
 	if inSettings {
 		a.syncBackupsToSettings()
+		a.Settings.SystemFonts = a.fonts.cachedFamilies()
 		if !a.settingsShown {
 			a.settingsShown = true
 			if a.themes.store != nil {
 				a.reloadThemes()
 			}
+			a.refreshFontsAsync()
 			if a.notebook != nil && a.notebook.store != nil {
 				a.refreshBackupsAsync(a.notebook.store.Root())
 			}

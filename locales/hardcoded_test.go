@@ -34,6 +34,7 @@ var sameInEveryLanguage = map[string]string{
 	"Daybreak":          "a theme's key, its name a message",
 	"CmdOrCtrl+Z":       "a menu accelerator",
 	"CmdOrCtrl+Shift+Z": "a menu accelerator",
+	"Ctrl+Y":            "a menu accelerator",
 	"CmdOrCtrl":         "a menu accelerator's modifier",
 	"Ctrl":              "a menu accelerator's modifier",
 	"Super":             "a menu accelerator's modifier",

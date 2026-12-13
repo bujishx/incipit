@@ -1,10 +1,12 @@
 package window
 
 import (
+	"sync/atomic"
 	"testing"
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	"github.com/caelyreth/incipit/internal/ui/settings"
+	"github.com/ekesti/etch/gfx/text"
 )
 
 func TestFontStateFamilyResolution(t *testing.T) {
@@ -60,5 +62,46 @@ func TestFontActLatinAndRemoveResetsActiveFont(t *testing.T) {
 	}
 	if app.fonts.kept["serif-latin"] {
 		t.Fatal("serif-latin still marked kept after removal")
+	}
+}
+
+func TestFontEnumerationDeferredUntilRefreshFontsAsync(t *testing.T) {
+	t.Parallel()
+	app, err := OpenAppState(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+
+	var calls atomic.Int32
+	fs := openFonts("")
+	fs.listFonts = func() []text.FontFamily {
+		calls.Add(1)
+		return []text.FontFamily{{Name: "Georgia"}, {Name: "Consolas", Monospaced: true}}
+	}
+	app.useFonts(fs)
+	app.refreshSettingsData()
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("useFonts/refreshSettingsData enumerated fonts synchronously (%d calls)", got)
+	}
+	if len(app.Settings.SystemFonts) != 0 {
+		t.Fatalf("SystemFonts populated synchronously on startup: %+v", app.Settings.SystemFonts)
+	}
+
+	app.refreshFontsAsync()
+	app.fontsWg.Wait()
+	app.syncSystemFontsToSettings()
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("refreshFontsAsync calls = %d, want 1", got)
+	}
+	if len(app.Settings.SystemFonts) != 2 || app.Settings.SystemFonts[0].Name != "Georgia" || !app.Settings.SystemFonts[1].Monospaced {
+		t.Fatalf("SystemFonts = %+v", app.Settings.SystemFonts)
+	}
+
+	// Second async request uses cache without re-enumerating.
+	app.refreshFontsAsync()
+	app.fontsWg.Wait()
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("cached refreshFontsAsync re-enumerated fonts (%d calls)", got)
 	}
 }

@@ -283,3 +283,92 @@ func TestConcurrentListBackupsOnCopiedWALBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSQLiteFileDSNEscapingAndVerifyAndSweep(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		goos, path, query, want string
+	}{
+		{"darwin", "/tmp/a?b#c%d/backup.db", "_pragma=query_only(1)", "file:/tmp/a%3Fb%23c%25d/backup.db?_pragma=query_only(1)"},
+		{"windows", `C:\Users\me\a?b#c\backup.db`, "_pragma=query_only(1)", "file:C:/Users/me/a%3Fb%23c/backup.db?_pragma=query_only(1)"},
+		{"windows", `\\server\share\a?b#c\backup.db`, "_pragma=query_only(1)", "file:////server/share/a%3Fb%23c/backup.db?_pragma=query_only(1)"},
+	}
+	for _, tc := range cases {
+		if got := sqliteFileDSNFor(tc.path, tc.query, tc.goos); got != tc.want {
+			t.Errorf("sqliteFileDSNFor(%q, %q, %q) = %q, want %q", tc.path, tc.query, tc.goos, got, tc.want)
+		}
+	}
+
+	// Verify real SQLite opens succeed on paths containing ?, #, and %.
+	root := t.TempDir()
+	s := openStore(t, root)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	specialDir := filepath.Join(t.TempDir(), "dir?with#special%chars")
+	if err := os.MkdirAll(specialDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	specialDB := filepath.Join(specialDir, "backup?1#2%3.db")
+	dbBytes, err := os.ReadFile(filepath.Join(root, databaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(specialDB, dbBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyFile(t.Context(), specialDB); err != nil {
+		t.Fatalf("verifyFile on special path failed: %v", err)
+	}
+	unused := map[string]bool{"deadbeef": true}
+	if err := keepUsedIn(t.Context(), specialDB, unused); err != nil {
+		t.Fatalf("keepUsedIn on special path failed: %v", err)
+	}
+}
+
+func TestRetryTransientReplace(t *testing.T) {
+	t.Parallel()
+	transient := errors.New("sharing violation")
+	fatal := errors.New("invalid path")
+
+	var sleeps []time.Duration
+	attempts := 0
+	err := retryTransient(func() error {
+		attempts++
+		if attempts < 3 {
+			return transient
+		}
+		return nil
+	}, func(e error) bool { return errors.Is(e, transient) }, func(d time.Duration) {
+		sleeps = append(sleeps, d)
+	})
+	if err != nil || attempts != 3 || len(sleeps) != 2 || sleeps[0] != 10*time.Millisecond || sleeps[1] != 20*time.Millisecond {
+		t.Fatalf("transient recovery: err=%v attempts=%d sleeps=%v", err, attempts, sleeps)
+	}
+
+	// Non-transient error stops immediately without sleeping.
+	sleeps = nil
+	attempts = 0
+	err = retryTransient(func() error {
+		attempts++
+		return fatal
+	}, func(e error) bool { return errors.Is(e, transient) }, func(d time.Duration) {
+		sleeps = append(sleeps, d)
+	})
+	if !errors.Is(err, fatal) || attempts != 1 || len(sleeps) != 0 {
+		t.Fatalf("fatal stop: err=%v attempts=%d sleeps=%v", err, attempts, sleeps)
+	}
+
+	// Exhausting bounded retries returns last transient error.
+	sleeps = nil
+	attempts = 0
+	err = retryTransient(func() error {
+		attempts++
+		return transient
+	}, func(e error) bool { return errors.Is(e, transient) }, func(d time.Duration) {
+		sleeps = append(sleeps, d)
+	})
+	if !errors.Is(err, transient) || attempts != maxReplaceAttempts || len(sleeps) != maxReplaceAttempts-1 {
+		t.Fatalf("exhausted: err=%v attempts=%d sleeps=%v", err, attempts, sleeps)
+	}
+}

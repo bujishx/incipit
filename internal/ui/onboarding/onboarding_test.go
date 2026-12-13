@@ -645,3 +645,20 @@ func TestNotebookAndLostFolderBoundsStayWithinCard(t *testing.T) {
 		t.Fatalf("lost buttons overflow 560px column: look=%+v begin=%+v", lookBtn, beginBtn)
 	}
 }
+
+func TestWindowsPathAndReturnKeyLabels(t *testing.T) {
+	t.Parallel()
+	if got := returnKeyFor("darwin").Cap; got != "↩" {
+		t.Fatalf("darwin returnKey cap = %q, want ↩", got)
+	}
+	if got := returnKeyFor("windows").Cap; got != locales.KeyEnter() {
+		t.Fatalf("windows returnKey cap = %q, want %q", got, locales.KeyEnter())
+	}
+	winPath := `C:\Users\admini\Documents\Incipit`
+	if got := shortPathFor(winPath, `C:\Users\admini`, "windows"); got != winPath {
+		t.Fatalf("windows shortPathFor = %q, want %q", got, winPath)
+	}
+	if got := shortPathFor("/Users/alice/Documents/Incipit", "/Users/alice", "darwin"); got != "~/Documents/Incipit" {
+		t.Fatalf("darwin shortPathFor = %q, want ~/Documents/Incipit", got)
+	}
+}

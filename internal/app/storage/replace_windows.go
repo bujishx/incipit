@@ -2,7 +2,16 @@
 
 package storage
 
-import "golang.org/x/sys/windows"
+import (
+	"errors"
+	"time"
+
+	"golang.org/x/sys/windows"
+)
+
+func isTransientReplaceErr(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_ACCESS_DENIED)
+}
 
 func replaceFile(from, to string) error {
 	source, err := windows.UTF16PtrFromString(from)
@@ -13,9 +22,11 @@ func replaceFile(from, to string) error {
 	if err != nil {
 		return err
 	}
-	return windows.MoveFileEx(
-		source,
-		target,
-		windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH,
-	)
+	return retryTransient(func() error {
+		return windows.MoveFileEx(
+			source,
+			target,
+			windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH,
+		)
+	}, isTransientReplaceErr, time.Sleep)
 }

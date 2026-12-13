@@ -305,11 +305,11 @@ func (p *planner) free(parent, name, ext string) (rel, wanted string) {
 		return parent + "/" + n + ext
 	}
 	rel = join(name)
-	for n := 2; p.taken[rel] || exists(filepath.Join(p.dir, filepath.FromSlash(rel))); n++ {
+	for n := 2; p.taken[strings.ToLower(rel)] || exists(filepath.Join(p.dir, filepath.FromSlash(rel))); n++ {
 		wanted = name + ext
 		rel = join(name + " " + strconv.Itoa(n))
 	}
-	p.taken[rel] = true
+	p.taken[strings.ToLower(rel)] = true
 	return rel, wanted
 }
 
@@ -466,6 +466,14 @@ func fileName(title string) string {
 	name = strings.Join(strings.Fields(name), " ")
 	name = strings.TrimLeft(name, ".")
 	name = strings.TrimRight(name, ". ")
+	if stem, rest, hasDot := strings.Cut(name, "."); isWindowsReservedName(strings.TrimRight(stem, " ")) {
+		escaped := strings.TrimRight(stem, " ") + "_"
+		if hasDot {
+			name = escaped + "." + rest
+		} else {
+			name = escaped
+		}
+	}
 	const most = 120
 	if r := []rune(name); len(r) > most {
 		name = strings.TrimRight(string(r[:most]), ". ")
@@ -474,6 +482,24 @@ func fileName(title string) string {
 		name = "_"
 	}
 	return name
+}
+
+func isWindowsReservedName(s string) bool {
+	if len(s) < 3 || len(s) > 4 {
+		return false
+	}
+	upper := strings.ToUpper(s)
+	switch upper {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	}
+	if len(upper) == 4 && upper[3] >= '1' && upper[3] <= '9' {
+		switch upper[:3] {
+		case "COM", "LPT":
+			return true
+		}
+	}
+	return false
 }
 
 func exists(path string) bool {

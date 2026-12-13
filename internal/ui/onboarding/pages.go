@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -46,10 +47,18 @@ func newMetrics(c *ui.Ctx) metrics {
 }
 
 // The keys the way on answers to, their caps on its buttons.
-var (
-	returnKey = components.ButtonKey{Key: input.KeyEnter, Cap: "↩"}
-	escapeKey = components.ButtonKey{Key: input.KeyEscape, Cap: "esc"}
-)
+var escapeKey = components.ButtonKey{Key: input.KeyEscape, Cap: "esc"}
+
+func returnKey() components.ButtonKey {
+	return returnKeyFor(runtime.GOOS)
+}
+
+func returnKeyFor(goos string) components.ButtonKey {
+	if goos == "darwin" {
+		return components.ButtonKey{Key: input.KeyEnter, Cap: "↩"}
+	}
+	return components.ButtonKey{Key: input.KeyEnter, Cap: locales.KeyEnter()}
+}
 
 // pageView draws the page shown.
 func (s *State) pageView(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, now time.Time) {
@@ -103,7 +112,7 @@ func (s *State) welcome(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool
 		}).Fg(semantic.Text.Muted).Pad(ui.Edge{Top: 6 * m.k}), 2, animate)
 		s.enter(c, ui.Row(c).Pad(ui.Edge{Top: 40 * m.k}).Body(func() {
 			components.Button{Key: "begin", Label: locales.OnboardingBegin(), Style: components.PrimaryButton,
-				Animate: animate, Shortcut: returnKey, Action: s.next}.View(c, semantic)
+				Animate: animate, Shortcut: returnKey(), Action: s.next}.View(c, semantic)
 		}), 3, animate)
 	})
 }
@@ -198,10 +207,14 @@ func (s *State) askFolder() {
 	}
 }
 
-// shortPath is path with the home folder as ~, as a person reads it.
+// shortPath is path with the home folder as ~ on Unix, and as-is on Windows.
 func shortPath(path string) string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	home, _ := os.UserHomeDir()
+	return shortPathFor(path, home, runtime.GOOS)
+}
+
+func shortPathFor(path, home, goos string) string {
+	if goos == "windows" || home == "" {
 		return path
 	}
 	if path == home {
@@ -500,7 +513,7 @@ func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, s
 			}
 		}
 		grow("continue", components.Button{Key: "continue", Label: label, Style: components.PrimaryButton, Disabled: s.finishing, Animate: animate,
-			Shortcut: returnKey, Action: s.next}.View(c, semantic))
+			Shortcut: returnKey(), Action: s.next}.View(c, semantic))
 	})
 }
 

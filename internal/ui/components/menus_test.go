@@ -793,3 +793,31 @@ func TestMenuButtonLazyBuildAndSystemMenus(t *testing.T) {
 		t.Fatal("overlay flyout menu opened despite native popup succeeding")
 	}
 }
+
+func TestEditItemsLocalizedAcrossLocales(t *testing.T) {
+	cases := []struct {
+		locale string
+		want   []string
+	}{
+		{"en", []string{"Cut", "Copy", "Paste", "Select All"}},
+		{"zh-Hans", []string{"剪切", "复制", "粘贴", "全选"}},
+		{"zh-Hant", []string{"剪下", "複製", "貼上", "全選"}},
+		{"ja", []string{"カット", "コピー", "ペースト", "すべてを選択"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.locale, func(t *testing.T) {
+			t.Setenv("ETCH_LOCALE", tc.locale)
+			var m Menu
+			m.EditItems(func(string) bool { return true }, func(string) {})
+			items := m.overlayItems(nil)
+			if len(items) != len(tc.want) {
+				t.Fatalf("len = %d, want %d", len(items), len(tc.want))
+			}
+			for i, want := range tc.want {
+				if items[i].Label != want {
+					t.Errorf("item %d label = %q, want %q", i, items[i].Label, want)
+				}
+			}
+		})
+	}
+}

@@ -127,7 +127,7 @@ func (s *State) lostView(c *ui.Ctx, semantic theme.Theme, m metrics, animate boo
 			s.enter(c, s.lostFolder(c, semantic, m, lost), 3, animate)
 			s.enter(c, ui.Wrap(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(10*m.k).Pad(ui.Edge{Top: 12 * m.k}).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
 				components.Button{Key: "look-again", Label: locales.OnboardingLostLookAgain(), Style: components.PrimaryButton,
-					Disabled: s.finishing, Animate: animate, Shortcut: returnKey, Action: s.lookAgain}.View(c, semantic)
+					Disabled: s.finishing, Animate: animate, Shortcut: returnKey(), Action: s.lookAgain}.View(c, semantic)
 				components.Button{Key: "find-elsewhere", Label: locales.ChooseFolderEllipsis(), Style: components.OutlinedButton,
 					Disabled: s.finishing, Animate: animate, Action: s.findElsewhere}.View(c, semantic)
 				if len(s.lostBackups) > 0 && s.Host.RestoreBackup != nil {

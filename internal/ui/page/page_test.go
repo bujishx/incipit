@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/app/manifest"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/engine"
@@ -630,5 +631,28 @@ func TestHomeEndAndPlatformNavigationKeys(t *testing.T) {
 	press(wordModifier(), input.KeyLeft)
 	if h := el.Editor.Selection().Head; h.Pos.Node != secondID || h.Pos.Offset != len("End ") {
 		t.Fatalf("word-left landed at %v, want offset %d", h, len("End "))
+	}
+}
+
+func TestPlatformRedoKeyIntents(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	for _, tc := range []struct {
+		name     string
+		platform keymap.Platform
+		mods     input.Modifiers
+		key      input.Key
+		want     vocab.Intent
+	}{
+		{"win_ctrl_shift_z", keymap.PlatformOther, input.ModCtrl | input.ModShift, input.KeyZ, vocab.Redo{}},
+		{"win_ctrl_y", keymap.PlatformOther, input.ModCtrl, input.KeyY, vocab.Redo{}},
+		{"win_ctrl_z", keymap.PlatformOther, input.ModCtrl, input.KeyZ, vocab.Undo{}},
+		{"mac_cmd_shift_z", keymap.PlatformDarwin, input.ModSuper | input.ModShift, input.KeyZ, vocab.Redo{}},
+		{"mac_cmd_y_unused", keymap.PlatformDarwin, input.ModSuper, input.KeyY, nil},
+	} {
+		in, ok := el.keyIntentFor(&ui.InputEvent{Kind: ui.EventKeyDown, Mods: tc.mods, Key: tc.key}, tc.platform)
+		if (tc.want == nil) == ok || (tc.want != nil && in != tc.want) {
+			t.Errorf("%s: got (%T, %v), want %T", tc.name, in, ok, tc.want)
+		}
 	}
 }

@@ -286,3 +286,59 @@ func TestNonDarwinMenusAndShortcutsExposeSettingsShortcutsQuit(t *testing.T) {
 		})
 	}
 }
+
+func TestWindowsMenuExcludesWindowMenuAlignsRedoAndInvalidatesShortcuts(t *testing.T) {
+	t.Parallel()
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Close() }()
+
+	m := app.mainMenuFor("windows")
+	for _, top := range m.Items() {
+		if top.Role == menu.RoleWindowMenu {
+			t.Fatal("windows menu must not include RoleWindowMenu")
+		}
+	}
+	if !isMacOnlyRole(menu.RoleWindowMenu) {
+		t.Fatal("RoleWindowMenu must be treated as mac-only")
+	}
+
+	// On Field on Windows, fieldRedo advertises Ctrl+Y (matching Etch RoleRedo).
+	app.Shell.ShowField()
+	app.syncMenu()
+	if got := app.redoItem.Accelerator; got != "Ctrl+Y" {
+		t.Fatalf("windows fieldRedo accelerator = %q, want %q", got, "Ctrl+Y")
+	}
+
+	// On Field, ClosePage is hidden so windowShortcutsFor("windows") includes it,
+	// whereas after switching to Desk and syncMenu(), ClosePage becomes visible and
+	// windowShortcutsFor("windows") must invalidate automatically.
+	hasClosePage := func(list []globalShortcut) bool {
+		for _, sc := range list {
+			if sc.command == keymap.ClosePage {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasClosePage(app.windowShortcutsFor("windows")) {
+		t.Fatal("expected ClosePage in windowShortcutsFor on Field when menu item is hidden")
+	}
+	app.Shell.ShowDesk()
+	app.syncMenu()
+	if hasClosePage(app.windowShortcutsFor("windows")) {
+		t.Fatal("stale ClosePage remained in windowShortcutsFor after switching to Desk")
+	}
+
+	// While recording a shortcut, windowShortcutsFor must stay empty and never leak.
+	app.Settings.Recording(true)
+	if got := app.windowShortcutsFor("windows"); len(got) != 0 {
+		t.Fatalf("windowShortcutsFor returned %d shortcuts while recording", len(got))
+	}
+	app.Settings.Recording(false)
+	if got := app.windowShortcutsFor("windows"); len(got) == 0 {
+		t.Fatal("windowShortcutsFor did not restore shortcuts after recording ended")
+	}
+}

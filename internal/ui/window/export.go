@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -578,12 +579,19 @@ func (a *AppState) runExport() {
 	}()
 }
 
-// shownPath is a path as people read it: the home folder as ~.
+// shownPath is a path as people read it: the home folder as ~ on Unix, and
+// the full native path on Windows.
 func shownPath(path string) string {
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		if rest, ok := strings.CutPrefix(path, home); ok && (rest == "" || rest[0] == os.PathSeparator) {
-			return "~" + rest
-		}
+	home, _ := os.UserHomeDir()
+	return shownPathFor(path, home, runtime.GOOS)
+}
+
+func shownPathFor(path, home, goos string) string {
+	if goos == "windows" || home == "" {
+		return path
+	}
+	if rest, ok := strings.CutPrefix(path, home); ok && (rest == "" || rest[0] == os.PathSeparator) {
+		return "~" + rest
 	}
 	return path
 }

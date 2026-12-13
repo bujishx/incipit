@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"sync"
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
@@ -29,8 +30,13 @@ type fontState struct {
 	// wanted is the face chosen while it was not kept: it is the choice
 	// once its download is, unless another was chosen meanwhile. It lasts
 	// the run, as the download does.
-	wanted      string
-	systemFonts []settings.FontFamily
+	wanted       string
+	mu           sync.Mutex
+	systemFonts  []settings.FontFamily
+	fontsLoaded  bool
+	fontsLoading bool
+	fontsSeq     uint64
+	listFonts    func() []text.FontFamily
 }
 
 // fontFailure is why a download did not finish, said in the language the
@@ -100,18 +106,59 @@ func (fs *fontState) register(f fonts.Face, data [][]byte) error {
 		return err
 	}
 	fs.registered[f.ID] = true
+	fs.mu.Lock()
 	fs.systemFonts = nil
+	fs.fontsLoaded = false
+	fs.fontsSeq++
+	fs.mu.Unlock()
 	return nil
 }
 
-// families lists all usable font families (app-registered first, then
-// system-installed), cached until another font is registered.
-func (fs *fontState) families() []settings.FontFamily {
+// cachedFamilies returns the already-enumerated system font families without
+// blocking on synchronous font enumeration.
+func (fs *fontState) cachedFamilies() []settings.FontFamily {
 	if fs == nil {
 		return nil
 	}
-	if fs.systemFonts == nil {
-		raw := text.Shared().FontFamilies()
+	fs.mu.Lock()
+	out := fs.systemFonts
+	fs.mu.Unlock()
+	return out
+}
+
+// syncSystemFontsToSettings copies the cached system font families into
+// Settings on the UI/caller thread.
+func (a *AppState) syncSystemFontsToSettings() {
+	if a == nil {
+		return
+	}
+	a.Settings.SystemFonts = a.fonts.cachedFamilies()
+	a.Settings.Bump()
+}
+
+// refreshFontsAsync enumerates system font families off the UI thread so
+// startup and opening Settings never stall on platform font enumeration.
+func (a *AppState) refreshFontsAsync() {
+	if a == nil || a.fonts == nil || a.closing.Load() {
+		return
+	}
+	fs := a.fonts
+	fs.mu.Lock()
+	if fs.fontsLoaded || fs.fontsLoading {
+		fs.mu.Unlock()
+		return
+	}
+	fs.fontsLoading = true
+	seq := fs.fontsSeq
+	list := fs.listFonts
+	fs.mu.Unlock()
+	if list == nil {
+		list = func() []text.FontFamily { return text.Shared().FontFamilies() }
+	}
+	a.fontsWg.Add(1)
+	go func() {
+		defer a.fontsWg.Done()
+		raw := list()
 		out := make([]settings.FontFamily, len(raw))
 		for i, f := range raw {
 			out[i] = settings.FontFamily{
@@ -120,9 +167,18 @@ func (fs *fontState) families() []settings.FontFamily {
 				Registered: f.Registered,
 			}
 		}
-		fs.systemFonts = out
-	}
-	return fs.systemFonts
+		fs.mu.Lock()
+		changed := fs.fontsSeq == seq
+		if changed {
+			fs.systemFonts = out
+			fs.fontsLoaded = true
+		}
+		fs.fontsLoading = false
+		fs.mu.Unlock()
+		if changed && a.mainWindow != nil {
+			a.onUI(func() { a.syncSystemFontsToSettings() })
+		}
+	}()
 }
 
 // family builds the prose family list: user-chosen proseFont (or the
@@ -293,6 +349,9 @@ func (a *AppState) downloadFont(f fonts.Face) {
 				fs.wanted = ""
 			}
 			a.refreshSettingsData()
+			if a.settingsShown {
+				a.refreshFontsAsync()
+			}
 		})
 	}()
 }

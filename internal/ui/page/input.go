@@ -40,6 +40,10 @@ var menuIntents = map[string]vocab.Intent{
 // commands runs the first the engine finds available, previewing each
 // before the last: Tab leaves a scope or, with none to leave, nests.
 func (el *Element) keyIntent(ev *ui.InputEvent) (vocab.Intent, bool) {
+	return el.keyIntentFor(ev, keymap.PlatformCurrent)
+}
+
+func (el *Element) keyIntentFor(ev *ui.InputEvent, platform keymap.Platform) (vocab.Intent, bool) {
 	keys := el.keys()
 	ed := el.Editor
 	prog := ed.Engine.Program()
@@ -63,7 +67,7 @@ func (el *Element) keyIntent(ev *ui.InputEvent) (vocab.Intent, bool) {
 	}
 	sev := *ev
 	sev.Kind = ui.EventKeyDown
-	for _, chord := range keymap.EventChords(sev, keymap.PlatformCurrent) {
+	for _, chord := range keymap.EventChords(sev, platform) {
 		if in, ok := intent(chord); ok {
 			return in, true
 		}
@@ -84,6 +88,28 @@ func (el *Element) keyIntent(ev *ui.InputEvent) (vocab.Intent, bool) {
 			if chord.Modifiers == keymap.ModifiersNone && in.Unit == vocab.ByGrapheme {
 				return in, true
 			}
+		}
+	}
+	return systemKeyIntent(&sev, platform)
+}
+
+func systemKeyIntent(ev *ui.InputEvent, platform keymap.Platform) (vocab.Intent, bool) {
+	resolved := platform
+	if resolved == keymap.PlatformCurrent {
+		resolved = keymap.CurrentPlatform()
+	}
+	for _, chord := range keymap.EventChords(*ev, resolved) {
+		switch chord {
+		case keymap.NewChord("z", keymap.ModifiersPrimary):
+			return vocab.Undo{}, true
+		case keymap.NewChord("z", keymap.ModifiersPrimary|keymap.ModifiersShift):
+			return vocab.Redo{}, true
+		case keymap.NewChord("y", keymap.ModifiersPrimary):
+			if resolved != keymap.PlatformDarwin {
+				return vocab.Redo{}, true
+			}
+		case keymap.NewChord("a", keymap.ModifiersPrimary):
+			return vocab.SelectScope{}, true
 		}
 	}
 	return nil, false

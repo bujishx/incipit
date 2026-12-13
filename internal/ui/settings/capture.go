@@ -199,7 +199,8 @@ func (s *State) captureTrailing(c *ui.Ctx, semantic theme.Theme, state string, l
 	default:
 		switch {
 		case line.Clear != nil:
-			hint(locales.EscCancelsBackspaceClears())
+			clearKey := keymap.Spell(keymap.NewChord("backspace", keymap.ModifiersNone), keymap.PlatformCurrent)
+			hint(locales.EscCancelsBackspaceClears(clearKey))
 		default:
 			hint(locales.EscToCancel())
 		}
