@@ -121,8 +121,8 @@ func (n *RollingNumber) View(c *ui.Ctx, key string, value int, size, lineH float
 				ui.Key(c, e.seq, func() {
 					exitSettled := ui.Use(c, func() *bool { return new(bool) })
 					if animate {
-						y = ui.SpringFrom(c, initialY, yTarget, spring)
-						a = ui.SpringFrom(c, initialA, aTarget, spring)
+						y = ui.Spring(c, yTarget, spring, initialY)
+						a = ui.Spring(c, aTarget, spring, initialA)
 						e.mountDir = 0
 					}
 					if !e.active && animate {

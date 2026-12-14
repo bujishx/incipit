@@ -281,7 +281,7 @@ type ContextMenuOpts struct {
 
 // AttachMenu renders a clickable button trigger wrapped in an overlay.Menu built lazily via build.
 func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu), renderTrigger func(c *ui.Ctx, h ui.Handle, open bool, toggle func())) {
-	cfg := ui.Read(c, menuStyleKey)
+	cfg := menuStyleKey.Get(c)
 	scale := UIFontSize(c)
 	slot := ui.Use(c, func() *contextMenuSlot {
 		return &contextMenuSlot{
@@ -289,7 +289,7 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 			rev:  ui.NewState(uint64(0)),
 		}
 	})
-	ui.Boundary(c, func(c *ui.Ctx) {
+	ui.Scope(c, func(c *ui.Ctx) {
 		slot.rev.Get(c)
 		if slot.open.Get(c) {
 			var m Menu
@@ -352,7 +352,7 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 
 // AttachContextMenu renders target wrapped in an overlay.ContextMenu built lazily via build.
 func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu), renderTarget func(c *ui.Ctx, h ui.Handle), opts ...ContextMenuOpts) {
-	cfg := ui.Read(c, menuStyleKey)
+	cfg := menuStyleKey.Get(c)
 	scale := UIFontSize(c)
 	slot := ui.Use(c, func() *contextMenuSlot {
 		return &contextMenuSlot{
@@ -360,7 +360,7 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 			rev:  ui.NewState(uint64(0)),
 		}
 	})
-	ui.Boundary(c, func(c *ui.Ctx) {
+	ui.Scope(c, func(c *ui.Ctx) {
 		slot.rev.Get(c)
 		if slot.open.Get(c) {
 			var m Menu

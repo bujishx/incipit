@@ -181,7 +181,7 @@ func pull(
 }
 
 // AxisPolicy distinguishes a view that owns its scroll position from one
-// where MyGo owns ordinary scrolling and only edge input is intercepted.
+// where Etch owns ordinary scrolling and only edge input is intercepted.
 type AxisPolicy struct {
 	EdgeTolerance float32
 	Container     bool
@@ -196,7 +196,7 @@ type AxisResult struct {
 
 // AxisScroll applies one axis of input of delta at at, allowing arbitrary
 // content bounds. A container leaves notches and ordinary in-bounds input
-// to MyGo; an owning viewport handles all phases and exact bounds itself.
+// to Etch; an owning viewport handles all phases and exact bounds itself.
 // Input past an edge carries the elastic: a touchpad's fingers by what
 // goes past, anything else by the speed it brought (Elastic.Observe).
 // Input going back from a carried edge takes the edge back first when the

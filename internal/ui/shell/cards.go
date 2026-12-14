@@ -257,7 +257,7 @@ func (s *State) computeFieldStats(text string, cards []card) fieldStats {
 // cardView draws cd shaped sh as fr says, the field's origin at at.
 func (s *State) cardView(c *ui.Ctx, semantic theme.Theme, fr stageFrame, cd card, sh shape, at stagePoint, current bool, m blockMetrics, animate bool) {
 	ui.Key(c, fr.ID, func() {
-		ui.ScopeWhen(c, true, func(c *ui.Ctx) {
+		ui.Scope(c, func(c *ui.Ctx) {
 			scale := fr.Rect.W / max(fr.Size.W, 1)
 			place := ui.Use(c, func() *cardPlace { return &cardPlace{} })
 			place.rect = fr.Rect

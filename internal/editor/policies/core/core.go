@@ -91,7 +91,7 @@ type command struct {
 
 // The core commands: keymaps store these ids. Standard text motion, deletion,
 // and line-break commands leave their default keys to the platform's text
-// conventions in internal/app/keymap (backed by MyGo's ui.KeyStyle).
+// conventions in internal/app/keymap (backed by Etch's input conventions).
 var commands = []command{
 	{"core.undo", "commands.undo", vocab.Undo{}, policy.SystemKey("primary+z")},
 	{"core.redo", "commands.redo", vocab.Redo{}, policy.SystemKey("shift+primary+z")},

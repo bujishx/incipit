@@ -2,7 +2,7 @@
 
 let
   inherit (pkgs) lib;
-  app = builtins.fromJSON (builtins.readFile ../mygo.json);
+  app = builtins.fromJSON (builtins.readFile ../etch.json);
   desktopLibraries = import ./desktop-libraries.nix { inherit pkgs; };
   arch = pkgs.stdenv.hostPlatform.go.GOARCH;
 
@@ -25,7 +25,7 @@ pkgs.buildGo127Module {
     fileset = lib.fileset.unions [
       ../go.mod
       ../go.sum
-      ../mygo.json
+      ../etch.json
       ../LICENSE
       ../changelogs
       ../cmd
@@ -67,7 +67,7 @@ pkgs.buildGo127Module {
     go tool dictionary -src ${cjdict}
     LD_LIBRARY_PATH="${lib.makeLibraryPath desktopLibraries}" \
       go tool icon assets/profile.icon assets/icon.png
-    go tool mygo build -platform linux/${arch} -skip-notarize
+    go run github.com/ekesti/etch/cmd/etch build --bundle --platform linux/${arch}
     runHook postBuild
   '';
 

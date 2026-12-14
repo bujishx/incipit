@@ -88,7 +88,7 @@ type menuButtonSlot struct {
 }
 
 func (b MenuButton) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
-	cfg := ui.Read(c, menuStyleKey)
+	cfg := menuStyleKey.Get(c)
 	scale := UIFontSize(c)
 	var trig ui.Handle
 	ui.Key(c, b.Key, func() {
@@ -98,7 +98,7 @@ func (b MenuButton) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 				rev:  ui.NewState(uint64(0)),
 			}
 		})
-		ui.Boundary(c, func(c *ui.Ctx) {
+		ui.Scope(c, func(c *ui.Ctx) {
 			slot.rev.Get(c)
 			if slot.open.Get(c) {
 				var m Menu
@@ -184,10 +184,10 @@ func choiceButtonView(c *ui.Ctx, semantic theme.Theme, b ChoiceButton, into ui.H
 		ui.Key(c, "choice-lbl:"+b.Label, func() {
 			lbl := CenteredLabel(c, b.Label, theme.TextSmall, ink).Shrink(0)
 			if b.Animate && *fadeLabel == b.Label {
-				lbl = lbl.BindOpacity(ui.TransitionFrom(c, 0, 1, rtmotion.TransitionSpec{
+				lbl = lbl.BindOpacity(ui.Transition(c, 1, rtmotion.TransitionSpec{
 					Duration: MotionNormal,
 					Curve:    GlideEase,
-				}))
+				}, 0))
 			}
 		})
 		Icon(c, IconChevronDown.SVG(), 12*k, chevron)

@@ -110,10 +110,10 @@ func (b Button) labelView(c *ui.Ctx, ink ui.Color) ui.Handle {
 	ui.Key(c, "label:"+b.Label, func() {
 		lbl := CenteredLabel(c, b.Label, theme.TextSmall, ink).Shrink(0)
 		if *fadeLabel == b.Label {
-			lbl = lbl.BindOpacity(ui.TransitionFrom(c, 0, 1, rtmotion.TransitionSpec{
+			lbl = lbl.BindOpacity(ui.Transition(c, 1, rtmotion.TransitionSpec{
 				Duration: MotionNormal,
 				Curve:    GlideEase,
-			}))
+			}, 0))
 		}
 		out = lbl
 	})
@@ -259,7 +259,7 @@ func buttonElement(
 		focused := ui.UseState(c, false)
 		btnW := ui.Use(c, func() *float32 { return new(float32) })
 
-		tb := ui.Read(c, toolbarScopeKey)
+		tb := toolbarScopeKey.Get(c)
 		if options.hasHandle {
 			btn = options.handle.
 				Disabled(options.disabled).

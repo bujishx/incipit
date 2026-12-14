@@ -326,7 +326,7 @@ func (a *AppState) previewPages(c *ui.Ctx, semantic theme.Theme, m exportMetrics
 		scroll := ui.Use(c, func() *ui.ScrollState { return ui.NewScrollState() })
 		scrollRev := ui.Use(c, func() *ui.State[uint64] { return ui.NewState[uint64](0) })
 		pane.ScrollArea(c, scroll, func(c *ui.Ctx) {
-			ui.Boundary(c, func(c *ui.Ctx) {
+			ui.Scope(c, func(c *ui.Ctx) {
 				_ = scrollRev.Get(c)
 				_, scrollY := scroll.Offset()
 				_, vpH := scroll.ViewportSize()

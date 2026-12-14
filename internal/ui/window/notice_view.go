@@ -34,7 +34,7 @@ func (n *NoticeCenter) View(c *ui.Ctx, semantic theme.Theme, animate bool, botto
 		Align(ui.AlignEnd, ui.AlignEnd).
 		Pad(ui.PadTRBL(margin, margin, bottom+margin, margin)).
 		Body(func() {
-			ui.Boundary(c, func(c *ui.Ctx) {
+			ui.Scope(c, func(c *ui.Ctx) {
 				n.stateRev().Get(c)
 				now := time.Unix(0, 0).Add(c.Now())
 				nextDelay, nextTimerKey, snapshot := n.stepEntries(now, animate)

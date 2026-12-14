@@ -2,7 +2,7 @@ package keymap
 
 import "strings"
 
-// Accelerator spells chord as a MyGo menu accelerator. A chord no menu can
+// Accelerator spells chord as an Etch menu accelerator. A chord no menu can
 // show, as one with Fn, has none.
 func Accelerator(chord Chord, platform Platform) (string, bool) {
 	if !chord.Valid() || chord.Modifiers.Has(ModifierFunction) {
@@ -33,7 +33,7 @@ func Accelerator(chord Chord, platform Platform) (string, bool) {
 	return strings.Join(append(parts, key), "+"), true
 }
 
-// ParseAccelerator reads a MyGo menu accelerator as the chord it takes.
+// ParseAccelerator reads an Etch menu accelerator as the chord it takes.
 func ParseAccelerator(accelerator string, platform Platform) (Chord, bool) {
 	platform = platform.resolved()
 	parts := strings.Split(accelerator, "+")

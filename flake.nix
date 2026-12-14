@@ -1,5 +1,5 @@
 {
-  description = "Incipit - a writing workspace built with Go and MyGo";
+  description = "Incipit - a writing workspace built with Go and Etch";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 

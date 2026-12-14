@@ -340,7 +340,7 @@ func TestTheCaretBreathesWithoutInput(t *testing.T) {
 	}
 }
 
-// Regression test: edits inside the page ui.Boundary fire ed.Changed without
+// Regression test: edits inside the page ui.Scope fire ed.Changed without
 // bubbling keydown to AppState.View, and must immediately update summary,
 // title, word count, statistics, and queue persistence to SQLite.
 func TestEditorChangedQueuesSaveAndUpdatesSummaryWithoutOuterView(t *testing.T) {

@@ -94,7 +94,7 @@ type textSpan struct {
 	ObjectDescent float32
 }
 
-// textLine mirrors MyGo's ui.TextLine with UTF-16 line Start/End offsets and Rect.
+// textLine represents a shaped line with UTF-16 line Start/End offsets and Rect.
 type textLine struct {
 	Rect     text.Rect
 	Baseline float32

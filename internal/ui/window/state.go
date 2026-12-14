@@ -362,7 +362,7 @@ func (a *AppState) sheetView(c *ui.Ctx, open shell.Page, frame shell.SheetFrame)
 			}
 			ui.Key(c, el.Editor.View, func() {
 				ui.Box(c).W(ui.Pct(1)).H(ui.Flex(1)).Clip(ui.ClipRect).Body(func() {
-					ui.Boundary(c, func(c *ui.Ctx) {
+					ui.Scope(c, func(c *ui.Ctx) {
 						el.View(c)
 						a.syncEditorSelection(el)
 					})
@@ -759,7 +759,7 @@ func (a *AppState) reduceMotion() bool {
 }
 
 // onEditorChanged runs whenever an editor mutates its document inside the
-// page ui.Boundary so saves, summaries, menu state, find counts, and search
+// page ui.Scope so saves, summaries, menu state, find counts, and search
 // indexing never wait on an outer shell rebuild.
 func (a *AppState) onEditorChanged() {
 	if a == nil || a.Shell == nil {
@@ -784,7 +784,7 @@ func (a *AppState) onEditorChanged() {
 }
 
 // syncEditorSelection keeps menu offers and selection-dependent footer chrome
-// in sync when caret/selection changes rebuild only the page ui.Boundary.
+// in sync when caret/selection changes rebuild only the page ui.Scope.
 func (a *AppState) syncEditorSelection(el *page.Element) {
 	if a == nil || a.Shell == nil || el == nil || a.frontEditor() != el {
 		return

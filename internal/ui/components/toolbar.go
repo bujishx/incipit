@@ -253,7 +253,7 @@ func (b ToolBar) choice(c *ui.Ctx, semantic theme.Theme, g ToolGroup) {
 				},
 			)
 			if b.Keyed && g.OpenCap != "" {
-				ui.Boundary(c, func(c *ui.Ctx) {
+				ui.Scope(c, func(c *ui.Ctx) {
 					b.capView(c, semantic, g.OpenCap, b.Keyed && b.Armed && enabled && !openSt.Get(c))
 				})
 			}

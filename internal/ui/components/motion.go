@@ -265,7 +265,7 @@ func FollowFrom[K comparable](c *ui.Ctx, key K, initial, target float32, settle 
 			out = ui.AnimateFloat(c, target, sp)
 			return
 		}
-		out = ui.AnimateFloatFrom(c, initial, target, Glide(settle))
+		out = ui.AnimateFloat(c, target, Glide(settle), initial)
 	})
 	return out
 }

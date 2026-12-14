@@ -173,7 +173,7 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 							row = row.PadStart(gap)
 						}
 						if d.Animate && pg.enterFrom < 1 {
-							p := ui.SpringFrom(c, pg.enterFrom, 1, Settle(MotionScene))
+							p := ui.Spring(c, 1, Settle(MotionScene), pg.enterFrom)
 							op := ui.Clamp(c, p, 0, 1)
 							row = row.BindOpacity(op).BindScale(ui.Lerp(c, 0.8, 1.0, op))
 						}
@@ -198,7 +198,7 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 				for _, ex := range st.exiting {
 					ex := ex
 					ui.Key(c, "exit-"+ex.key, func() {
-						p := ui.SpringFrom(c, 1, 0, Glide(MotionNormal))
+						p := ui.Spring(c, 0, Glide(MotionNormal), 1)
 						ui.OnSettle(c, p, func() {
 							st.exiting = slices.DeleteFunc(st.exiting, func(e dockExitGroup) bool { return e.key == ex.key })
 							exitRev.Set(exitRev.Peek() + 1)

@@ -1,7 +1,7 @@
 # build
 /bin/
 /dist/
-/.mygo/
+/.etch/
 /result*
 
 # fetched and generated binaries

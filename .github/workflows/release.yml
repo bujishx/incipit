@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: release version (defaults to version in mygo.json)
+        description: release version (defaults to version in etch.json)
         required: false
         default: ""
 
@@ -39,7 +39,7 @@ jobs:
             if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
               raw="$GITHUB_REF_NAME"
             else
-              raw="$(jq -r '.version' mygo.json)"
+              raw="$(jq -r '.version' etch.json)"
             fi
           fi
           ver="${raw#v}"
@@ -76,7 +76,7 @@ jobs:
             artifact: dist-windows
     env:
       CGO_ENABLED: "0"
-      MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+      ETCH_UPDATER_PRIVATE_KEY: ${{ secrets.ETCH_UPDATER_PRIVATE_KEY }}
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -156,8 +156,8 @@ jobs:
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
-          if [ -z "$MYGO_UPDATER_PRIVATE_KEY" ] && [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
-            echo "::error::MYGO_UPDATER_PRIVATE_KEY secret is required for tagged releases"
+          if [ -z "$ETCH_UPDATER_PRIVATE_KEY" ] && [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+            echo "::error::ETCH_UPDATER_PRIVATE_KEY secret is required for tagged releases"
             exit 1
           fi
           ver="${{ needs.version.outputs.version }}"
@@ -181,7 +181,7 @@ jobs:
           else
             args+=(-skip-notarize)
           fi
-          go tool mygo build "${args[@]}"
+          go run github.com/ekesti/etch/cmd/etch build "${args[@]}"
           if [ "${{ matrix.name }}" = "macos" ]; then
             find dist -maxdepth 3 -type d -name '*.app' -exec rm -rf {} +
           fi

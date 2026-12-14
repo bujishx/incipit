@@ -1,5 +1,5 @@
 // Package keymap names the application's commands and the keys that run
-// them: the window, page and app actions the shell answers. It resolves MyGo
+// them: the window, page and app actions the shell answers. It resolves Etch
 // key events and menu accelerators to commands, spells chords for display,
 // and keeps the person's remaps above the defaults.
 package keymap

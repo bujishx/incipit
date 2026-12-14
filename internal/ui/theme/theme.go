@@ -190,8 +190,8 @@ type CodeColors struct {
 	Error       ui.Color
 }
 
-// Theme is the complete semantic product theme, independent of the subset of
-// fields MyGo exposes in ui.Theme. Every color field is a fixed ui.Color field
+// Theme is the complete semantic product theme, independent of any framework
+// theme subset. Every color field is a fixed ui.Color field
 // or array so Transition animates all theme and syntax colors smoothly.
 type Theme struct {
 	Dark         bool
@@ -451,12 +451,12 @@ var (
 
 // UseTheme reads the nearest Theme provided on c, falling back to DefaultSettings().Semantic().
 func UseTheme(c *ui.Ctx) Theme {
-	return ui.Read(c, ThemeKey)
+	return ThemeKey.Get(c)
 }
 
 // UseSettings reads the nearest Settings provided on c, falling back to DefaultSettings().
 func UseSettings(c *ui.Ctx) Settings {
-	return ui.Read(c, SettingsKey)
+	return SettingsKey.Get(c)
 }
 
 // Provide binds settings and semantic theme onto c, together with cascading UI text

@@ -684,7 +684,7 @@ func (el *Element) View(c *ui.Ctx) {
 					},
 				}).Body(func() {
 					caretRef := ui.UseRef(innerC)
-					ui.Boundary(innerC, func(cc *ui.Ctx) {
+					ui.Scope(innerC, func(cc *ui.Ctx) {
 						ui.Box(cc).Ref(contentRef).Fill().
 							Draw(func(p *ui.Canvas, bounds geom.RectF) {
 								if build != el.builds || ed.closed {

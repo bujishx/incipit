@@ -44,7 +44,7 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 
 	var out ui.Handle
 	ui.Key(c, s.Key, func() {
-		ui.ScopeWhen(c, true, func(c *ui.Ctx) {
+		ui.Scope(c, func(c *ui.Ctx) {
 			st := ui.Use(c, func() *specimenState {
 				return &specimenState{
 					hovered: ui.NewState(false),

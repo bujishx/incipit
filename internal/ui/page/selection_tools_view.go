@@ -130,7 +130,7 @@ func (el *Element) selectionToolsView(c *ui.Ctx, pl *pageLayout, focused bool) {
 				// glide both position and width on one unified spring without fighting.
 				holder = holder.Pad(ui.Edge{Top: targetY, Left: targetX})
 				if animate && !st.Exiting {
-					shown := ui.SpringFrom(c, 0, 1, components.Glide(components.MotionNormal))
+					shown := ui.Spring(c, 1, components.Glide(components.MotionNormal), 0)
 					holder = holder.BindOpacity(shown).BindTranslateY(ui.Lerp(c, rise, 0, shown))
 				}
 				t.rise = rise
