@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/ekesti/etch/gfx/geom"
 	"github.com/ekesti/etch/ui"
 	"github.com/ekesti/etch/ui/uitest"
 )
@@ -67,11 +68,25 @@ func TestBrandMarkProgressiveInkSoak(t *testing.T) {
 	}
 }
 
-func TestBrandMarkFallbackRendersVisibly(t *testing.T) {
-	prev := brandShaderSupported
-	brandShaderSupported = func() bool { return false }
-	defer func() { brandShaderSupported = prev }()
+func TestBrandStampAssetMetadata(t *testing.T) {
+	t.Parallel()
+	if !BrandStamp.Valid() {
+		t.Fatal("BrandStamp shader asset is not valid")
+	}
+	if got := BrandStamp.Name(); got != "brand_stamp" {
+		t.Fatalf("BrandStamp.Name() = %q, want %q", got, "brand_stamp")
+	}
+	if got := BrandStamp.ExpectsTextures(); got != 1 {
+		t.Fatalf("BrandStamp.ExpectsTextures() = %d, want 1", got)
+	}
+	u := BrandStampParams{Drawn: 0.45}.Uniforms()
+	if u[0][0] != 0.45 {
+		t.Fatalf("BrandStampParams.Uniforms()[0][0] = %v, want 0.45", u[0][0])
+	}
+}
 
+func TestBrandMarkFallbackRendersVisibly(t *testing.T) {
+	t.Parallel()
 	settings := theme.DefaultSettings()
 	drawn := ui.NewState(float32(0))
 	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
@@ -79,7 +94,10 @@ func TestBrandMarkFallbackRendersVisibly(t *testing.T) {
 		theme.Provide(c, settings, semantic, func() {
 			ui.Box(c).Fill().Bg(semantic.Surface.Background).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
 				var mark BrandMark
-				mark.View(c, 120, 120, semantic.Text.Default, drawn.Get(c))
+				d := drawn.Get(c)
+				ui.Box(c).Size(ui.Px(120), ui.Px(120)).Draw(func(cv *ui.Canvas, box geom.RectF) {
+					mark.Paint(cv, box, semantic.Text.Default, d)
+				})
 			})
 		})
 	}, uitest.TestViewOptions{Width: 160, Height: 160, Scale: 1, Backend: "software"})
@@ -132,7 +150,7 @@ func TestBrandMarkViewScopedResourceDisposal(t *testing.T) {
 	// Resize across brandStep boundary so old texture is deleted and replaced.
 	size.Set(140)
 	tv.StepFrame(16 * time.Millisecond)
-	// Unmount so ui.Use disposer releases material + texture cleanly.
+	// Unmount so ui.Use disposer releases the mask texture cleanly.
 	show.Set(false)
 	tv.StepFrame(16 * time.Millisecond)
 	// Re-mount to ensure fresh registration works cleanly after disposal.

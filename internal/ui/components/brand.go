@@ -4,7 +4,6 @@ import (
 	"encoding/xml"
 	"fmt"
 	"math"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,54 +40,15 @@ func BrandAspect() float32 {
 
 const brandStep = 64
 
-const brandStampMSL = `
-static inline float brand_hash(float2 p) {
-    p = fract(p * float2(123.34f, 456.21f));
-    p += dot(p, p + 45.32f);
-    return fract(p.x * p.y);
-}
-
-static inline float brand_noise(float2 p) {
-    float2 i = floor(p);
-    float2 f = fract(p);
-    float2 u = f * f * (3.0f - 2.0f * f);
-    return mix(
-        mix(brand_hash(i), brand_hash(i + float2(1.0f, 0.0f)), u.x),
-        mix(brand_hash(i + float2(0.0f, 1.0f)), brand_hash(i + float2(1.0f, 1.0f)), u.x),
-        u.y
-    );
-}
-
-float4 etch_main(
-    EtchFrag in,
-    texture2d<float> tex0,
-    texture2d<float> tex1,
-    texture2d<float> tex2,
-    texture2d<float> tex3,
-    sampler samp
-) {
-    float2 uv = in.uv;
-    float cover = tex0.sample(samp, uv).a;
-    float drawn = in.u0.x;
-    float reached = 1.0f;
-    if (drawn < 1.0f) {
-        float fibre = 0.65f * brand_noise(uv * 6.0f) + 0.35f * brand_noise(uv * 17.0f + 3.1f);
-        float front = drawn * 1.6f - 0.3f - (0.55f * uv.x + 0.45f * (1.0f - uv.y) + (fibre - 0.5f) * 0.4f);
-        reached = smoothstep(0.0f, 0.07f, front);
-    }
-    return in.color * (cover * reached);
-}
-`
-
 func brandFract(x float32) float32 { return x - float32(math.Floor(float64(x))) }
 
 func brandHash2(x, y float32) float32 {
-	px := brandFract(x * 123.34)
-	py := brandFract(y * 456.21)
-	dot := px*(px+45.32) + py*(py+45.32)
+	px := brandFract(float32(x * 123.34))
+	py := brandFract(float32(y * 456.21))
+	dot := float32(px*(px+45.32)) + float32(py*(py+45.32))
 	px += dot
 	py += dot
-	return brandFract(px * py)
+	return brandFract(float32(px * py))
 }
 
 func brandNoise2(x, y float32) float32 {
@@ -123,42 +83,22 @@ func brandStampSoftwareFrag(in gpu.CustomFragInput) [4]float32 {
 	return [4]float32{in.Color[0] * m, in.Color[1] * m, in.Color[2] * m, in.Color[3] * m}
 }
 
-// brandShaderSupported reports whether the current OS GPU backend can execute
-// BrandMark's custom MSL shader (or software reference). Linux Vulkan requires
-// precompiled SPIR-V and Windows D3D12 requires HLSL/DXIL, so non-darwin hosts
-// take the vector Paint fallback rather than registering an MSL-only material
-// that would render invisibly on GPU.
-var brandShaderSupported = func() bool {
-	return runtime.GOOS == "darwin"
-}
+// brandStampShader pairs the AOT-compiled BrandStamp shader asset with the CPU
+// reference fragment function for the software backend.
+var brandStampShader = BrandStamp.WithSoftware(brandStampSoftwareFrag)
 
 type brandResources struct {
 	c     *ui.Ctx
-	mat   gpu.MaterialHandle
-	matOK bool
 	texW  int
 	tex   gpu.TextureHandle
 	texOK bool
 }
 
-func (r *brandResources) ensure(c *ui.Ctx, art brandArt, stepW int) (gpu.MaterialHandle, gpu.TextureHandle, bool) {
-	if r == nil || c == nil || stepW <= 0 || art.w <= 0 || !brandShaderSupported() {
-		return gpu.MaterialHandle{}, gpu.TextureHandle{}, false
+func (r *brandResources) ensureTexture(c *ui.Ctx, art brandArt, stepW int) (gpu.TextureHandle, bool) {
+	if r == nil || c == nil || stepW <= 0 || art.w <= 0 {
+		return gpu.TextureHandle{}, false
 	}
 	r.c = c
-	if !r.matOK {
-		mat, err := c.RegisterMaterial(gpu.MaterialDesc{
-			Name:            "incipit-brand-stamp",
-			ExpectsTextures: 1,
-			BlendMode:       gpu.MaterialBlendPremul,
-			MSLSource:       brandStampMSL,
-			SoftwareFrag:    brandStampSoftwareFrag,
-		})
-		if err != nil {
-			return gpu.MaterialHandle{}, gpu.TextureHandle{}, false
-		}
-		r.mat, r.matOK = mat, true
-	}
 	if !r.texOK || r.texW != stepW {
 		hPx := max(1, int(math.Ceil(float64(art.h*float32(stepW)/art.w))))
 		pix := rasterizeBrandMask(art, stepW, hPx)
@@ -171,14 +111,14 @@ func (r *brandResources) ensure(c *ui.Ctx, art brandArt, stepW int) (gpu.Materia
 			CPUStride: stepW * 4,
 		})
 		if err != nil {
-			return gpu.MaterialHandle{}, gpu.TextureHandle{}, false
+			return gpu.TextureHandle{}, false
 		}
 		if r.texOK {
 			c.DeleteTexture(r.tex)
 		}
 		r.tex, r.texW, r.texOK = tex, stepW, true
 	}
-	return r.mat, r.tex, true
+	return r.tex, true
 }
 
 func (r *brandResources) Dispose() {
@@ -189,20 +129,16 @@ func (r *brandResources) Dispose() {
 		r.c.DeleteTexture(r.tex)
 		r.tex, r.texW, r.texOK = gpu.TextureHandle{}, 0, false
 	}
-	if r.matOK {
-		r.c.DeleteMaterial(r.mat)
-		r.mat, r.matOK = gpu.MaterialHandle{}, false
-	}
 	r.c = nil
 }
 
-// BrandMark is Incipit's ink-soak brand stamp, backed by a custom Metal +
-// Software shader on darwin (and crisp vector Paint fallback elsewhere) over
-// a stepped alpha coverage mask of assets.Profile.
+// BrandMark is Incipit's ink-soak brand stamp, backed by the AOT-compiled
+// BrandStamp shader over a stepped alpha coverage mask of assets.Profile.
 type BrandMark struct{}
 
 // View renders the mark at width x height in ink, drawn [0..1] using ui.Shader
-// when supported or the vector Paint fallback otherwise.
+// with the AOT-compiled BrandStamp asset, or the vector Paint fallback outside
+// an active texture runtime.
 func (b *BrandMark) View(c *ui.Ctx, width, height float32, ink ui.Color, drawn float32) ui.Handle {
 	res := ui.Use(c, func() *brandResources { return &brandResources{c: c} })
 	art, err := brandArtwork()
@@ -216,19 +152,19 @@ func (b *BrandMark) View(c *ui.Ctx, width, height float32, ink ui.Color, drawn f
 		scale = c.Scale()
 	}
 	stepW := brandStep * max(1, int(math.Ceil(float64(drawW*scale)/brandStep)))
-	if mat, tex, ok := res.ensure(c, art, stepW); ok {
+	if tex, ok := res.ensureTexture(c, art, stepW); ok {
 		return ui.Box(c).Size(ui.Px(width), ui.Px(height)).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
-			ui.Shader(c, mat, ui.ShaderOpts{
+			ui.Shader(c, brandStampShader, ui.ShaderOpts{
 				Width:    drawW,
 				Height:   drawH,
 				Tint:     ink,
-				Uniforms: [3][4]float32{{min(drawn, 1), 0, 0, 0}},
+				Uniforms: BrandStampParams{Drawn: min(drawn, 1)}.Uniforms(),
 				Tex0:     tex,
 				Alt:      "Incipit",
 			})
 		})
 	}
-	// Fallback when rendered outside an active shader runtime or on non-MSL backends.
+	// Fallback when rendered outside an active texture/shader runtime.
 	return ui.Box(c).Size(ui.Px(width), ui.Px(height)).Draw(func(cv *ui.Canvas, box geom.RectF) {
 		b.Paint(cv, box, ink, drawn)
 	})
