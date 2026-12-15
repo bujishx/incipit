@@ -360,11 +360,13 @@ func breakBlock(c *policy.Ctx, _ vocab.Break, _ policy.At[doc.SlotRef]) policy.R
 	var edits []vocab.Edit
 	var clear vocab.Edit
 	var pos doc.Pos
+	jumped := false
 	if obj, ok := selectedObject(c); ok {
 		pos, ok = vocab.Beside(r, obj.ID(), vocab.Forward)
 		if !ok {
 			return policy.Swallow
 		}
+		jumped = true
 	} else {
 		var cleared bool
 		clear, pos, cleared = c.Replacing()
@@ -377,6 +379,7 @@ func breakBlock(c *policy.Ctx, _ vocab.Break, _ policy.At[doc.SlotRef]) policy.R
 					return policy.Swallow
 				}
 				clear = nil
+				jumped = true
 			}
 		}
 	}
@@ -396,7 +399,12 @@ func breakBlock(c *policy.Ctx, _ vocab.Break, _ policy.At[doc.SlotRef]) policy.R
 				return res
 			}
 		}
-		return policy.Do(append(edits, insertText(pos, "\n", nil, true, nil))...)
+		res := policy.Do(append(edits, insertText(pos, "\n", nil, true, nil))...)
+		if jumped {
+			after := doc.Pos{Node: pos.Node, Slot: pos.Slot, Offset: pos.Offset + 1}
+			res.Then = func(doc.Reader) doc.Selection { return doc.Collapsed(doc.CaretAt(after)) }
+		}
+		return res
 	}
 	if vocab.Inline(r, pos.Node) {
 		return policy.Swallow
