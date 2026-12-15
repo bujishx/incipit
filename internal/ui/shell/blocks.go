@@ -92,7 +92,7 @@ func (s *State) blockHead(c *ui.Ctx, semantic theme.Theme, b block, fr stageFram
 			} else {
 				id := "group:" + g.ID
 				s.rowFill(c, semantic, head, id, animate)
-				if !b.trashed && !g.Inbox {
+				if !b.trashed && !g.Inbox && s.field.renaming != g.ID {
 					s.dragFrom(c, head, groupDrag{id: g.ID})
 				}
 				if !b.trashed && !g.Smart() {
@@ -259,13 +259,15 @@ func (s *State) groupRow(c *ui.Ctx, semantic theme.Theme, g GroupItem, fr stageF
 			rowWrap.Body(func() {
 				btn := ui.Row(c).Fill().PadXY(rowPad(m.scale), 0).
 					Gap(8*m.k).Align(ui.AlignStart, ui.AlignCenter).Radius(theme.DefaultControls.Scaled(m.scale).Radius).
-					PreserveFocus().Cursor(input.CursorPointer).
-					Access(ui.Access{Role: input.RoleButton, Label: g.Title(), Actions: input.ActionPress}).
-					OnClick(func(ev *ui.InputEvent) {
+					PreserveFocus().
+					Access(ui.Access{Role: input.RoleButton, Label: g.Title(), Actions: input.ActionPress})
+				if s.field.renaming != g.ID {
+					btn = btn.Cursor(input.CursorPointer).OnClick(func(ev *ui.InputEvent) {
 						if !s.pickRow(id, ev.Mods) {
 							s.into(g, fr.Rect)
 						}
 					})
+				}
 				s.rowFill(c, semantic, btn, id, animate)
 				// What is dropped on the row is filed in its group, not in the block's,
 				// and held there it goes into it.
@@ -274,12 +276,16 @@ func (s *State) groupRow(c *ui.Ctx, semantic theme.Theme, g GroupItem, fr stageF
 					s.fileInto(g, dropped)
 				}
 				s.springLoad(c, id, g, over, fr.Rect)
-				if !g.Inbox {
+				if !g.Inbox && s.field.renaming != g.ID {
 					s.dragFrom(c, btn, groupDrag{id: g.ID})
 				}
 				ink := groupInk(semantic, g, semantic.Icon.Muted)
 				btn.Body(func() {
 					components.Icon(c, groupIcon(g).SVG(), 14*m.k, ink).Shrink(0)
+					if s.field.renaming == g.ID {
+						s.renameInputStyled(c, semantic, g, theme.TextSmall.Size(s.Settings.UIFontSize), semantic.Text.Default)
+						return
+					}
 					components.BaselineRow(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(8 * m.k).Body(func() {
 						components.Label(c, g.Title(), theme.TextSmall, semantic.Text.Default).W(ui.Flex(1)).MinW(ui.Px(0)).MaxLines(1)
 						components.TabularLabel(c, thousands(g.Count), theme.TextXSmall, semantic.Text.Muted).MaxLines(1).Shrink(0)
@@ -563,13 +569,17 @@ func sheetTitle(sh SheetItem) string {
 }
 
 func (s *State) renameInput(c *ui.Ctx, semantic theme.Theme, g GroupItem) {
+	s.renameInputStyled(c, semantic, g, theme.TextDefault.Size(s.Settings.UIFontSize), semantic.Text.Heading)
+}
+
+func (s *State) renameInputStyled(c *ui.Ctx, semantic theme.Theme, g GroupItem, fontSize float32, color ui.Color) {
 	autoFocus := s.field.renameFocus
 	s.field.renameFocus = false
 	style := text.Style{
 		Family: theme.UIFontFamily,
-		Size:   theme.TextDefault.Size(s.Settings.UIFontSize),
+		Size:   fontSize,
 	}
-	h, action := inlineNameInput(c, "rename-"+g.ID, &s.field.renameName, style, semantic.Text.Heading, locales.GroupName(), autoFocus)
+	h, action := inlineNameInput(c, "rename-"+g.ID, &s.field.renameName, style, color, locales.GroupName(), autoFocus)
 	h.W(ui.Flex(1)).MinW(ui.Px(0))
 	switch action {
 	case nameCancel:

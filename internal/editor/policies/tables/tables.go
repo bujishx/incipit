@@ -67,11 +67,13 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 	policy.On(p, "visual-cells", policy.Intent[vocab.VisualMove](), in, visualCells).Cells()
 
 	// The keys that walk the grid, in a cell's own text: an inner scope,
-	// a formula's source or a pair, is left first.
+	// a formula's source or a pair, is left first by Tab/Shift+Tab, while
+	// Return inside an inline object (like a formula) breaks the cell below
+	// as Return in the cell itself does.
 	cells := policy.Node(profile.Cell).Own()
 	policy.On(p, "next-cell", policy.Intent[vocab.Leave](), cells, nextCell)
 	policy.On(p, "previous-cell", policy.Intent[vocab.Return](), cells, previousCell)
-	policy.On(p, "cell-below", policy.Intent[vocab.Break](), cells, cellBelow)
+	policy.On(p, "cell-below", policy.Intent[vocab.Break](), policy.Node(profile.Cell).Inside(), cellBelow)
 
 	// The card's demonstration, played by the engine itself.
 	p.Showcase(2600*time.Millisecond,

@@ -167,6 +167,27 @@ func TestReturnGoesDownAColumnAndLeavesFromAnEmptyRow(t *testing.T) {
 	p.do(vocab.SoftBreak{})
 	p.typeText("b")
 	p.want("page(table(row(cell(a\nb))))")
+
+	// Return inside an inline formula in a table cell confirms the formula
+	// and goes to the cell below, matching Return in the cell itself;
+	// Shift+Return still inserts a newline in the cell.
+	p = open(t)
+	p.do(profile.InsertTable{Rows: 2, Columns: 2})
+	p.typeText("$x^2")
+	p.do(vocab.Leave{})
+	p.do(vocab.Break{})
+	p.wantCell(1, 0, 0)
+	p.want("page(table(row(cell(formula(x^2)) cell()) row(cell() cell())))")
+
+	// Shift+Return inside a formula in a cell inserts a line break in the cell.
+	p = open(t)
+	p.do(profile.InsertTable{Rows: 2, Columns: 1})
+	p.typeText("$x")
+	p.do(vocab.Leave{})
+	p.do(vocab.SoftBreak{})
+	p.typeText("y")
+	p.wantCell(0, 0, 3)
+	p.want("page(table(row(cell(formula(x)\ny)) row(cell())))")
 }
 
 // Deleting at a cell's edge steps into the next cell; out of the table's

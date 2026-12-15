@@ -1,10 +1,12 @@
 package shell
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 	"github.com/ekesti/etch/gfx/text"
 	"github.com/ekesti/etch/sys/input"
 	"github.com/ekesti/etch/ui"
@@ -60,5 +62,35 @@ func TestInlineNameSelectsUnicodeAndEndsOnSubmitEscapeOrBlur(t *testing.T) {
 				t.Fatalf("action = %v, want %v", action, tt.want)
 			}
 		})
+	}
+}
+
+func TestSubgroupRowEntersInlineRenameAndCommits(t *testing.T) {
+	state, lib := nestedGroupState()
+	lib.desk = state
+	state.ShowField()
+	tester := newShellTester(t, state.View, 1260, 850)
+	settle(tester)
+
+	if _, ok := tester.Find("Arc"); !ok {
+		t.Fatal("subgroup row 'Arc' not rendered inside parent block")
+	}
+	state.startRename("3")
+	tester.Frame()
+	tester.Frame()
+
+	if _, ok := tester.Find(locales.GroupName()); !ok {
+		t.Fatal("subgroup row did not enter inline rename edit mode")
+	}
+	tester.Type("Chapters")
+	tester.Frame()
+	tester.Key(0, input.KeyEnter)
+	tester.Frame()
+
+	if state.field.renaming != "" {
+		t.Fatalf("renaming = %q after Enter, want empty", state.field.renaming)
+	}
+	if !slices.Contains(lib.calls, "rename 3 Chapters") {
+		t.Fatalf("expected RenameGroup call for subgroup, got calls: %v", lib.calls)
 	}
 }
