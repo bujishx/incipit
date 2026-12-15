@@ -91,7 +91,7 @@ func (s *State) blockHead(c *ui.Context, semantic theme.Theme, b block, fr stage
 			id := "group:" + g.ID
 			s.rowFill(c, semantic, head, id, animate)
 			head.ContextMenu(s.rowMenu(id, s.groupMenu(semantic, *g, b.trashed)))
-			if !b.trashed && !g.Inbox {
+			if !b.trashed && !g.Inbox && s.field.renaming != g.ID {
 				s.dragFrom(head, groupDrag{id: g.ID})
 			}
 			// What is dropped on its head is filed in the group, and held
@@ -228,16 +228,20 @@ func (s *State) groupRow(c *ui.Context, semantic theme.Theme, g GroupItem, fr st
 	}
 	s.springLoad(c, id, g, over, fr.Rect)
 	btn.ContextMenu(s.rowMenu(id, s.groupMenu(semantic, g, false)))
-	if !g.Inbox {
+	if !g.Inbox && s.field.renaming != g.ID {
 		s.dragFrom(btn, groupDrag{id: g.ID})
 	}
-	if btn.Clicked() && !s.pickRow(id, btn.ClickModifiers()) {
+	if s.field.renaming != g.ID && btn.Clicked() && !s.pickRow(id, btn.ClickModifiers()) {
 		s.into(g, fr.Rect)
 	}
 	ink := semantic.Icon.Muted
 	ink = groupInk(semantic, g, ink)
 	btn.Children(func() {
 		ui.Icon(c, groupIcon(g).SVG()).FontSize(14 * m.k).TextColor(ink).Shrink(0)
+		if s.field.renaming == g.ID {
+			s.renameInputStyled(c, semantic, g, theme.TextSmall.Size(s.Settings.UIFontSize), semantic.Text.Default)
+			return
+		}
 		components.BaselineRow(c).Key("words").Grow(1).MinWidth(0).Gap(8 * m.k).Children(func() {
 			components.Label(c, g.Title(), theme.TextSmall, semantic.Text.Default).Grow(1).MinWidth(0).SingleLine()
 			components.Label(c, thousands(g.Count), theme.TextXSmall, semantic.Text.Muted).SingleLine().Shrink(0).FontFeatures("tnum")
@@ -482,10 +486,14 @@ func sheetTitle(sh SheetItem) string {
 }
 
 func (s *State) renameInput(c *ui.Context, semantic theme.Theme, g GroupItem) {
+	s.renameInputStyled(c, semantic, g, theme.TextDefault.Size(s.Settings.UIFontSize), semantic.Text.Heading)
+}
+
+func (s *State) renameInputStyled(c *ui.Context, semantic theme.Theme, g GroupItem, fontSize float32, color ui.Color) {
 	input := ui.TextInputBase(c.Key("rename-"+g.ID), &s.field.renameName).
 		Grow(1).MinWidth(0).Font(theme.UIFontFamily).
-		FontSize(theme.TextDefault.Size(s.Settings.UIFontSize)).
-		TextColor(semantic.Text.Heading).Label(locales.GroupName())
+		FontSize(fontSize).
+		TextColor(color).Label(locales.GroupName())
 	if s.field.renameFocus {
 		s.field.renameFocus = false
 		input.Focus()
