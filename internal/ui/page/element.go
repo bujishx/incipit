@@ -18,6 +18,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// CaretMotion controls how the page's text caret moves between positions.
+type CaretMotion uint8
+
+const (
+	// CaretSmooth glides the caret smoothly (default).
+	CaretSmooth CaretMotion = iota
+	// CaretFast glides the caret faster so it stays ahead of rapid typing.
+	CaretFast
+	// CaretInstant places the caret immediately without glide animation.
+	CaretInstant
+)
+
 // Element draws an editor and takes its input. It keeps what one page's
 // view needs between frames: the scroll and a press in progress.
 type Element struct {
@@ -42,6 +54,8 @@ type Element struct {
 	LayoutWidth, Inset float32
 	// Typewriter keeps the caret's line at the viewport's center.
 	Typewriter bool
+	// CaretMotion controls how the caret glides when moving.
+	CaretMotion CaretMotion
 	// Keys are the keymap the page's keys resolve through, and its guides
 	// show; nil is the defaults (keys).
 	Keys *keymap.Keymap
@@ -494,7 +508,14 @@ func (el *Element) stepCaret(pl *pageLayout, now time.Time, animate bool) bool {
 			cm.rect.X = x
 		}
 	}
-	el.caret.Step(el.caretShape(cm), now, caretFollow, animate)
+	freq := caretFollow
+	switch el.CaretMotion {
+	case CaretFast:
+		freq = caretFastFollow
+	case CaretInstant:
+		animate = false
+	}
+	el.caret.Step(el.caretShape(cm), now, freq, animate)
 	return el.caret.Moving()
 }
 

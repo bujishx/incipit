@@ -21,6 +21,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 		ProseFont:     "Georgia",
 		CJKForms:      "jp",
 		DrawnMenus:    true,
+		CaretMotion:   CaretFast,
 	}
 	keys, err := state.Keymap.Remap(keymap.Typewriter, keymap.NewChord("y", keymap.ModifiersPrimary|keymap.ModifiersShift), "")
 	if err != nil {

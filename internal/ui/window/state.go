@@ -327,6 +327,7 @@ func (a *AppState) sheetView(c *ui.Context, open shell.Page, frame shell.SheetFr
 		el.Top, el.Bottom, el.Dock = frame.Top, frame.Bottom, frame.Dock
 		el.LayoutWidth, el.Inset = frame.LayoutWidth, frame.Inset
 		el.Typewriter = a.Product.Presentation.Typewriter
+		el.CaretMotion = pageCaretMotion(a.Product.Appearance.CaretMotion)
 		el.Keys = a.Product.Keymap
 		el.UIFontSize = frame.UIFontSize
 		// A press on what takes no focus, as a pane's background, leaves
@@ -711,4 +712,15 @@ func (a *AppState) View(c *ui.Context) {
 	scale := a.Shell.Settings.UIFontSize / theme.DefaultUIFontSize
 	a.Notices.View(c, semantic, animate, theme.DefaultLayout.Status*scale)
 	a.openingDrawn()
+}
+
+func pageCaretMotion(m appsettings.CaretMotion) page.CaretMotion {
+	switch m {
+	case appsettings.CaretFast:
+		return page.CaretFast
+	case appsettings.CaretInstant:
+		return page.CaretInstant
+	default:
+		return page.CaretSmooth
+	}
 }

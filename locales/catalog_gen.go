@@ -113,6 +113,72 @@ func (msgs Messages) TypewriterModeDescription() string {
 	return Catalog.Format(msgs.locale, "typewriterModeDescription", nil)
 }
 
+// CaretMotion says "Caret motion"
+// in the language the app shows.
+//
+// A setting: how the editor's text caret moves while typing or navigating.
+func CaretMotion() string { return In(i18n.Locale()).CaretMotion() }
+
+// CaretMotion says "Caret motion"
+// in the language of msgs.
+//
+// A setting: how the editor's text caret moves while typing or navigating.
+func (msgs Messages) CaretMotion() string {
+	return Catalog.Format(msgs.locale, "caretMotion", nil)
+}
+
+// CaretMotionDescription says "Choose whether the caret glides smoothly, moves faster, or jumps immediately."
+// in the language the app shows.
+func CaretMotionDescription() string { return In(i18n.Locale()).CaretMotionDescription() }
+
+// CaretMotionDescription says "Choose whether the caret glides smoothly, moves faster, or jumps immediately."
+// in the language of msgs.
+func (msgs Messages) CaretMotionDescription() string {
+	return Catalog.Format(msgs.locale, "caretMotionDescription", nil)
+}
+
+// CaretMotionSmooth says "Smooth"
+// in the language the app shows.
+//
+// A caret motion option: smooth glide animation.
+func CaretMotionSmooth() string { return In(i18n.Locale()).CaretMotionSmooth() }
+
+// CaretMotionSmooth says "Smooth"
+// in the language of msgs.
+//
+// A caret motion option: smooth glide animation.
+func (msgs Messages) CaretMotionSmooth() string {
+	return Catalog.Format(msgs.locale, "caretMotionSmooth", nil)
+}
+
+// CaretMotionFast says "Fast"
+// in the language the app shows.
+//
+// A caret motion option: faster glide animation.
+func CaretMotionFast() string { return In(i18n.Locale()).CaretMotionFast() }
+
+// CaretMotionFast says "Fast"
+// in the language of msgs.
+//
+// A caret motion option: faster glide animation.
+func (msgs Messages) CaretMotionFast() string {
+	return Catalog.Format(msgs.locale, "caretMotionFast", nil)
+}
+
+// CaretMotionInstant says "Instant"
+// in the language the app shows.
+//
+// A caret motion option: immediate movement without glide animation.
+func CaretMotionInstant() string { return In(i18n.Locale()).CaretMotionInstant() }
+
+// CaretMotionInstant says "Instant"
+// in the language of msgs.
+//
+// A caret motion option: immediate movement without glide animation.
+func (msgs Messages) CaretMotionInstant() string {
+	return Catalog.Format(msgs.locale, "caretMotionInstant", nil)
+}
+
 // CommandNewSheet says "New Sheet"
 // in the language the app shows.
 //

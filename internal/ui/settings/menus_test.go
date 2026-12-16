@@ -37,3 +37,23 @@ func TestMenusOnMacOnly(t *testing.T) {
 		t.Fatalf("asked %+v, want the app's own menus", asked)
 	}
 }
+
+func TestCaretMotionSettingRow(t *testing.T) {
+	state := New()
+	state.Data = appsettings.DefaultState().Data()
+	state.Query = locales.CaretMotion()
+	var asked []appsettings.Change
+	state.Apply = func(change appsettings.Change) { asked = append(asked, change) }
+	tester := ui.NewTester(state.cards(appsettings.Appearance), 600, 1600)
+	tester.Frame()
+	if _, offered := tester.Find(locales.CaretMotion()); !offered {
+		t.Fatal("Caret motion setting row missing")
+	}
+	if err := tester.Click(locales.CaretMotionInstant()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if len(asked) != 1 || asked[0].Appearance.Kind != appsettings.SetCaretMotion || asked[0].Appearance.CaretMotion != appsettings.CaretInstant {
+		t.Fatalf("asked %+v, want SetCaretMotion(CaretInstant)", asked)
+	}
+}

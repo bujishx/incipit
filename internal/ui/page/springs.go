@@ -185,6 +185,7 @@ var (
 	chromeFollow    = settleFrequency(components.MotionNormal)
 	placeFollow     = settleFrequency(components.MotionNormal)
 	caretFollow     = settleFrequency(105 * time.Millisecond)
+	caretFastFollow = settleFrequency(45 * time.Millisecond)
 	selectionFollow = settleFrequency(120 * time.Millisecond)
 	layoutSettle    = settleFrequency(components.MotionPanel)
 	headingSettle   = settleFrequency(180 * time.Millisecond)

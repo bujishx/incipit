@@ -202,6 +202,7 @@ const (
 	SetProseFont
 	SetCJKForms
 	SetDrawnMenus
+	SetCaretMotion
 )
 
 // AppearanceChange is one neutral theme or text-size request. The accent
@@ -220,6 +221,8 @@ type AppearanceChange struct {
 	Forms    string
 	// Drawn is SetDrawnMenus' choice: the app's own menus on macOS.
 	Drawn bool
+	// CaretMotion is SetCaretMotion's choice.
+	CaretMotion CaretMotion
 }
 
 func NewAppearanceChange(change AppearanceChange) Change {

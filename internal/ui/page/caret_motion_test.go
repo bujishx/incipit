@@ -109,3 +109,39 @@ func TestStopsAreFoundWhereTheirOffsetsAre(t *testing.T) {
 		t.Fatalf("only %d stops checked", checked)
 	}
 }
+
+func TestCaretMotionModes(t *testing.T) {
+	measure := func(mode CaretMotion) (x float32, moving bool) {
+		el := newElement(t)
+		el.CaretMotion = mode
+		typeText(el, "hello world")
+		pl := el.relayout()
+		t0 := time.Unix(100, 0)
+		// Establish the caret at the start of the line.
+		el.Editor.Do(vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Backward}, t0)
+		pl = el.relayout()
+		el.stepCaret(pl, t0, true)
+
+		// Jump to the end of the line, register the new target, then advance one frame (16ms).
+		t1 := t0.Add(time.Millisecond)
+		el.Editor.Do(vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Forward}, t1)
+		pl = el.relayout()
+		el.stepCaret(pl, t1, true)
+		moving = el.stepCaret(pl, t1.Add(16*time.Millisecond), true)
+		return el.caret.Value().X, moving
+	}
+
+	smoothX, smoothMoving := measure(CaretSmooth)
+	fastX, fastMoving := measure(CaretFast)
+	instantX, instantMoving := measure(CaretInstant)
+
+	if !smoothMoving || !fastMoving {
+		t.Fatalf("expected smooth (%v) and fast (%v) to still be moving after 16ms", smoothMoving, fastMoving)
+	}
+	if instantMoving {
+		t.Fatal("CaretInstant should snap immediately without moving")
+	}
+	if !(smoothX < fastX && fastX < instantX) {
+		t.Fatalf("expected smoothX (%v) < fastX (%v) < instantX (%v)", smoothX, fastX, instantX)
+	}
+}
