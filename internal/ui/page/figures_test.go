@@ -389,9 +389,12 @@ func TestEditorMarksGIFPreview(t *testing.T) {
 	if err := png.Encode(&still, frame); err != nil {
 		t.Fatal(err)
 	}
-	draw := func(data []byte) (*image.RGBA, ui.Rect) {
+	draw := func(data []byte, forPrint bool) (*image.RGBA, ui.Rect) {
 		el, _ := figurePage(t)
 		el.Pictures = &Pictures{Sync: true, Read: func(string) ([]byte, error) { return data, nil }}
+		if forPrint {
+			el.print = &printing{}
+		}
 		tt := ui.NewTester(el.View, 900, 700)
 		tt.Advance(time.Second)
 		u := el.Editor.layout.units[1]
@@ -400,16 +403,26 @@ func TestEditorMarksGIFPreview(t *testing.T) {
 		box.Y += u.y
 		return tt.Image(), el.fromPage(box)
 	}
-	gifPreview, box := draw(animated.Bytes())
-	pngPreview, _ := draw(still.Bytes())
-	corner := image.Rect(int(box.X)+5, int(box.Y)+5, int(box.X)+65, int(box.Y)+35)
-	marked := false
-	for y := corner.Min.Y; y < corner.Max.Y; y++ {
-		for x := corner.Min.X; x < corner.Max.X; x++ {
-			marked = marked || gifPreview.RGBAAt(x, y) != pngPreview.RGBAAt(x, y)
+	differs := func(a, b *image.RGBA, r image.Rectangle) bool {
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+					return true
+				}
+			}
 		}
+		return false
 	}
-	if !marked {
+	gifPreview, box := draw(animated.Bytes(), false)
+	pngPreview, _ := draw(still.Bytes(), false)
+	corner := image.Rect(int(box.X)+5, int(box.Y)+5, int(box.X)+65, int(box.Y)+35)
+	if !differs(gifPreview, pngPreview, corner) {
 		t.Fatal("GIF and PNG previews have identical pixels where the GIF badge should appear")
+	}
+	gifPrint, printBox := draw(animated.Bytes(), true)
+	pngPrint, _ := draw(still.Bytes(), true)
+	printCorner := image.Rect(int(printBox.X)+5, int(printBox.Y)+5, int(printBox.X)+65, int(printBox.Y)+35)
+	if differs(gifPrint, pngPrint, printCorner) {
+		t.Fatal("GIF badge should not appear in print mode")
 	}
 }

@@ -385,8 +385,8 @@ func (el *Element) paintFigure(p *ui.Painter, u *unitLayout, ux, uy float32, now
 	}
 	if r, ok := el.drag.(*figureResize); ok && r.node == u.pres.Unit {
 		el.paintResizeLabel(p, box, r.label())
-	} else if gif && el.print == nil && alpha > 0 {
-		el.paintChip(p, "GIF", func(chip ui.Rect) (ui.Rect, bool) {
+	} else if gif && el.print == nil && state == PictureReady && bitmap != nil && alpha > 0.001 {
+		el.paintChipAlpha(p, "GIF", alpha, func(chip ui.Rect) (ui.Rect, bool) {
 			inset := chip.H / 4
 			chip.X, chip.Y = box.X+inset, box.Y+inset
 			return chip, chip.W+2*inset <= box.W && chip.H+2*inset <= box.H
@@ -481,15 +481,19 @@ func (el *Element) paintResizeLabel(p *ui.Painter, box ui.Rect, label string) {
 
 // paintChip draws a label at the position chosen by place.
 func (el *Element) paintChip(p *ui.Painter, label string, place func(chip ui.Rect) (ui.Rect, bool)) {
+	el.paintChipAlpha(p, label, 1, place)
+}
+
+func (el *Element) paintChipAlpha(p *ui.Painter, label string, alpha float32, place func(chip ui.Rect) (ui.Rect, bool)) {
 	size := el.Editor.metrics.Body * 0.8
-	span := ui.Span{Text: label, Size: size, Color: el.Theme.Text.Default}
+	span := ui.Span{Text: label, Size: size, Color: el.Theme.Text.Default.Alpha(alpha)}
 	w, h := p.MeasureText(0, span)
 	padX, padY := size*0.75, size*0.3
 	chip, ok := place(ui.Rect{W: w + 2*padX, H: h + 2*padY})
 	if !ok {
 		return
 	}
-	p.Fill(chip, el.Theme.Surface.Elevated.Alpha(0.94), chip.H/2)
+	p.Fill(chip, el.Theme.Surface.Elevated.Alpha(0.94*alpha), chip.H/2)
 	p.RichText(chip.X+padX, chip.Y+padY, 0, span)
 }
 
