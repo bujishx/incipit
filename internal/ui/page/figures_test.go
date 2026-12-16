@@ -5,7 +5,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"image"
+	"image/color"
+	"image/gif"
 	"image/jpeg"
+	"image/png"
 	"testing"
 	"time"
 
@@ -374,5 +377,39 @@ func TestTransposedStoredFigureReconcilesWithUprightBitmap(t *testing.T) {
 	u2 = pl2.units[0]
 	if !(u2.box.H > u2.box.W) {
 		t.Fatalf("async layout box after decode = %v, want portrait (H > W)", u2.box)
+	}
+}
+
+func TestEditorMarksGIFPreview(t *testing.T) {
+	frame := image.NewPaletted(image.Rect(0, 0, 400, 300), color.Palette{color.RGBA{R: 160, A: 255}})
+	var animated, still bytes.Buffer
+	if err := gif.EncodeAll(&animated, &gif.GIF{Image: []*image.Paletted{frame, frame}, Delay: []int{10, 10}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(&still, frame); err != nil {
+		t.Fatal(err)
+	}
+	draw := func(data []byte) (*image.RGBA, ui.Rect) {
+		el, _ := figurePage(t)
+		el.Pictures = &Pictures{Sync: true, Read: func(string) ([]byte, error) { return data, nil }}
+		tt := ui.NewTester(el.View, 900, 700)
+		tt.Advance(time.Second)
+		u := el.Editor.layout.units[1]
+		box := u.box
+		box.X += u.x
+		box.Y += u.y
+		return tt.Image(), el.fromPage(box)
+	}
+	gifPreview, box := draw(animated.Bytes())
+	pngPreview, _ := draw(still.Bytes())
+	corner := image.Rect(int(box.X)+5, int(box.Y)+5, int(box.X)+65, int(box.Y)+35)
+	marked := false
+	for y := corner.Min.Y; y < corner.Max.Y; y++ {
+		for x := corner.Min.X; x < corner.Max.X; x++ {
+			marked = marked || gifPreview.RGBAAt(x, y) != pngPreview.RGBAAt(x, y)
+		}
+	}
+	if !marked {
+		t.Fatal("GIF and PNG previews have identical pixels where the GIF badge should appear")
 	}
 }

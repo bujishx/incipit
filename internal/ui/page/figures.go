@@ -331,7 +331,7 @@ func (el *Element) paintFigure(p *ui.Painter, u *unitLayout, ux, uy float32, now
 	box.X += ux
 	box.Y += uy
 	radius := figureRadius(m)
-	bitmap, state := el.Pictures.Picture(u.figure.Media, now)
+	bitmap, state, gif := el.Pictures.preview(u.figure.Media, now)
 	id := u.pres.Unit
 	alpha := el.springs.value(figureSpring(id, "picture"))
 	gripsShown := el.springs.value(figureSpring(id, "grips"))
@@ -385,6 +385,12 @@ func (el *Element) paintFigure(p *ui.Painter, u *unitLayout, ux, uy float32, now
 	}
 	if r, ok := el.drag.(*figureResize); ok && r.node == u.pres.Unit {
 		el.paintResizeLabel(p, box, r.label())
+	} else if gif && el.print == nil && alpha > 0 {
+		el.paintChip(p, "GIF", func(chip ui.Rect) (ui.Rect, bool) {
+			inset := chip.H / 4
+			chip.X, chip.Y = box.X+inset, box.Y+inset
+			return chip, chip.W+2*inset <= box.W && chip.H+2*inset <= box.H
+		})
 	}
 	if a := hinted * el.captionRoom(u); a > 0.001 {
 		s := u.surfaces[0]
@@ -473,8 +479,7 @@ func (el *Element) paintResizeLabel(p *ui.Painter, box ui.Rect, label string) {
 	})
 }
 
-// paintChip names what a drag sets on a chip, which place puts where it
-// goes, or nowhere.
+// paintChip draws a label at the position chosen by place.
 func (el *Element) paintChip(p *ui.Painter, label string, place func(chip ui.Rect) (ui.Rect, bool)) {
 	size := el.Editor.metrics.Body * 0.8
 	span := ui.Span{Text: label, Size: size, Color: el.Theme.Text.Default}
