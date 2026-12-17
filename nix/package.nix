@@ -46,15 +46,8 @@ pkgs.buildGo127Module {
   env.CGO_ENABLED = 0;
 
   nativeBuildInputs = [
-    pkgs.wrapGAppsHook3
+    pkgs.makeWrapper
   ];
-  buildInputs = [
-    pkgs.gtk3
-    pkgs.gsettings-desktop-schemas
-    pkgs.hicolor-icon-theme
-    pkgs.librsvg
-  ];
-  dontWrapGApps = true;
 
   nativeCheckInputs = desktopLibraries;
 
@@ -99,8 +92,7 @@ pkgs.buildGo127Module {
 
   postFixup = ''
     makeWrapper "$out/libexec/${app.slug}/${app.slug}" "$out/bin/${app.slug}" \
-      "''${gappsWrapperArgs[@]}" \
-      --prefix PATH : ${lib.makeBinPath [ pkgs.xdg-utils ]} \
+      --prefix PATH : ${lib.makeBinPath [ pkgs.fontconfig.bin pkgs.xdg-utils ]} \
       --prefix LD_LIBRARY_PATH : "/run/opengl-driver/lib:${lib.makeLibraryPath desktopLibraries}"
   '';
 
