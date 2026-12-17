@@ -144,7 +144,7 @@ func (s *State) noticeView(c *ui.Ctx, semantic theme.Theme, r stageRect, w, gap,
 		if left := noticeFor - s.frameNow(c).Sub(n.at); left <= 0 || n.query != s.wholeQuery() {
 			s.field.notice = nil
 		} else {
-			after(c, "notice", left)
+			c.WakeAfter(left)
 		}
 	}
 	n := s.field.notice
@@ -181,7 +181,7 @@ func (s *State) noticeView(c *ui.Ctx, semantic theme.Theme, r stageRect, w, gap,
 			}).
 			OnClick(func(*ui.InputEvent) { s.undoNotice() }).
 			Bg(semantic.GhostElement.Background).
-			Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverSpring(animate))
+			Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
 		btn.Body(func() {
 			components.CenteredLabel(c, locales.Undo(), theme.RowNote, semantic.Accent.Foreground).MaxLines(1)
 		})

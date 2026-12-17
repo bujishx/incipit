@@ -113,7 +113,7 @@ func (s *State) findBarView(c *ui.Ctx, semantic theme.Theme, animate bool) {
 			BindScale(st.Progress.Remap(c, 0, 1, 0.9, 1)).
 			Access(ui.Access{Role: input.RoleToolbar, Label: locales.FindInSheet()})
 		if !s.finder.open {
-			bar.PassThrough()
+			bar.PassThroughSubtree()
 		}
 		bar.Body(func() {
 			ui.Box(c).W(ui.Flex(1)).MinW(ui.Px(0)).Body(func() {

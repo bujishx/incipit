@@ -165,7 +165,7 @@ func (s *State) trashButton(c *ui.Ctx, semantic theme.Theme, x, y, size, k float
 	shown := s.inTrash()
 	t := takes{sheets: !shown, groups: !shown}
 	reach := dropReach * k
-	zone, near, fromNear, droppedNear := s.reachFor(c, "trash-reach", t)
+	zone, near := s.reachFor(c, "trash-reach", t, s.trashDropped)
 	if zone.Key() != 0 {
 		zone.InsetLeft(x-reach).InsetTop(y-reach).Size(ui.Px(size+2*reach), ui.Px(size+2*reach))
 	}
@@ -181,14 +181,8 @@ func (s *State) trashButton(c *ui.Ctx, semantic theme.Theme, x, y, size, k float
 		}, func(c *ui.Ctx, wrap ui.Handle) {
 			wrap.Float().InsetLeft(x).InsetTop(y).Body(func() {
 				btn := laneCircleButton(c, semantic, "trash", components.IconTrash, label, locales.Trash(), s.binding(VerbShowTrash), shown, size, animate, s.toggleTrash)
-				over, dropped, ok := s.dragOn(c, btn, t)
+				over := s.dragOn(c, btn, t, s.trashDropped)
 				s.dropHighlight(c, semantic, btn, s.field.drag != nil && t.of(s.field.drag), over || near, animate)
-				switch {
-				case ok:
-					s.trashDropped(dropped)
-				case droppedNear:
-					s.trashDropped(fromNear)
-				}
 			})
 		}, passiveContextMenuOpts())
 	})
@@ -228,10 +222,11 @@ func (s *State) keptBox(c *ui.Ctx, semantic theme.Theme, look stageLook, h, k, b
 		key: "kept", name: locales.Kept(), icon: components.IconBookmark, label: locales.KeptSearches(), count: len(marks), listing: true,
 		width: shelfWidth * k, tail: shelfTail * k, top: bottomY, most: most, bottom: true, offset: look.Offset.X,
 		takes: takes{queries: true},
+		drop:  func(dropped shellDrag) { s.saveQuery(dropped.(queryDrag).text) },
 		out:   slices.ContainsFunc(marks, func(g GroupItem) bool { return g.ID == s.field.renaming }),
 		dwell: components.DwellOpen,
 	}
-	dropped, ok := s.shelfView(c, semantic, sh, &s.field.kept, k, hidden, animate, func(out float32) {
+	s.shelfView(c, semantic, sh, &s.field.kept, k, hidden, animate, func(out float32) {
 		if keep {
 			s.draftBookmark(c, semantic, text, s.tintFamily(semantic, nextTint(marks)), out, k, animate)
 		}
@@ -248,9 +243,6 @@ func (s *State) keptBox(c *ui.Ctx, semantic theme.Theme, look stageLook, h, k, b
 			shelfHint(c, semantic, locales.KeptHint(), false, shelfTail*k, out, k, animate)
 		}
 	})
-	if ok {
-		s.saveQuery(dropped.(queryDrag).text)
-	}
 }
 
 // isBookmark reports whether the group id is a bookmark.
@@ -386,12 +378,12 @@ func (s *State) bookmark(c *ui.Ctx, semantic theme.Theme, r keptRow, current boo
 							} else {
 								zone.InsetBottom(0)
 							}
-							over, dropped, ok := s.dragOn(c, zone, takes{groups: true})
+							above := above
+							over := s.dragOn(c, zone, takes{groups: true}, func(dropped shellDrag) {
+								s.placeBookmark(dropped.(groupDrag).id, g.ID, above)
+							})
 							if over {
 								place = map[bool]int{true: -1, false: 1}[above]
-							}
-							if ok {
-								s.placeBookmark(dropped.(groupDrag).id, g.ID, above)
 							}
 						})
 					}
@@ -405,7 +397,7 @@ func (s *State) bookmark(c *ui.Ctx, semantic theme.Theme, r keptRow, current boo
 				ui.Box(c).Shrink(0).Align(ui.AlignCenter, ui.AlignCenter).Justify(ui.AlignCenter).Body(func() {
 					components.TabularCenteredLabel(c, thousands(g.Count), theme.TextXSmall, semantic.Surface.Page).
 						Opacity(shown * (1 - hover))
-					cb := s.miniCloseButton(c, semantic, "delete", locales.DeleteNamed(g.Name), locales.Delete(), 18*k, 11*k,
+					cb := s.miniCloseButton(c, semantic, locales.DeleteNamed(g.Name), locales.Delete(), 18*k, 11*k,
 						semantic.Surface.Page, semantic.Surface.Page.ScaleAlpha(0.25), animate,
 						func() { s.deleteBookmark(g.ID) }).
 						Float().Opacity(shown * hover)

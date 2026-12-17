@@ -313,7 +313,7 @@ func (el *Element) paintBackground(p components.VectorPainter, sd *shownDeco, ox
 		if row.object || r.W == 0 || sd.look.bg == (ui.Color{}) {
 			continue
 		}
-		fillRect(p, text.Rect{X: ox + r.X - decoPad, Y: oy + r.Y - decoPad/2, W: r.W + decoPad*2, H: r.H + decoPad}, mulAlpha(sd.look.bg, sd.alpha), 3)
+		fillRect(p, text.Rect{X: ox + r.X - decoPad, Y: oy + r.Y - decoPad/2, W: r.W + decoPad*2, H: r.H + decoPad}, sd.look.bg.ScaleAlpha(sd.alpha), 3)
 	}
 }
 
@@ -333,7 +333,7 @@ func (el *Element) paintOutlines(p components.VectorPainter, ox, oy float32, now
 			if radius == 0 {
 				radius = outlineRadius(el.Editor.metrics, r)
 			}
-			components.PaintRing(p, el.scaleFactor(), rectF(r), radius, 0, mulAlpha(sd.look.outline, sd.alpha))
+			components.PaintRing(p, el.scaleFactor(), rectF(r), radius, 0, sd.look.outline.ScaleAlpha(sd.alpha))
 		}
 	}
 }
@@ -346,7 +346,7 @@ func (el *Element) paintLine(p components.VectorPainter, sd *shownDeco, ox, oy f
 	if ink == (ui.Color{}) {
 		ink = el.Theme.Prose.Text
 	}
-	ink = mulAlpha(ink, sd.alpha)
+	ink = ink.ScaleAlpha(sd.alpha)
 	for _, row := range revealed(sd, now, animate) {
 		if row.object {
 			continue

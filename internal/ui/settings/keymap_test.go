@@ -9,7 +9,10 @@ import (
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/ekesti/etch/gfx/geom"
 	"github.com/ekesti/etch/sys/input"
+	"github.com/ekesti/etch/ui"
 )
 
 // primary is the platform's primary shortcut modifier as Etch reports it.
@@ -430,5 +433,33 @@ func TestAShortcutRecordsInItsRow(t *testing.T) {
 	tester.Advance(time.Second)
 	if now, _ := tester.Find("Toggle Typewriter mode"); tester.HasText("Press keys…") || now.Y != rows.Y {
 		t.Fatalf("after recording: capture shown %v, rows below at %v, want %v", tester.HasText("Press keys…"), now.Y, rows.Y)
+	}
+}
+
+func TestPhraseWrapsCJKTextAlongsideKeycaps(t *testing.T) {
+	t.Parallel()
+	state, _ := keymapState()
+	var rowH float64
+	semantic := theme.DefaultSettings().Semantic()
+	tester := newTester(t, func(c *ui.Ctx) {
+		state.phrase(c, semantic, "cjk-host", "按下{window.typewriter}切换打字机模式，随时专注写作。", theme.TextSmall, semantic.Text.Muted).
+			W(ui.Px(140)).
+			OnLayout(func(bounds, _ geom.RectF) {
+				rowH = bounds.H
+			})
+	}, 240, 400)
+	tester.Frame()
+	texts := tester.Texts()
+	foundPunctAttached := false
+	for _, tx := range texts {
+		if tx == "式，" || tx == "作。" {
+			foundPunctAttached = true
+		}
+	}
+	if !foundPunctAttached {
+		t.Fatalf("expected trailing CJK punctuation attached to preceding rune, got texts: %#v", texts)
+	}
+	if rowH <= 34 {
+		t.Fatalf("expected CJK phrase in 140px width to wrap onto multiple lines, got height %.1f", rowH)
 	}
 }

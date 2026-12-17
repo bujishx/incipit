@@ -92,7 +92,7 @@ func (s *State) reveal(c *ui.Ctx, frames []stageFrame, f found) {
 	}
 	hasMore := len(s.field.arrivals) > 0
 	if hasMore {
-		after(c, "field-arrivals", max(time.Millisecond, soonest))
+		c.WakeAfter(max(time.Millisecond, soonest))
 	}
 	ui.Key(c, "field-arrivals-tween", func() {
 		_ = ui.Tween(c, hasMore, 0, 1, rtmotion.TweenSpec{Duration: arrivalFor}, reset)

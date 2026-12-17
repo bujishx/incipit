@@ -234,7 +234,13 @@ func (el *Element) reduceMotionActive() bool {
 }
 
 // Focus gives the page the keyboard focus in the next frame.
-func (el *Element) Focus() { el.focusPending = true }
+func (el *Element) Focus() {
+	if el == nil {
+		return
+	}
+	el.focusPending = true
+	el.wake()
+}
 
 // SetTextSystem binds sys to the element and its editor so off-tree elements
 // (such as ShowcaseStage) share the host runtime font atlas.
@@ -435,7 +441,7 @@ func (el *Element) View(c *ui.Ctx) {
 		el.textSystem = sys
 		ed.SetTextSystem(sys)
 	}
-	el.images = c
+	el.images = c.View()
 	el.scale = c.Scale()
 	nowFn := func() time.Time { return time.Unix(0, 0).Add(c.Now()) }
 	el.nowFn = nowFn
@@ -469,8 +475,9 @@ func (el *Element) View(c *ui.Ctx) {
 		}, func(innerC *ui.Ctx, target ui.Handle) {
 			target.Fill().Body(func() {
 				editorRef := ui.UseRef(innerC)
-				box := ui.Box(innerC).Ref(editorRef).Fill().Bg(el.Theme.Surface.Page).
-					Access(ui.Access{Role: input.RoleTextField, Label: locales.Page(), Value: el.fieldValue()})
+				box := ui.Box(innerC).Ref(editorRef).Fill().
+					Access(ui.Access{Role: input.RoleTextField, Label: locales.Page(), Value: el.fieldValue()}).
+					Bg(el.Theme.Surface.Page)
 				if el.Inactive {
 					el.focusPending = false
 					focused = false
@@ -704,9 +711,10 @@ func (el *Element) View(c *ui.Ctx) {
 								el.viewport = r
 								prevScroll := el.scroll
 								el.paintAt(p, r, focused, time.Unix(0, 0).Add(p.Now()), !el.reduceMotionActive())
-								if el.tools.shown && (el.viewMoving || el.acrossMoving) {
+								if (el.tools.shown || el.tags.open()) && (el.viewMoving || el.acrossMoving || el.scroll != prevScroll) {
 									el.wake()
-								} else if el.OnScroll != nil && el.scroll != prevScroll && el.OnScroll() {
+								}
+								if el.OnScroll != nil && el.scroll != prevScroll && el.OnScroll() {
 									el.wake()
 								} else if el.animating {
 									contentRef.RequestDraw()

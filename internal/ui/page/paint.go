@@ -12,8 +12,6 @@ import (
 	"github.com/ekesti/etch/ui"
 )
 
-func mulAlpha(c ui.Color, a float32) ui.Color { return c.ScaleAlpha(a) }
-
 func textRect(r geom.RectF) text.Rect {
 	return text.Rect{X: float32(r.X), Y: float32(r.Y), W: float32(r.W), H: float32(r.H)}
 }
@@ -117,6 +115,14 @@ func (el *Element) paintAt(p components.VectorPainter, r text.Rect, focused bool
 		surfaces := el.shownSurfacesBuf[start:len(el.shownSurfacesBuf)]
 		su := shownUnit{u: u, ux: ux, uy: uy, surfaces: surfaces}
 		// A panel stands whole around what its unit shows of its text.
+		hasPanel := false
+		for _, ss := range su.surfaces {
+			if ss.panel {
+				hasPanel = true
+				break
+			}
+		}
+		if hasPanel {
 		clipRect(p, el.unitRoom(u, ox, uy), 0, func() {
 			for _, ss := range su.surfaces {
 				if ss.panel {
@@ -124,6 +130,7 @@ func (el *Element) paintAt(p components.VectorPainter, r text.Rect, focused bool
 				}
 			}
 		})
+		}
 		shown = append(shown, su)
 	}
 	el.shownUnits = shown
@@ -141,7 +148,7 @@ func (el *Element) paintAt(p components.VectorPainter, r text.Rect, focused bool
 	if el.selection.Moving() {
 		el.animating = true
 	}
-	wash := mulAlpha(t.Prose.Selection, el.selection.Opacity())
+	wash := t.Prose.Selection.ScaleAlpha(el.selection.Opacity())
 	for _, row := range rows {
 		if clippedRow, ok := clipSelectionRow(pl, textRect(row)); ok {
 			fillRect(p, text.Rect{X: ox + clippedRow.X, Y: oy + clippedRow.Y, W: clippedRow.W, H: clippedRow.H}, wash, 2)
@@ -223,7 +230,7 @@ func (el *Element) paintSuggestionHint(p components.VectorPainter, view text.Rec
 		if ink == (ui.Color{}) {
 			ink = el.Theme.Text.Muted
 		}
-		paintText(p, lv.shaped, ox+lv.textX, oy+lv.textY, mulAlpha(ink, lv.alpha))
+		paintText(p, lv.shaped, ox+lv.textX, oy+lv.textY, ink.ScaleAlpha(lv.alpha))
 		paintCap(ox+lv.tabX, oy+lv.tabMidY-style.Height/2, lv.alpha)
 	}
 	if !focused || ed.deco.Suggestion == nil || el.sugg.alpha <= 0.004 {
@@ -311,7 +318,7 @@ func (el *Element) paintSurface(p components.VectorPainter, s *surfaceLayout, ux
 			if c == (ui.Color{}) {
 				c = el.Theme.Text.Muted
 			}
-			c = mulAlpha(c, el.sugg.alpha)
+			c = c.ScaleAlpha(el.sugg.alpha)
 		}
 		el.spanColors = append(el.spanColors, c)
 	}
@@ -444,7 +451,7 @@ func (el *Element) paintCaret(p components.VectorPainter, view, caret text.Rect,
 		alpha = motion.CaretOpacity(el.Editor.active, now)
 	}
 	if alpha > 0 {
-		col := mulAlpha(el.Theme.Accent.Foreground, alpha)
+		col := el.Theme.Accent.Foreground.ScaleAlpha(alpha)
 		fillRect(p, caret, col, 1)
 	}
 }

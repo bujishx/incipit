@@ -39,7 +39,7 @@ func (s *State) choiceView(c *ui.Ctx, semantic theme.Theme, o choiceOption) {
 				activate := func() {
 					if !o.chosen && o.choose != nil {
 						o.choose()
-						s.bump()
+						s.Bump()
 					}
 				}
 				hovered := ui.Use(c, func() *bool { return new(bool) })
@@ -74,7 +74,7 @@ func (s *State) choiceView(c *ui.Ctx, semantic theme.Theme, o choiceOption) {
 					OnBlur(func() { focused.Set(false) }).
 					OnHover(func(entered bool) {
 						*hovered = entered
-						s.bump()
+						s.Bump()
 					}).
 					OnClick(func(*ui.InputEvent) {
 						activate()
@@ -86,7 +86,7 @@ func (s *State) choiceView(c *ui.Ctx, semantic theme.Theme, o choiceOption) {
 						}
 					})
 				if !o.chosen {
-					option = option.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverSpring(animate))
+					option = option.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
 				}
 				option.Body(func() {
 					if o.mark != nil {

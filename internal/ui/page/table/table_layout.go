@@ -69,7 +69,7 @@ func (Kind) Lay(lc Layouter, u *Unit, p *present.Presentation, comp *policy.Comp
 	}
 	apart := float32(0)
 	for c := range columns + 1 {
-		apart += tin.apartAt(false, c)
+		apart += tin.ApartAt(false, c)
 		for _, g := range tin.lines.goneAfter(1, c-1) {
 			apart += g.room
 		}
@@ -99,7 +99,7 @@ func (Kind) Lay(lc Layouter, u *Unit, p *present.Presentation, comp *policy.Comp
 			grid += columnRoom
 		}
 		if c < columns {
-			t.columns = append(t.columns, grid+tin.lines.offsetOf(1, c))
+			t.columns = append(t.columns, grid+tin.lines.OffsetOf(1, c))
 			grid += t.widths[c]
 		}
 	}
@@ -148,10 +148,10 @@ func (Kind) Lay(lc Layouter, u *Unit, p *present.Presentation, comp *policy.Comp
 			y += tin.rowRoom
 		}
 		if r < rows {
-			if e, ok := tin.lines.extentOf(0, r); ok {
+			if e, ok := tin.lines.ExtentOf(0, r); ok {
 				t.heights[r] = e
 			}
-			t.rows[r] = y + tin.lines.offsetOf(0, r)
+			t.rows[r] = y + tin.lines.OffsetOf(0, r)
 			y += t.heights[r]
 		}
 	}
@@ -205,7 +205,7 @@ func (t *Layout) across(r text.Rect) text.Rect {
 // parts are the frames the grid is drawn in, in the unit: its box, parted
 // by each room open enough within it. A line that left closes within the
 // frame, so the frame and its controls close with it.
-func (t *Layout) parts(box text.Rect) []text.Rect {
+func (t *Layout) Parts(box text.Rect) []text.Rect {
 	var downs, acrosses [][2]float32
 	if g := t.rowGap; g.H > 0 {
 		downs = append(downs, [2]float32{g.Y, g.H})

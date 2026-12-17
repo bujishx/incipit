@@ -179,7 +179,7 @@ func paintCarry(h Host, p components.VectorPainter, u *Unit, ox, oy float32) {
 	t := u.Table
 	id := u.Pres.Unit
 	radius := h.ObjectRadius(h.Metrics())
-	if axis, index, ok := t.furthest(); ok {
+	if axis, index, ok := t.Furthest(); ok {
 		place := t.line(u, axis == 0, index)
 		paintCarried(h, p, u, axis == 0, index, components.PtF{X: place.X, Y: place.Y}, 1, ox, oy)
 	}
@@ -260,7 +260,7 @@ func paintBorder(h Host, p components.VectorPainter, u *Unit, ox, oy float32) {
 	b := tableBox(u)
 	b.X += ox
 	b.Y += oy
-	c := t.cell(doc.CellCoord{Column: ts.borderAt})
+	c := t.CellRect(doc.CellCoord{Column: ts.borderAt})
 	x := ox + u.X + c.X + c.W
 	clipRect(p, b, u.Frame, func() {
 		fillRect(p, text.Rect{X: x - borderRing/2, Y: b.Y, W: borderRing, H: b.H}, h.Theme().Accent.Foreground.WithAlpha(0.85*lit), 0)

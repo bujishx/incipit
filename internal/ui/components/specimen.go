@@ -77,12 +77,14 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 			}
 
 			renderCard := func(c *ui.Ctx, base ui.Handle) ui.Handle {
+				ref := ui.UseRef(c)
 				h := base
 				if h.Key() == 0 {
 					h = control.Button(c, s.Action, control.ButtonOpts{
 						Label:         s.Title,
 						Description:   s.Caption,
 						Role:          input.RoleRadio,
+						States:        states,
 						PreserveFocus: true,
 					})
 				} else {
@@ -90,11 +92,27 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 						if s.Action != nil {
 							s.Action()
 						}
-					}).PreserveFocus()
+					}).OnKeyDown(func(ev *ui.InputEvent) {
+						if ev != nil && (ev.Key == input.KeyEnter || ev.Key == input.KeySpace) {
+							if s.Action != nil {
+								s.Action()
+							}
+							ev.StopPropagation()
+						}
+					}).PreserveFocus().Access(ui.Access{
+						Role:        input.RoleRadio,
+						Label:       s.Title,
+						Description: s.Caption,
+						States:      states,
+					})
 				}
-				h = h.Focusable().
+				borderCol := semantic.Border.Variant
+				if ref.IsFocusVisible() {
+					borderCol = semantic.Border.Focused
+				}
+				h = h.Ref(ref).
+					Focusable().
 					Cursor(input.CursorPointer).
-					Access(ui.Access{Role: input.RoleRadio, Label: s.Title, Description: s.Caption, States: states, Actions: input.ActionPress}).
 					PadAll(pad).
 					Radius(controls.PanelRadius).
 					W(ui.Flex(1)).Shrink(1).MinW(ui.Px(0)).
@@ -105,7 +123,7 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 						HoverOut: HoverOutSpring(s.Animate),
 						Pressed:  st.pressed.Get(c),
 					}).
-					Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
+					Border(ui.Border{Width: 1, Color: borderCol}).
 					Input(ui.Input{
 						OnPointerHover:  func(entered bool, _ *ui.InputEvent) { st.hovered.Set(entered) },
 						OnPointerDown:   func(_ *ui.InputEvent) { st.pressed.Set(true) },

@@ -56,13 +56,18 @@ func (s Swatch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	}
 	var button ui.Handle
 	ui.Key(c, s.Key, func() {
+		ref := ui.UseRef(c)
+		if ref.IsFocusVisible() {
+			ring = semantic.Border.Focused
+		}
 		button = control.Button(c, s.Action, control.ButtonOpts{
 			Label:         s.Label,
 			Role:          input.RoleRadio,
+			States:        states,
 			PreserveFocus: true,
 		}).
+			Ref(ref).
 			Focusable().
-			Access(ui.Access{Role: input.RoleRadio, Label: s.Label, States: states, Actions: input.ActionPress}).
 			Size(ui.Px(size), ui.Px(size)).
 			Radius(size / 2).
 			Bg(s.Color).

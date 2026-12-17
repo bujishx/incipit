@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/gfx/text"
 	"github.com/ekesti/etch/ui"
 	"github.com/ekesti/etch/ui/uitest"
 )
@@ -75,10 +74,8 @@ func TestProvideReducedMotionScopedPerView(t *testing.T) {
 	reducedA := ui.NewState(true)
 	reducedB := ui.NewState(false)
 	var gotA, gotB, enabledA, enabledB bool
-	var sysA *text.System
 
 	tvA, err := uitest.NewTestView(func(c *ui.Ctx) {
-		sysA = c.TextSystem()
 		ProvideReducedMotion(c, reducedA.Get(c))
 		gotA = ReducedMotion(c)
 		enabledA = MotionEnabled(c, true)
@@ -120,13 +117,11 @@ func TestProvideReducedMotionScopedPerView(t *testing.T) {
 		t.Fatalf("view B after clearing OS ReduceMotion: gotB=%v enabledB=%v", gotB, enabledB)
 	}
 
-	// Closing tvA cleans up its entry without affecting tvB.
+	// Closing tvA cleans up its View context without affecting tvB.
 	tvA.Close()
-	reducedMotionMu.RLock()
-	_, ok := reducedMotionByView[sysA]
-	reducedMotionMu.RUnlock()
-	if ok {
-		t.Fatal("closing view A did not clean up reducedMotionByView entry")
+	tvB.StepFrame(16 * time.Millisecond)
+	if gotB || !enabledB {
+		t.Fatalf("closing view A affected view B: gotB=%v enabledB=%v", gotB, enabledB)
 	}
 }
 

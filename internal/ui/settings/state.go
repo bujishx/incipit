@@ -80,7 +80,6 @@ type State struct {
 	keyEditing  keymap.CommandID
 	keyHost     string
 	keyReturn   string
-	keyQuiet    string
 	keyConflict *keyConflict
 	// recorders is what each open or closing recorder shows, by host.
 	recorders map[string]recorderView
@@ -115,7 +114,7 @@ func (s *State) apply(change appsettings.Change) {
 	if s.Apply != nil {
 		s.Apply(change)
 	}
-	s.bump()
+	s.Bump()
 }
 
 func (s *State) motion(c *ui.Ctx) bool {
@@ -133,7 +132,8 @@ func (s *State) stateRev() *ui.State[uint64] {
 	return s.rev.Load()
 }
 
-func (s *State) bump() {
+// Bump invalidates the reactive settings view state so setting changes redraw.
+func (s *State) Bump() {
 	if s == nil {
 		return
 	}
@@ -141,9 +141,6 @@ func (s *State) bump() {
 		st.Touch()
 	}
 }
-
-// Bump invalidates the reactive settings view state so external setting changes redraw.
-func (s *State) Bump() { s.bump() }
 
 func mixColor(a, b ui.Color, t float32) ui.Color {
 	return a.Mix(b, max(0, min(t, 1)))

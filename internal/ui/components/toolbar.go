@@ -296,18 +296,19 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Handle, ps overl
 						if t.On {
 							states |= input.AccessChecked
 						}
-						item := control.Button(c, func() {
+						activate := func() {
 							if b.Open != nil {
 								*b.Open = ""
 							}
 							b.run(t.ID)
-						}, control.ButtonOpts{
+						}
+						item := control.Button(c, activate, control.ButtonOpts{
 							Label:         t.Label,
 							Role:          input.RoleMenuItem,
+							States:        states,
 							Disabled:      !t.Enabled,
 							PreserveFocus: true,
 						}).
-							Access(ui.Access{Role: input.RoleMenuItem, Label: t.Label, States: states, Actions: input.ActionPress}).
 							H(ui.Px(row)).
 							PadXY(theme.Space08.DIPs(scale), 0).
 							Gap(theme.Space08.DIPs(scale)).

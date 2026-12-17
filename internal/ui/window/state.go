@@ -682,7 +682,7 @@ func (a *AppState) followSystem() {
 		if a.Product.Appearance.Appearance != appsettings.System {
 			return
 		}
-		dark := systheme.IsDark()
+		dark := systheme.SystemIsDark()
 		if dark == a.systemDark {
 			return
 		}
@@ -697,7 +697,7 @@ func (a *AppState) followSystem() {
 // others forcing their own.
 func (a *AppState) readSystem() {
 	if a.running && a.Product.Appearance.Appearance == appsettings.System {
-		a.systemDark = systheme.IsDark()
+		a.systemDark = systheme.SystemIsDark()
 	}
 }
 
@@ -806,7 +806,7 @@ func (a *AppState) View(c *ui.Ctx) {
 	if a == nil || a.Shell == nil {
 		return
 	}
-	a.mainImageStore = c
+	a.mainImageStore = c.View()
 	components.ProvideReducedMotion(c, a.reduceMotion())
 	a.stateRev().Get(c)
 	a.refreshEditorChrome()

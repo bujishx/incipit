@@ -329,6 +329,7 @@ func (s *State) bandNames(c *ui.Ctx, semantic theme.Theme, f found, marks []stag
 			} else {
 				jumpHandle(c, label, "x", x)
 				jumpHandle(c, label, "y", y)
+				jumpHandle(c, label, "shown", 1)
 			}
 			label.Pos(at.X+x, at.Y+y).Opacity(shown).Body(func() {
 				components.CenteredLabel(c, name, theme.TextXSmall, semantic.Text.Muted)

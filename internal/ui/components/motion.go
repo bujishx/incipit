@@ -2,10 +2,8 @@ package components
 
 import (
 	"math"
-	"sync"
 	"time"
 
-	"github.com/ekesti/etch/gfx/text"
 	rtmotion "github.com/ekesti/etch/motion"
 	"github.com/ekesti/etch/ui"
 )
@@ -24,60 +22,13 @@ const (
 	settleBounce = 0.25
 )
 
-var (
-	reducedMotionMu     sync.RWMutex
-	reducedMotionByView = map[*text.System]*reducedMotionState{}
-)
-
-type reducedMotionState struct {
-	flag bool
-	refs int
-}
-
-type reducedMotionGuard struct {
-	sys   *text.System
-	entry *reducedMotionState
-}
-
-func (g *reducedMotionGuard) Dispose() {
-	if g == nil || g.sys == nil || g.entry == nil {
-		return
-	}
-	reducedMotionMu.Lock()
-	g.entry.refs--
-	if g.entry.refs <= 0 && reducedMotionByView[g.sys] == g.entry {
-		delete(reducedMotionByView, g.sys)
-	}
-	reducedMotionMu.Unlock()
-}
+var reducedMotionCtx = ui.NewContext(false)
 
 // ProvideReducedMotion records the window's effective reduced-motion override
 // (e.g. from Product.Presentation.Motion) for c's View and its flyout portals,
-// cleaned up automatically when the enclosing scope unmounts.
+// cleaned up automatically when the View detaches.
 func ProvideReducedMotion(c *ui.Ctx, reduced bool) {
-	if c == nil {
-		return
-	}
-	sys := c.TextSystem()
-	if sys == nil {
-		return
-	}
-	guard := ui.Use(c, func() *reducedMotionGuard {
-		reducedMotionMu.Lock()
-		defer reducedMotionMu.Unlock()
-		e := reducedMotionByView[sys]
-		if e == nil {
-			e = &reducedMotionState{}
-			reducedMotionByView[sys] = e
-		}
-		e.refs++
-		return &reducedMotionGuard{sys: sys, entry: e}
-	})
-	if guard != nil && guard.entry != nil {
-		reducedMotionMu.Lock()
-		guard.entry.flag = reduced
-		reducedMotionMu.Unlock()
-	}
+	ui.ProvideView(c, reducedMotionCtx, reduced)
 }
 
 // ReducedMotion reports whether motion should be reduced for c's View,
@@ -87,17 +38,7 @@ func ReducedMotion(c *ui.Ctx) bool {
 	if c == nil {
 		return false
 	}
-	if c.Env().Preferences.ReduceMotion {
-		return true
-	}
-	if sys := c.TextSystem(); sys != nil {
-		reducedMotionMu.RLock()
-		e := reducedMotionByView[sys]
-		reduced := e != nil && e.flag
-		reducedMotionMu.RUnlock()
-		return reduced
-	}
-	return false
+	return c.Env().Preferences.ReduceMotion || reducedMotionCtx.Get(c)
 }
 
 // MotionEnabled is the app's effective motion policy for a window: visible
@@ -175,11 +116,6 @@ func HoverOutSpring(animate bool) ui.SpringSpec {
 		return ui.SpringSpec{Instant: true}
 	}
 	return Glide(HoverOut)
-}
-
-// HoverSpring returns an L1 SpringSpec matching Incipit's hover-in glide timing.
-func HoverSpring(animate bool) ui.SpringSpec {
-	return HoverInSpring(animate)
 }
 
 const rowSink = float32(3)

@@ -25,10 +25,10 @@ const sheetPad = 16
 // measure in the width settled the column comes to and centered in the
 // column, so as the column opens out or closes up its text moves with it,
 // set once, and its head (sheetHead) over it.
-func (s *State) openColumn(c *ui.Ctx, semantic theme.Theme, page Page, w, settled, origin float32, animate bool) {
+func (s *State) openColumn(c *ui.Ctx, semantic theme.Theme, page Page, w, settled, origin float32, interactive, animate bool) {
 	size := components.UIFontSize(c)
 	k := size / theme.DefaultUIFontSize
-	col, colRef, colHovered, front, shown := s.column(c, deskColumn{sheet: page.ID, column: page.Column}, w, settled, origin, animate)
+	col, colRef, colHovered, front, shown := s.column(c, deskColumn{sheet: page.ID, column: page.Column}, w, settled, origin, interactive, animate)
 	col.Access(ui.Access{Role: input.RoleGroup, Label: page.Title}).Clip(ui.ClipRect).Bg(semantic.Surface.Page)
 	if s.deskColumnCulled(colRef, page.Column, shown) {
 		return
@@ -61,14 +61,17 @@ func (s *State) openColumn(c *ui.Ctx, semantic theme.Theme, page Page, w, settle
 		_, colH = viewportSize(c)
 	}
 	col.Body(func() {
-		ui.Col(c).W(ui.Px(settled)).Shrink(0).AlignSelf(ui.AlignCenter).H(ui.Flex(1)).MinH(ui.Px(0)).PadXY(side, 0).
-			Opacity(s.columnShows(c, col, front, animate)).Body(func() {
+		shows := s.columnShows(c, col, front, animate)
+		ui.Col(c).W(ui.Px(settled)).Shrink(0).AlignSelf(ui.AlignCenter).H(ui.Flex(1)).MinH(ui.Px(0)).PadXY(side, 0).Body(func() {
 			if s.Sheet != nil {
 				s.Sheet(c, page, frame)
 			}
+			if shows < 0.999 {
+				ui.Box(c).Float().Fill().ZOrder(2).PassThrough().Bg(semantic.Surface.Page.ScaleAlpha(1 - shows))
+			}
 		})
 		if s.OnDesk() && front && page.Column == s.ActiveColumn {
-			s.pageRail(c, semantic, page.Column, settled, side+frame.Inset, frame.Top, colH-frame.Dock-16*k, k, animate)
+			s.pageRail(c, semantic, page.Column, settled, side+frame.Inset, frame.Top, colH-frame.Dock-16*k, k, interactive, animate)
 		}
 		s.sheetHead(c, semantic, page, k, lead, trail, head, animate)
 	})
@@ -93,7 +96,7 @@ func (s *State) headShown(c *ui.Ctx, hovered bool) float32 {
 			s.desk.wrote, s.desk.wroteAt = wrote, s.frameNow(c)
 		}
 		if since := s.frameNow(c).Sub(s.desk.wroteAt); !s.desk.wroteAt.IsZero() && since < headQuiet {
-			after(c, "desk-head-quiet", headQuiet-since)
+			c.WakeAfter(headQuiet - since)
 			return 0
 		}
 	}

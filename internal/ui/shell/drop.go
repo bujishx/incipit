@@ -12,20 +12,30 @@ import (
 	"github.com/ekesti/etch/ui"
 )
 
-const shellDragFormat transfer.Format = "incipit/shell-drag"
-
 // springFor is how long something is held over a group before the field
 // goes into it.
 const springFor = 700 * time.Millisecond
+
+func activeShellDrag(c *ui.Ctx) shellDrag {
+	if c == nil {
+		return nil
+	}
+	ds, active := c.ActiveDrag()
+	if !active {
+		return nil
+	}
+	v, _ := ds.Payload.Local.(shellDrag)
+	return v
+}
 
 // dragFrom makes h the source of v, dimmed in place while it is dragged,
 // and reports whether it is currently being dragged.
 func (s *State) dragFrom(c *ui.Ctx, h ui.Handle, v shellDrag) bool {
 	h.DragSource(ui.DragSource{
 		OnDragStart: func(*ui.InputEvent) (ui.DragPayload, bool) {
+			s.field.drag = v
 			s.markDirty()
 			return ui.DragPayload{
-				Data:       transfer.New(transfer.NewItem(transfer.Bytes(shellDragFormat, []byte("shell")))),
 				Local:      v,
 				Operations: transfer.Move | transfer.Copy,
 				HotX:       12,
@@ -33,6 +43,7 @@ func (s *State) dragFrom(c *ui.Ctx, h ui.Handle, v shellDrag) bool {
 			}, true
 		},
 		OnDragEnd: func(transfer.Result) {
+			s.field.drag = nil
 			s.markDirty()
 		},
 		Preview: func(c *ui.Ctx) {
@@ -43,7 +54,6 @@ func (s *State) dragFrom(c *ui.Ctx, h ui.Handle, v shellDrag) bool {
 	if !active || ds.SourceKey != h.Key() {
 		return false
 	}
-	s.field.dragNext = v
 	h.Opacity(0.4)
 	return true
 }
@@ -132,7 +142,7 @@ func (s *State) springLoad(c *ui.Ctx, id string, g GroupItem, over bool, from st
 		*sp = springing{id: id, at: s.frameNow(c)}
 	}
 	if left := springFor - s.frameNow(c).Sub(sp.at); left > 0 {
-		after(c, "spring-"+id, left)
+		c.WakeAfter(left)
 		return
 	}
 	*sp = springing{}
@@ -170,19 +180,13 @@ func (t takes) of(v shellDrag) bool {
 	return false
 }
 
-type dropSlot struct {
-	over    bool
-	dropped shellDrag
-	hasDrop bool
-}
-
 // dropOn makes target take what t allows of the shell's drags: it lights
-// the target while one it takes goes on, more while it is over it, and
-// reports whether one is, and the one dropped on it.
-func (s *State) dropOn(c *ui.Ctx, semantic theme.Theme, target ui.Handle, t takes, animate bool) (over bool, dropped shellDrag, ok bool) {
-	over, dropped, ok = s.dragOn(c, target, t)
+// the target while one it takes goes on, more while it is over it, calls
+// onDrop when one is dropped on it, and reports whether one is over it.
+func (s *State) dropOn(c *ui.Ctx, semantic theme.Theme, target ui.Handle, t takes, animate bool, onDrop func(shellDrag)) bool {
+	over := s.dragOn(c, target, t, onDrop)
 	s.dropHighlight(c, semantic, target, s.field.drag != nil && t.of(s.field.drag), over, animate)
-	return over, dropped, ok
+	return over
 }
 
 // dropReach is how far past a small target's edge a drag still reaches
@@ -193,40 +197,38 @@ const dropReach = 16
 // that rests mostly past the window's edge, which takes what t takes
 // while a drag of it goes on, so the target is found without aiming at
 // it; it is not built otherwise, and stands under the target, which keeps
-// its own hover. It reports whether a drag is over it, and the one dropped
-// on it.
+// its own hover. It reports whether a drag is over it.
 type dropSlotKey struct {
 	target ui.NodeKey
 }
 
-func (s *State) reachFor(c *ui.Ctx, key string, t takes) (zone ui.Handle, over bool, dropped shellDrag, ok bool) {
+func (s *State) reachFor(c *ui.Ctx, key string, t takes, onDrop func(shellDrag)) (zone ui.Handle, over bool) {
 	if s.field.drag == nil || !t.of(s.field.drag) {
-		return ui.Handle{}, false, nil, false
+		return ui.Handle{}, false
 	}
 	ui.Key(c, key, func() {
 		zone = ui.Box(c).Float()
-		over, dropped, ok = s.dragOn(c, zone, t)
+		over = s.dragOn(c, zone, t, onDrop)
 	})
-	return zone, over, dropped, ok
+	return zone, over
 }
 
 // dragOn makes target take what t allows of the shell's drags, for a
-// target that shows it takes them its own way: it reports whether one is
-// over it, and returns the one dropped on it.
-func (s *State) dragOn(c *ui.Ctx, target ui.Handle, t takes) (over bool, dropped shellDrag, ok bool) {
+// target that shows it takes them its own way: it calls onDrop when one
+// is dropped on it and reports whether one is over it.
+func (s *State) dragOn(c *ui.Ctx, target ui.Handle, t takes, onDrop func(shellDrag)) bool {
 	if c == nil || target.Key() == 0 {
-		return false, nil, false
+		return false
 	}
-	var slot *dropSlot
+	var over *bool
 	ui.Key(c, dropSlotKey{target: target.Key()}, func() {
-		slot = ui.Use(c, func() *dropSlot { return &dropSlot{} })
+		over = ui.Use(c, func() *bool { return new(bool) })
 	})
 	target.DropTarget(ui.DropTarget{
-		AcceptFormats: []transfer.Format{shellDragFormat},
 		OnDragOver: func(ev *ui.DragEvent) transfer.Operation {
 			if v, ok := ev.Local.(shellDrag); ok && t.of(v) {
-				if !slot.over {
-					slot.over = true
+				if !*over {
+					*over = true
 					s.markDirty()
 				}
 				return transfer.Move
@@ -234,35 +236,29 @@ func (s *State) dragOn(c *ui.Ctx, target ui.Handle, t takes) (over bool, dropped
 			return transfer.None
 		},
 		OnDragLeave: func() {
-			if slot.over {
-				slot.over = false
+			if *over {
+				*over = false
 				s.markDirty()
 			}
 		},
 		OnDrop: func(ev *ui.DragEvent) bool {
-			slot.over = false
+			*over = false
 			if v, ok := ev.Local.(shellDrag); ok && t.of(v) {
-				slot.dropped = v
-				slot.hasDrop = true
+				if onDrop != nil {
+					onDrop(v)
+				}
 				s.markDirty()
 				return true
 			}
 			return false
 		},
 	})
-	// Check live active drag status if active drag stopped without leave.
-	if slot.over {
+	if *over {
 		if _, active := c.ActiveDrag(); !active {
-			slot.over = false
+			*over = false
 		}
 	}
-	if slot.hasDrop {
-		d := slot.dropped
-		slot.dropped = nil
-		slot.hasDrop = false
-		return false, d, true
-	}
-	return slot.over, nil, false
+	return *over
 }
 
 // dropHighlight lights a target: the accent's hint while something it

@@ -258,7 +258,7 @@ func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animat
 				on := max(0, 1-abs32(at-float32(i)))
 				btn = btn.Bg(semantic.GhostElement.Hover.WithAlpha(0))
 				if open && !choice.on {
-					btn = btn.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverSpring(animate))
+					btn = btn.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
 				}
 				btn.Body(func() {
 					components.Icon(c, choice.icon.SVG(), face/2,
@@ -584,15 +584,16 @@ func (s *State) arrangeTargets(c *ui.Ctx, semantic theme.Theme, drawn []stageFra
 				if after {
 					x = fr.Rect.X + half
 				}
-				var over, dropped bool
+				id, after := id, after
+				var over bool
 				ui.Key(c, after, func() {
 					zone := ui.Box(c).
 						Float().Pos(at.X+x, at.Y+fr.Rect.Y-gap/2).Size(ui.Px(half+gap/2), ui.Px(fr.Rect.H+gap))
-					over, _, dropped = s.dragOn(c, zone, takes{sheets: true})
+					over = s.dragOn(c, zone, takes{sheets: true}, func(v shellDrag) {
+						in := s.carried(v)
+						s.arrange(in, s.Library.SheetGroup(id), s.landingBefore(id, after, in))
+					})
 				})
-				if dropped {
-					s.arrange(carried, s.Library.SheetGroup(id), s.landingBefore(id, after, carried))
-				}
 				if !over {
 					continue
 				}

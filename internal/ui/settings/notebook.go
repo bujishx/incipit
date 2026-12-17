@@ -48,7 +48,7 @@ func choicePopoverTrigger(c *ui.Ctx, h ui.Handle, semantic theme.Theme, label st
 		Radius(metrics.Radius).
 		Border(bdr).
 		Bg(bg).
-		Interactive(ui.Style{}.Bg(hover), components.HoverSpring(animate)).
+		Interactive(ui.Style{}.Bg(hover), components.HoverInSpring(animate)).
 		OnFocus(func(visible bool) { focused.Set(visible) }).
 		OnBlur(func() { focused.Set(false) }).
 		Input(ui.Input{
@@ -247,7 +247,7 @@ func (s *State) backupsPanel(c *ui.Ctx, semantic theme.Theme, pop overlay.Popove
 						if s.RestoreBackup != nil {
 							s.RestoreBackup(option)
 						}
-						s.bump()
+						s.Bump()
 					}
 					var row ui.Handle
 					ui.Key(c, i, func() {
@@ -270,7 +270,7 @@ func (s *State) backupsPanel(c *ui.Ctx, semantic theme.Theme, pop overlay.Popove
 							PadXY(theme.Space08.DIPs(scale), theme.Space04.DIPs(scale)).
 							Gap(theme.Space08.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).
 							Radius(controls.Radius).
-							Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverSpring(animate)).
+							Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate)).
 							OnKeyDown(func(ev *ui.InputEvent) {
 								if ev.Mods == 0 && (ev.Key == input.KeyEnter || ev.Key == input.KeySpace) {
 									activate()

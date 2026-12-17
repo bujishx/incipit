@@ -181,9 +181,9 @@ type fieldState struct {
 	// gathering keeps what moves done together would undo, while they are
 	// (notice.go).
 	gathering *[]undoEntry
-	// drag is what was dragged as the last frame drew, dragNext what is as
-	// this one does, and spring the group it is held over (drop.go).
-	drag, dragNext shellDrag
+	// drag is what is currently dragged, and spring the group it is held
+	// over (drop.go).
+	drag           shellDrag
 	spring         springing
 	// ranked is the rows the field shows in its rank, order the same as
 	// they are read on the screen, and chosen the one the keys are on;
@@ -197,9 +197,6 @@ type fieldState struct {
 	shownChosen  string
 	// shownRows is order as a set, kept to be filled again each frame.
 	shownRows map[string]bool
-	// wordsBefore is the pill's words as the last frame left them, for
-	// Space on a row to be taken back from them.
-	wordsBefore string
 	// renaming is the group whose name is being written on its head.
 	renaming, renameName string
 	renameFocus          bool

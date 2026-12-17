@@ -346,7 +346,7 @@ func (el *Element) dialectPillRect(container text.Rect, dialect profile.MathDial
 }
 
 func fadeColor(c ui.Color, a float32) ui.Color {
-	return mulAlpha(c, a)
+	return c.ScaleAlpha(a)
 }
 
 func (el *Element) paintDialectPill(p components.VectorPainter, rect text.Rect, key controlKey, dialect profile.MathDialect, alpha float32) {

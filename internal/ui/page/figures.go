@@ -367,7 +367,7 @@ func (el *Element) paintFigure(p components.VectorPainter, u *unitLayout, ux, uy
 				p.DrawImage(rectF(box), h, uv, ui.RGBA(1, 1, 1, alpha), radius)
 			})
 		}
-		strokeRect(p, box, mulAlpha(t.Prose.Subtle, alpha), radius, 1)
+		strokeRect(p, box, t.Prose.Subtle.ScaleAlpha(alpha), radius, 1)
 		if u.crop < 1 {
 			// It fades into the page below, saying there is more.
 			fade := box.H * figureFadeRoom

@@ -2,7 +2,6 @@ package shell
 
 import (
 	"runtime"
-	"sync/atomic"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
@@ -54,13 +53,6 @@ func (s *State) frameNow(c *ui.Ctx) time.Time {
 	return frameNow(c)
 }
 
-func (s *State) requestNextFrame(c *ui.Ctx, _ string, active bool) {
-	if s == nil || c == nil || !active {
-		return
-	}
-	c.RequestFrame()
-}
-
 func shellFLIPKey(key string) uint64 {
 	var h uint64 = 14695981039346656037
 	for i := 0; i < len(key); i++ {
@@ -103,45 +95,6 @@ const shortcutModMask = input.ModCtrl | input.ModAlt | input.ModShift | input.Mo
 
 func matchesShortcut(ev *ui.InputEvent, mods input.Modifiers, key input.Key) bool {
 	return ev != nil && ev.Key == key && (ev.Mods&shortcutModMask) == mods
-}
-
-type afterTimerSlot struct {
-	fired       atomic.Bool
-	flip        uint64
-	deadline    time.Duration
-	hasDeadline bool
-}
-
-func after(c *ui.Ctx, key string, d time.Duration) {
-	if c == nil || d <= 0 {
-		return
-	}
-	ui.Key(c, key, func() {
-		slot := ui.Use(c, func() *afterTimerSlot {
-			return &afterTimerSlot{}
-		})
-		rev := ui.UseState(c, uint64(0))
-		_ = rev.Get(c)
-		if slot.fired.Swap(false) {
-			slot.flip ^= 1
-		}
-		at := c.Now() + d
-		diff := at - slot.deadline
-		if diff < 0 {
-			diff = -diff
-		}
-		if !slot.hasDeadline || diff > 2*time.Millisecond {
-			slot.flip ^= 1
-		}
-		slot.deadline = at
-		slot.hasDeadline = true
-		ui.Key(c, slot.flip, func() {
-			ui.After(c, true, d, func() {
-				slot.fired.Store(true)
-				rev.Touch()
-			})
-		})
-	})
 }
 
 func (s *State) hoverSetter(hovered *bool) func(bool) {

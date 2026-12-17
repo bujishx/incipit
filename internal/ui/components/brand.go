@@ -88,21 +88,21 @@ func brandStampSoftwareFrag(in gpu.CustomFragInput) [4]float32 {
 var brandStampShader = BrandStamp.WithSoftware(brandStampSoftwareFrag)
 
 type brandResources struct {
-	c     *ui.Ctx
+	v     *ui.View
 	texW  int
 	tex   gpu.TextureHandle
 	texOK bool
 }
 
 func (r *brandResources) ensureTexture(c *ui.Ctx, art brandArt, stepW int) (gpu.TextureHandle, bool) {
-	if r == nil || c == nil || stepW <= 0 || art.w <= 0 {
+	if r == nil || c == nil || c.View() == nil || stepW <= 0 || art.w <= 0 {
 		return gpu.TextureHandle{}, false
 	}
-	r.c = c
+	r.v = c.View()
 	if !r.texOK || r.texW != stepW {
 		hPx := max(1, int(math.Ceil(float64(art.h*float32(stepW)/art.w))))
 		pix := rasterizeBrandMask(art, stepW, hPx)
-		tex, err := c.RegisterTexture(gpu.ExternalTextureDesc{
+		tex, err := r.v.RegisterTexture(gpu.ExternalTextureDesc{
 			Kind:      gpu.ExternalHandleSoftwareBuffer,
 			Width:     stepW,
 			Height:    hPx,
@@ -114,7 +114,7 @@ func (r *brandResources) ensureTexture(c *ui.Ctx, art brandArt, stepW int) (gpu.
 			return gpu.TextureHandle{}, false
 		}
 		if r.texOK {
-			c.DeleteTexture(r.tex)
+			r.v.DeleteTexture(r.tex)
 		}
 		r.tex, r.texW, r.texOK = tex, stepW, true
 	}
@@ -122,14 +122,14 @@ func (r *brandResources) ensureTexture(c *ui.Ctx, art brandArt, stepW int) (gpu.
 }
 
 func (r *brandResources) Dispose() {
-	if r == nil || r.c == nil {
+	if r == nil || r.v == nil {
 		return
 	}
 	if r.texOK {
-		r.c.DeleteTexture(r.tex)
+		r.v.DeleteTexture(r.tex)
 		r.tex, r.texW, r.texOK = gpu.TextureHandle{}, 0, false
 	}
-	r.c = nil
+	r.v = nil
 }
 
 // BrandMark is Incipit's ink-soak brand stamp, backed by the AOT-compiled
@@ -140,7 +140,7 @@ type BrandMark struct{}
 // with the AOT-compiled BrandStamp asset, or the vector Paint fallback outside
 // an active texture runtime.
 func (b *BrandMark) View(c *ui.Ctx, width, height float32, ink ui.Color, drawn float32) ui.Handle {
-	res := ui.Use(c, func() *brandResources { return &brandResources{c: c} })
+	res := ui.Use(c, func() *brandResources { return &brandResources{v: c.View()} })
 	art, err := brandArtwork()
 	if err != nil || art.w <= 0 || width <= 0 || height <= 0 || drawn <= 0 {
 		return ui.Box(c).Size(ui.Px(max(0, width)), ui.Px(max(0, height)))

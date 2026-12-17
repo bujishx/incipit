@@ -121,7 +121,7 @@ func gripRects(h Host, u *Unit, row, column int) (text.Rect, text.Rect, text.Rec
 		rr = text.Rect{X: b.X - off - short, Y: u.Y + t.rows[row] + (t.heights[row]-long)/2, W: short, H: long}
 	}
 	if column >= 0 && column < len(t.columns) {
-		c := t.cell(doc.CellCoord{Column: column})
+		c := t.CellRect(doc.CellCoord{Column: column})
 		// A column scrolled partly out of the table keeps its grip in it.
 		x := max(b.X, min(u.X+c.X+(c.W-long)/2, b.X+b.W-long))
 		cr = text.Rect{X: x, Y: b.Y - off - short, W: long, H: short}
@@ -201,7 +201,7 @@ func (Kind) Controls(h Host, u *Unit) []Control {
 	b := tableBox(u)
 	out := []Control{{Key: key(partCells, 0), Rect: b, Menu: h.PlaceForMenu}}
 	for c := range t.columns {
-		cell := t.cell(doc.CellCoord{Column: c})
+		cell := t.CellRect(doc.CellCoord{Column: c})
 		edge := u.X + cell.X + cell.W
 		if edge < b.X || edge > b.X+b.W+1 {
 			continue
@@ -359,7 +359,7 @@ func (Kind) Follow(h Host, c components.Clock, u *Unit) {
 			}
 		}
 		for col := 1; col < len(t.columns); col++ {
-			at := u.X + t.cell(doc.CellCoord{Column: col}).X
+			at := u.X + t.CellRect(doc.CellCoord{Column: col}).X
 			if inColumns && abs32(x-at) <= border || contains(columnGap, x, y) && t.columnGap.X < t.columns[col] {
 				columnAt, columnNear = col, abs32(x-at)
 				break

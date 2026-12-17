@@ -624,9 +624,9 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 				btn.PassThrough().Disabled(true)
 			}
 			if fillA := l.fill.Premul()[3]; fillA > 0 {
-				btn.Bg(l.fill).Interactive(ui.Style{}.Bg(l.fill.WithAlpha(min(1, fillA+0.1))), components.HoverSpring(animate))
+				btn.Bg(l.fill).Interactive(ui.Style{}.Bg(l.fill.WithAlpha(min(1, fillA+0.1))), components.HoverInSpring(animate))
 			} else {
-				btn.Bg(semantic.GhostElement.Background).Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverSpring(animate))
+				btn.Bg(semantic.GhostElement.Background).Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
 			}
 			if l.edge == edgeSolid {
 				btn.Border(ui.Border{Width: 1, Color: semantic.Border.Focused})
@@ -643,9 +643,9 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 				}
 				s.dragFrom(c, btn, queryDrag{text: p.text})
 				if g, ok := s.scopeGroup(); ok && conditionKey(p.text) == "in" {
-					if _, dropped, ok := s.dropOn(c, semantic, btn, filing(g), animate); ok {
+					s.dropOn(c, semantic, btn, filing(g), animate, func(dropped shellDrag) {
 						s.fileInto(g, dropped)
-					}
+					})
 				}
 				btn.OnClick(func(ev *ui.InputEvent) {
 					if i := slices.Index(s.field.conditions, p.text); i >= 0 && ev != nil && (ev.Mods&input.ModAlt) != 0 {
@@ -686,7 +686,7 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 				if !l.closes {
 					return
 				}
-				s.miniCloseButton(c, semantic, "remove", locales.RemoveNamed(l.label), locales.Remove(), ribbonClose*k, 10*k,
+				s.miniCloseButton(c, semantic, locales.RemoveNamed(l.label), locales.Remove(), ribbonClose*k, 10*k,
 					semantic.Icon.Muted, l.ink.ScaleAlpha(theme.TintFill), animate,
 					func() {
 						if i := slices.Index(s.field.conditions, p.text); i >= 0 {

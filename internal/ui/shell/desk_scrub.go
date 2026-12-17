@@ -114,7 +114,7 @@ func (s *State) deskFoot(c *ui.Ctx, semantic theme.Theme, gutter float32, animat
 	if !s.desk.scrub.movedAt.IsZero() {
 		if rem := scrubLinger - s.frameNow(c).Sub(s.desk.scrub.movedAt); rem > 0 {
 			moving = true
-			after(c, "scrub-rest", rem)
+			c.WakeAfter(rem)
 		}
 	}
 	width := switchWidth * k
