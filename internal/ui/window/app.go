@@ -116,9 +116,6 @@ func appFolders(goos string) {
 	const name = "incipit"
 	if config, err := os.UserConfigDir(); err == nil {
 		data := filepath.Join(config, name)
-		if err := os.MkdirAll(data, 0o755); err != nil {
-			log.Printf("making the app's data folder: %v", err)
-		}
 		paths.Set(paths.UserData, data)
 		paths.Set(paths.Logs, filepath.Join(data, "logs"))
 	}
@@ -347,7 +344,16 @@ func (a *AppState) redraw() {
 	}
 }
 
-func (a *AppState) wake() { etch.RunOnMain(a.redraw) }
+func (a *AppState) wake() {
+	if a == nil || a.closing.Load() {
+		return
+	}
+	etch.PostOnMain(func() {
+		if !a.closing.Load() {
+			a.redraw()
+		}
+	})
+}
 
 // onUI runs f on the UI thread and redraws the windows open then, at once
 // without a window, as in tests. Skips scheduling once shutdown has begun
@@ -364,7 +370,7 @@ func (a *AppState) onUI(f func()) {
 		f()
 		return
 	}
-	etch.RunOnMain(func() {
+	etch.PostOnMain(func() {
 		if a.closing.Load() {
 			return
 		}

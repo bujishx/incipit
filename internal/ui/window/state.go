@@ -682,7 +682,7 @@ func (a *AppState) followSystem() {
 		if a.Product.Appearance.Appearance != appsettings.System {
 			return
 		}
-		dark := systheme.IsDark()
+		dark := systheme.SystemIsDark()
 		if dark == a.systemDark {
 			return
 		}
@@ -697,7 +697,7 @@ func (a *AppState) followSystem() {
 // others forcing their own.
 func (a *AppState) readSystem() {
 	if a.running && a.Product.Appearance.Appearance == appsettings.System {
-		a.systemDark = systheme.IsDark()
+		a.systemDark = systheme.SystemIsDark()
 	}
 }
 
@@ -806,15 +806,13 @@ func (a *AppState) View(c *ui.Ctx) {
 	if a == nil || a.Shell == nil {
 		return
 	}
-	a.mainImageStore = c
-	components.ProvideReducedMotion(c, a.reduceMotion())
+	a.mainImageStore = c.Resources()
 	a.stateRev().Get(c)
 	a.refreshEditorChrome()
 	semantic, changing := a.colors.At(a.Shell.Settings, a.colors.FrameNow(c))
 	if changing {
 		c.RequestFrame()
 	}
-	animate := components.MotionEnabled(c, a.Shell.Appearance.Motion)
 	inSettings := a.Shell.InSettings() && !a.Shell.OnDesk()
 	if inSettings {
 		a.syncBackupsToSettings()
@@ -832,19 +830,22 @@ func (a *AppState) View(c *ui.Ctx) {
 	} else {
 		a.settingsShown = false
 	}
-	root := ui.Box(c).Fill().
-		OnKeyDown(func(ev *ui.InputEvent) {
-			if a.pressedCommands(c, ev) {
-				ev.StopPropagation()
-			}
-		})
-	root.Body(func() {
-		a.Shell.View(c)
-		// The toasts stand above the foot, and over all else.
-		scale := a.Shell.Settings.UIFontSize / theme.DefaultUIFontSize
-		theme.Provide(c, a.Shell.Settings, semantic, func() {
-			components.Menus(c, semantic, a.Shell.Settings.DrawnMenus, func() {
-				a.Notices.View(c, semantic, animate, theme.DefaultLayout.Status*scale)
+	components.ProvideReducedMotion(c, a.reduceMotion(), func() {
+		animate := components.MotionEnabled(c, a.Shell.Appearance.Motion)
+		root := ui.Box(c).Fill().
+			OnKeyDown(func(ev *ui.InputEvent) {
+				if a.pressedCommands(c, ev) {
+					ev.StopPropagation()
+				}
+			})
+		root.Body(func() {
+			a.Shell.View(c)
+			// The toasts stand above the foot, and over all else.
+			scale := a.Shell.Settings.UIFontSize / theme.DefaultUIFontSize
+			theme.Provide(c, a.Shell.Settings, semantic, func() {
+				components.Menus(c, semantic, a.Shell.Settings.DrawnMenus, func() {
+					a.Notices.View(c, semantic, animate, theme.DefaultLayout.Status*scale)
+				})
 			})
 		})
 	})

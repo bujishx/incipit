@@ -78,6 +78,7 @@ func (el *Element) ToggleSelectionTools() {
 	t := &el.tools
 	if t.shown && t.armed {
 		t.summoned, t.armed, t.dismissed, t.open = false, false, true, ""
+		el.wake()
 		return
 	}
 	t.at, t.summoned, t.armed, t.dismissed = el.Editor.Selection(), true, true, false

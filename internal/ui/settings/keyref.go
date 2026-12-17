@@ -79,21 +79,45 @@ func (s *State) phrase(
 	return row
 }
 
-// emitPhraseText breaks literal text runs into word-level segments (keeping
-// trailing spaces attached) so they wrap cleanly alongside inline keycaps.
+func isCJKBreakableRune(r rune) bool {
+	return (r >= 0x2E80 && r <= 0x9FFF) ||
+		(r >= 0xF900 && r <= 0xFAFF) ||
+		(r >= 0xFE30 && r <= 0xFE4F) ||
+		(r >= 0xFF00 && r <= 0xFFEF) ||
+		(r >= 0x20000 && r <= 0x2FA1F)
+}
+
+func isCJKTrailingPunct(r rune) bool {
+	switch r {
+	case '，', '。', '、', '；', '：', '！', '？', '）', '》', '」', '』', '】', '〕', '〉', '”', '’', '…', '—':
+		return true
+	}
+	return false
+}
+
+// emitPhraseText breaks literal text runs into wrappable word/CJK segments
+// (keeping trailing spaces or CJK closing punctuation attached) so both Latin
+// and CJK sentences wrap cleanly alongside inline keycaps.
 func emitPhraseText(c *ui.Ctx, s string, size theme.TextSize, color ui.Color) {
+	runes := []rune(s)
 	i := 0
-	for i < len(s) {
+	for i < len(runes) {
 		j := i
-		for j < len(s) && s[j] != ' ' {
+		if isCJKBreakableRune(runes[j]) {
+			j++
+			for j < len(runes) && (isCJKTrailingPunct(runes[j]) || runes[j] == ' ') {
 			j++
 		}
-		for j < len(s) && s[j] == ' ' {
+		} else {
+			for j < len(runes) && runes[j] != ' ' && !isCJKBreakableRune(runes[j]) {
 			j++
 		}
-		seg := s[i:j]
-		if seg != "" {
-			components.Label(c, seg, size, color).Shrink(0)
+			for j < len(runes) && runes[j] == ' ' {
+				j++
+			}
+		}
+		if j > i {
+			components.Label(c, string(runes[i:j]), size, color).Shrink(0)
 		}
 		i = j
 	}
@@ -238,7 +262,7 @@ func (s *State) keyChip(
 		activate := func() {
 			if editable {
 				s.startRecording(command, host)
-				s.bump()
+				s.Bump()
 			}
 		}
 
@@ -250,10 +274,10 @@ func (s *State) keyChip(
 				Cursor(input.CursorPointer).
 				OnHover(func(entered bool) {
 					st.hovered = entered
-					s.bump()
+					s.Bump()
 				}).
-				OnFocus(func(bool) { s.bump() }).
-				OnBlur(func() { s.bump() }).
+				OnFocus(func(bool) { s.Bump() }).
+				OnBlur(func() { s.Bump() }).
 				OnClick(func(*ui.InputEvent) { activate() }).
 				OnKeyDown(func(ev *ui.InputEvent) {
 					if ev.Key == input.KeyEnter || ev.Key == input.KeySpace {
@@ -278,7 +302,7 @@ func (s *State) keyChip(
 					return false
 				},
 			})
-		s.returnFocus(c, chipRef, tkey)
+		s.returnFocus(chipRef, tkey)
 
 		ink := semantic.Text.Default
 		if unbound {

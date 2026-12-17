@@ -60,9 +60,10 @@ type shelf struct {
 	takes takes
 	out   bool
 	dwell time.Duration
-	// menu is its own menu, and drag what it is dragged as whole: nil for
-	// none.
+	// menu is its own menu, drop handles items dropped onto the shelf, and
+	// drag is what it is dragged as whole: nil for none.
 	menu func(*components.Menu)
+	drop func(shellDrag)
 	drag shellDrag
 }
 
@@ -85,19 +86,15 @@ const laneRadius = 12
 
 // shelfView draws sh, keeping its state in st: list draws what it holds,
 // which scrolls, and foot what stands under it, each told how far the
-// shelf is out, to show their words as much. It returns what was dropped
-// on it.
-func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfState, k float32, hidden, animate bool, list, foot func(out float32)) (shellDrag, bool) {
+// shelf is out, to show their words as much.
+func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfState, k float32, hidden, animate bool, list, foot func(out float32)) {
 	paper, tail, pad, radius := sh.width, sh.tail, 10*k, laneRadius*k
 	ground, rim := semantic.Surface.Elevated, semantic.Border.Default
 	if sh.inset {
 		ground = semantic.Surface.Inset
 	}
 	reach := dropReach * k
-	zone, near, fromNear, droppedNear := s.reachFor(c, sh.key+"-reach", sh.takes)
-
-	var droppedOut shellDrag
-	var okOut bool
+	zone, near := s.reachFor(c, sh.key+"-reach", sh.takes, sh.drop)
 
 	renderBox := func(c *ui.Ctx, box ui.Handle) {
 		hovered := ui.Use(c, func() *bool { return new(bool) })
@@ -122,12 +119,7 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 		if sh.drag != nil {
 			s.dragFrom(c, box, sh.drag)
 		}
-		over, dropped, ok := s.dragOn(c, box, sh.takes)
-		if !ok && droppedNear {
-			dropped, ok = fromNear, true
-		}
-		droppedOut, okOut = dropped, ok
-		over = over || near
+		over := s.dragOn(c, box, sh.takes, sh.drop) || near
 		out := s.shelfOut(c, st, sh, hidden, *hovered, over)
 		lit := boolFloat(over)
 		out = followHandle(c, box, "out", out, components.MotionPanel, animate)
@@ -177,21 +169,12 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 					fade := 16 * k
 					sc := &st.scroll
 					ui.Box(c).W(ui.Pct(1)).MaxH(ui.Px(listMaxH)).Shrink(1).Body(func() {
-						listH := ui.Use(c, func() *ui.State[float32] { return ui.NewState[float32](0) })
-						area := pane.ScrollArea(c, sc, func(c *ui.Ctx) {
-							ui.Col(c).W(ui.Pct(1)).Gap(6 * k).OnLayout(func(b, _ geom.RectF) {
-								if h := float32(b.H); abs32(h-listH.Peek()) > 0.5 {
-									listH.Set(h)
-									s.markRelayout()
-								}
-							}).Body(func() { list(out) })
+						pane.ScrollArea(c, sc, func(c *ui.Ctx) {
+							ui.Col(c).W(ui.Pct(1)).Gap(6 * k).Body(func() { list(out) })
 						}, pane.ScrollAreaOpts{
 							Axes:      ui.ScrollVertical,
 							Scrollbar: themedScrollbar(semantic),
 						}).W(ui.Pct(1)).MaxH(ui.Px(listMaxH))
-						if measured := listH.Get(c); measured > 0 {
-							area.H(ui.Px(min(listMaxH, measured)))
-						}
 						ui.Box(c).Float().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
 							left := float32(r.X)
 							if right {
@@ -240,11 +223,10 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 			label.TranslateX(sh.offset)
 		}
 	}
-	return droppedOut, okOut
 }
 
 func (s *State) shelfOut(c *ui.Ctx, st *shelfState, sh shelf, hidden, hovered, over bool) float32 {
-	if hidden {
+	if hidden || s.OnDesk() {
 		st.open, st.hoverAt = false, time.Time{}
 		return 0
 	}
@@ -265,7 +247,7 @@ func (s *State) shelfOut(c *ui.Ctx, st *shelfState, sh shelf, hidden, hovered, o
 		st.hoverAt = now
 	}
 	if left := sh.dwell - now.Sub(st.hoverAt); left > 0 {
-		after(c, "dwell-"+sh.key, left)
+		c.WakeAfter(left)
 		return 0
 	}
 	st.open, st.hoverAt = true, time.Time{}
@@ -290,6 +272,7 @@ func shelfHint(c *ui.Ctx, semantic theme.Theme, txt string, centered bool, tail,
 			hint.Pad(ui.Edge{Top: 4 * k, Right: tail + pad, Bottom: 4 * k, Left: 4 * k})
 		}
 		if !animate {
+			jumpHandle(c, room, "appear", 1)
 			return
 		}
 		slot.mounted = true

@@ -13,7 +13,7 @@ import (
 // what floats over it among it: a press on what takes no focus, as a
 // pane's background, leaves it nowhere.
 func (s *State) FocusWithin(c *ui.Ctx) bool {
-	return s.rootRef.FocusWithin() || s.dockRef.FocusWithin()
+	return s.rootRef.FocusWithin()
 }
 
 // Typing reports whether a field of the shell is open for typing, or about
@@ -35,12 +35,14 @@ func (s *State) View(c *ui.Ctx) {
 	now := s.Colors.FrameNow(c)
 	s.syncClock(c, now)
 	semantic, changing := s.Colors.At(s.Settings, now)
-	s.requestNextFrame(c, "view-colors", changing)
+	if changing {
+		c.RequestFrame()
+	}
 	followWait := s.follow(now)
 	w, h := viewportSize(c)
 	layout := theme.DefaultLayout
 	rootRef := ui.UseRef(c)
-	root := ui.Box(c).Ref(rootRef).Fill().Bg(semantic.Surface.Background).Clip(ui.ClipRect).
+	root := ui.Box(c).Ref(rootRef).Fill().Bg(semantic.Surface.Background).
 		Input(ui.Input{
 			OnCapture: func(ev *ui.InputEvent) {
 				if ev == nil {
@@ -68,39 +70,62 @@ func (s *State) View(c *ui.Ctx) {
 		})
 	s.rootRef = rootRef
 	animate := s.animate(c)
-	s.field.drag, s.field.dragNext = s.field.dragNext, nil
-	at := s.viewAt(c, root, w, animate)
+	s.field.drag = activeShellDrag(c)
+	s.keepDesk()
+	viewCh, at, settled := s.viewSpring(c, root, w, animate)
+	viewClamped := viewCh.Clamp(c, 0, 1)
+	flying := !settled
+	hidden := s.OnDesk() && settled
 	root.Body(func() {
 		overlay.ProvideTooltipGroup(c, focus.HoverDelayOpts{OpenDelay: theme.TooltipDelay}, func() {
 			ui.Provide(c, ui.EnvFg(), semantic.Text.Default, func() {
 				components.Menus(c, semantic, s.Settings.DrawnMenus, func() {
-					hidden := at >= 0.999
 					room := fieldRoom{w - 2*s.laneRoom(), h, s.Settings.UIFontSize}
 					resized := !hidden && (room != s.field.room || s.field.resizing)
 					if resized {
 						s.field.resizing = true
 					}
-					fieldAnimate := animate && !s.field.hidden && !resized
-					look := buildStage(w, h, at, stageRect{W: w, H: h}, aside).Field
-					s.fieldView(c, semantic, look, s.laneRoom(), w-2*s.laneRoom(), h, hidden, fieldAnimate)
-					s.fieldLaneView(c, semantic, look, w, h, hidden, fieldAnimate)
+					fieldAnimate := animate && !s.field.hidden && !resized && settled
+					fieldLook := stageLook{Scale: 1, Shown: 1}
+					fieldStage := ui.Box(c).Float().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).PassThrough()
+					if s.OnDesk() || flying {
+						fieldStage = fieldStage.PassThroughSubtree()
+					}
+					if s.OnDesk() {
+						fieldStage = fieldStage.Disabled(true)
+					}
+					if flying {
+						fieldStage = fieldStage.BindTranslateX(ui.Lerp(c, 0, -aside.Shift*w, viewClamped))
+					} else if !hidden && at > 0.001 {
+						fieldStage = fieldStage.TranslateX(-at * aside.Shift * w)
+					}
+					fieldStage.Body(func() {
+						s.fieldView(c, semantic, fieldLook, s.laneRoom(), w-2*s.laneRoom(), h, hidden, fieldAnimate)
+						s.fieldLaneView(c, semantic, fieldLook, w, h, hidden, fieldAnimate)
+					})
 					s.laneView(c, semantic, w, h, hidden, fieldAnimate)
-					scene := buildStage(w, h, at, s.deskRest(w, h), aside)
-					if at > 0.001 {
+					rest := s.deskRest(w, h)
+					scene := buildStage(w, h, at, rest, aside)
+					if !hidden && (flying || at > 0.001) {
 						// The field darkens behind the desk coming up: a veil over it,
 						// so the field is not painted anew each frame of the way.
 						ui.Key(c, "veil", func() {
-							ui.Box(c).Float().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).PassThrough().
-								Bg(semantic.Surface.Background.ScaleAlpha(1 - scene.Field.Shown))
+							veil := ui.Box(c).Float().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).PassThrough().
+								Bg(semantic.Surface.Background)
+							if flying {
+								veil.BindOpacity(ui.Lerp(c, 0, aside.Dim, viewClamped))
+							} else {
+								veil.Opacity(1 - scene.Field.Shown)
+							}
 						})
 					}
 					ui.Key(c, "desk-view", func() {
-						s.deskView(c, semantic, layout, scene, w, h, animate)
+						s.deskView(c, semantic, layout, scene, rest, viewClamped, settled, w, h, animate)
 					})
 					components.Floating(c, func() {
-						if len(s.desk.columns) > 0 && s.view > 0.5 {
+						if len(s.desk.columns) > 0 && (s.OnDesk() || flying || at > 0.5) {
 							ui.Key(c, "dock", func() {
-								s.dock(c, semantic)
+								s.dock(c, semantic, viewClamped, flying)
 							})
 						}
 					})
@@ -109,7 +134,7 @@ func (s *State) View(c *ui.Ctx) {
 			})
 		})
 		if followWait > 0 {
-			after(c, "follow", followWait)
+			c.WakeAfter(followWait)
 		}
 	})
 	s.textFocused = c.FocusTakesText()

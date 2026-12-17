@@ -259,7 +259,7 @@ func flowLines(h Host, u *Unit, ts *State) *lineMotion {
 				extent, drawn = t.natural[k], t.rows[k]
 			} else {
 				drawn = t.columns[k]
-				if _, asked := t.in.lines.extentOf(1, k); !asked || !f.Knows(id) {
+				if _, asked := t.in.lines.ExtentOf(1, k); !asked || !f.Knows(id) {
 					ts.wide[id] = t.widths[k]
 				}
 				extent = ts.wide[id]

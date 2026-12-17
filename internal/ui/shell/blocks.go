@@ -88,7 +88,7 @@ func (s *State) blockHead(c *ui.Ctx, semantic theme.Theme, b block, fr stageFram
 				Access(ui.Access{Role: input.RoleButton, Label: b.name(), Actions: input.ActionPress})
 			if g == nil {
 				head = head.Bg(semantic.GhostElement.Background).
-					Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverSpring(animate))
+					Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
 			} else {
 				id := "group:" + g.ID
 				s.rowFill(c, semantic, head, id, animate)
@@ -96,11 +96,11 @@ func (s *State) blockHead(c *ui.Ctx, semantic theme.Theme, b block, fr stageFram
 					s.dragFrom(c, head, groupDrag{id: g.ID})
 				}
 				if !b.trashed && !g.Smart() {
-					over, dropped, ok := s.dropOn(c, semantic, head, filing(*g), animate)
-					if ok {
-						s.fileInto(*g, dropped)
-					}
-					s.springLoad(c, id, *g, over, fr.Rect)
+					gg := *g
+					over := s.dropOn(c, semantic, head, filing(gg), animate, func(dropped shellDrag) {
+						s.fileInto(gg, dropped)
+					})
+					s.springLoad(c, id, gg, over, fr.Rect)
 				}
 				if s.field.renaming != g.ID && !b.trashed {
 					gg := *g
@@ -242,7 +242,7 @@ func (s *State) rowFill(c *ui.Ctx, semantic theme.Theme, el ui.Handle, id string
 		el = el.Opacity(0.85)
 	}
 	if hasHover {
-		el.Interactive(ui.Style{}.Bg(components.Blend(hover, semantic.Accent.Tint, arrival)), components.HoverSpring(animate))
+		el.Interactive(ui.Style{}.Bg(components.Blend(hover, semantic.Accent.Tint, arrival)), components.HoverInSpring(animate))
 	}
 	s.rowPlace(c, el, id)
 }
@@ -271,10 +271,9 @@ func (s *State) groupRow(c *ui.Ctx, semantic theme.Theme, g GroupItem, fr stageF
 				s.rowFill(c, semantic, btn, id, animate)
 				// What is dropped on the row is filed in its group, not in the block's,
 				// and held there it goes into it.
-				over, dropped, ok := s.dropOn(c, semantic, btn, filing(g), animate)
-				if ok {
+				over := s.dropOn(c, semantic, btn, filing(g), animate, func(dropped shellDrag) {
 					s.fileInto(g, dropped)
-				}
+				})
 				s.springLoad(c, id, g, over, fr.Rect)
 				if !g.Inbox && s.field.renaming != g.ID {
 					s.dragFrom(c, btn, groupDrag{id: g.ID})

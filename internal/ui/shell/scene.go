@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"math"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
@@ -33,6 +34,7 @@ func (s *State) ShowDesk() {
 	s.onDesk = true
 	s.field.focus = false
 	s.desk.claim = s.ActiveColumn
+	s.actionDock.settle = components.ToolSettle{}
 	s.leaveSettings()
 }
 
@@ -40,6 +42,8 @@ func (s *State) ShowDesk() {
 func (s *State) ShowField() {
 	s.onDesk, s.field.rerank = false, true
 	s.field.focus = true
+	s.desk.wroteAt = time.Time{}
+	s.actionDock.settle = components.ToolSettle{}
 }
 
 // SearchCommands has the window go to the field, the pill set to name the
@@ -79,6 +83,8 @@ func (s *State) deskEscape(now time.Time) bool {
 func (s *State) returnToField() {
 	s.onDesk, s.field.rerank = false, true
 	s.field.quiet = true
+	s.desk.wroteAt = time.Time{}
+	s.actionDock.settle = components.ToolSettle{}
 }
 
 // ToggleField goes to the field from the desk, and back: arriving at the
@@ -92,17 +98,34 @@ func (s *State) ToggleField() {
 	s.ShowDesk()
 }
 
-// viewAt is how far the window is on its way to the desk this frame.
-func (s *State) viewAt(c *ui.Ctx, root ui.Handle, w float32, animate bool) float32 {
+// viewSpring returns the L1 GPU-driven transition progress [0..1] from Field (0)
+// to Desk (1), its current snapshot value, and whether it has settled at target.
+func (s *State) viewSpring(c *ui.Ctx, root ui.Handle, w float32, animate bool) (ui.Float, float32, bool) {
 	target := float32(0)
 	if s.OnDesk() {
 		target = 1
 	}
 	spec := components.Glide(components.MotionScene)
-	spec.SettleEps = 0.25 / float64(max(w, 1))
-	at := components.FollowSpec(c, handleAnimKey{node: root.Key(), name: "view"}, target, spec, animate)
+	eps := 0.05 / float64(max(w, 1))
+	spec.SettleEps = eps
+	spec.VelocityEps = eps * math.Sqrt(max(spec.Stiffness, 1))
+	if !animate {
+		spec.Instant = true
+	}
+	var ch ui.Float
+	var settled bool
+	ui.Key(c, handleAnimKey{node: root.Key(), name: "view"}, func() {
+		ch = ui.Spring(c, target, spec)
+		settled = !animate || (!ch.Active(c) && abs32(ch.Value()-target) <= float32(eps))
+		if !settled {
+			ui.OnSettle(c, ch, func() {
+				s.markDirty()
+			})
+		}
+	})
+	at := max(0, min(1, ch.Value()))
 	s.view = at
-	return at
+	return ch, at, settled
 }
 
 // deskRest is where the desk rests this frame: in the lane.
@@ -119,14 +142,38 @@ func (s *State) deskRest(w, h float32) stageRect {
 type deskFrame struct {
 	corner, width float32
 	edge          ui.Color
+	cornerCh, widthCh    ui.Float
+	edgeCh               ui.Float
+	geomBound, edgeBound bool
 }
 
 // leanDesk stands the desk where the scene says, and returns how it is
 // cut (deskView). Away from the desk, the desk takes no input but a press,
 // which brings it up, or opens a sheet when empty.
-func (s *State) leanDesk(area ui.Handle, semantic theme.Theme, look stageLook, upright float32) deskFrame {
+func (s *State) leanDesk(c *ui.Ctx, area ui.Handle, semantic theme.Theme, look stageLook, rest stageRect, viewCh ui.Float, w, h, upright float32, flying bool) deskFrame {
 	var frame deskFrame
-	if upright < 1 {
+	if flying {
+		vc := viewCh.Clamp(c, 0, 1)
+		k := s.Settings.UIFontSize / theme.DefaultUIFontSize
+		restScale := max(rest.W/max(w, 1), 0.01)
+		restOffX := rest.X + rest.W/2 - w/2
+		restOffY := rest.Y + rest.H/2 - h/2
+		scaleCh := ui.Lerp(c, restScale, 1, vc)
+		cornerScreenCh := ui.Lerp(c, laneRadius*k, 0, vc.Smoothstep(c, 1-deskSquaring, 1))
+		frame.cornerCh = ui.Div(c, cornerScreenCh, scaleCh)
+		frame.widthCh = ui.Recip(c, scaleCh)
+		frame.corner, frame.width = frame.cornerCh.Value(), frame.widthCh.Value()
+		frame.geomBound = true
+		if len(s.Open) > 0 {
+			frame.edge = semantic.Border.Default
+			frame.edgeCh = ui.Lerp(c, 1, 0, vc.Smoothstep(c, deskEdgeFull, 1-deskEdgeGone))
+			frame.edgeBound = true
+		}
+		area.TransformOrigin(0.5, 0.5).
+			BindScale(scaleCh).
+			BindTranslate(ui.Lerp(c, restOffX, 0, vc), ui.Lerp(c, restOffY, 0, vc)).
+			BindRadius(frame.cornerCh)
+	} else if upright < 1 {
 		k := s.Settings.UIFontSize / theme.DefaultUIFontSize
 		away, inv := 1-upright, 1/max(look.Scale, 0.01)
 		frame.corner, frame.width = deskCorner(k, away)*inv, inv

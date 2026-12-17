@@ -57,7 +57,7 @@ func (s *State) statsClear(c *ui.Ctx, semantic theme.Theme, size, lineH float32,
 				LineHeight: lineH / max(size, 1),
 			}).Fg(red.ScaleAlpha(0.8)).NoWrap()
 			if target >= 1 && away <= 0.5 {
-				lbl.Interactive(ui.Style{}.Fg(red), components.HoverSpring(animate))
+				lbl.Interactive(ui.Style{}.Fg(red), components.HoverInSpring(animate))
 			}
 		})
 		clearW, _ = measureText(c, 0, locales.ClearWord(), text.Style{Family: theme.UIFontFamily, Size: size})

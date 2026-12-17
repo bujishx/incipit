@@ -64,8 +64,9 @@ type stageState struct {
 // rate without rebuilding the view, and a stage scrolled out of sight
 // paints nothing and so plays nothing.
 func (s ShowcaseStage) View(c *ui.Ctx) {
-	animate := s.Animate && !c.Env().Preferences.ReduceMotion
 	ui.Key(c, s.Key, func() {
+		ui.Scope(c, func(c *ui.Ctx) {
+	animate := s.Animate && !c.Env().Preferences.ReduceMotion
 		state := ui.Use(c, func() *stageState { return &stageState{} })
 		state.boxRef = ui.UseRef(c)
 		state.rev = ui.Use(c, func() *ui.State[uint64] { return ui.NewState[uint64](0) })
@@ -88,8 +89,9 @@ func (s ShowcaseStage) View(c *ui.Ctx) {
 		box.Draw(func(p *ui.Canvas, rect geom.RectF) {
 			state.paint(p, rect, s, animate)
 		})
-		ui.Key(c, "stage-timer", func() {
-			ui.After(c, animate && state.wait > 0, state.wait, state.rev.Touch)
+			if animate && state.wait > 0 {
+				c.WakeAfter(state.wait)
+			}
 		})
 	})
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/caelyreth/incipit/locales"
 	"github.com/ekesti/etch"
 	"github.com/ekesti/etch/sys/input"
+	"github.com/ekesti/etch/sys/spelling"
 	"github.com/ekesti/etch/ui"
 )
 
@@ -116,15 +117,16 @@ func (a *AppState) commandState(id keymap.CommandID, label string) shell.VerbSta
 		state.Checked = a.Product.Presentation.Motion
 	case id == keymap.CheckSpelling:
 		state.Checked = a.optionOn(checkSpellingKey)
+		state.Enabled = spelling.Available()
 	case id == keymap.CheckGrammar:
 		state.Checked = a.optionOn(checkGrammarKey)
-		state.Enabled = a.optionOn(checkSpellingKey)
+		state.Enabled = spelling.Available() && a.optionOn(checkSpellingKey)
 	case id == keymap.CorrectSpelling:
 		state.Checked = a.optionOn(correctSpellingKey)
-		state.Enabled = a.optionOn(checkSpellingKey)
+		state.Enabled = spelling.Available() && a.optionOn(checkSpellingKey)
 	case id == keymap.PredictSpelling:
 		state.Checked = a.optionOn(predictSpellingKey)
-		state.Enabled = a.optionOn(checkSpellingKey)
+		state.Enabled = spelling.Available() && a.optionOn(checkSpellingKey)
 	}
 	// A sheet's information shown, its own command alone puts it away.
 	if a.exportWindow != nil || sh.InfoShown() && id != keymap.SheetInfo {

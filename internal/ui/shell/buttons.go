@@ -1,8 +1,6 @@
 package shell
 
 import (
-	"math"
-
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/ekesti/etch/sys/input"
@@ -70,7 +68,7 @@ func laneCircleButton(c *ui.Ctx, semantic theme.Theme, key string, icon componen
 		ink := components.Blend(semantic.Icon.Muted, semantic.Text.OnInverse, on)
 		rim := semantic.Border.Variant.ScaleAlpha(1 - on)
 		btn.Bg(ground).
-			Interactive(ui.Style{}.Bg(components.Blend(ground, semantic.GhostElement.Hover, 1)), components.HoverSpring(animate)).
+			Interactive(ui.Style{}.Bg(components.Blend(ground, semantic.GhostElement.Hover, 1)), components.HoverInSpring(animate)).
 			Border(ui.Border{Width: 1, Color: rim})
 		btn.Body(func() {
 			components.Icon(c, icon.SVG(), size/2, ink)
@@ -79,79 +77,34 @@ func laneCircleButton(c *ui.Ctx, semantic theme.Theme, key string, icon componen
 	return btn
 }
 
-type miniCloseSlot struct {
-	pressed bool
-	fired   bool
-	downX   float32
-	downY   float32
-}
-
 // miniCloseButton renders a compact round × icon button with a faded hover
 // fill, used on kept bookmarks and query ribbons.
 func (s *State) miniCloseButton(
 	c *ui.Ctx,
 	semantic theme.Theme,
-	key, label, tooltip string,
+	label, tooltip string,
 	size, glyph float32,
 	ink, hoverFill ui.Color,
 	animate bool,
 	onClick func(),
 ) ui.Handle {
-	slot := ui.Use(c, func() *miniCloseSlot { return &miniCloseSlot{} })
 	btn := ui.Box(c).Size(ui.Px(size), ui.Px(size)).Radius(size/2).
-		Align(ui.AlignCenter, ui.AlignCenter).PreserveFocus().Cursor(input.CursorPointer).
+		Align(ui.AlignCenter, ui.AlignCenter).Opaque().PreserveFocus().Cursor(input.CursorPointer).
 		Access(ui.Access{
 			Role:    input.RoleButton,
 			Label:   label,
 			Actions: input.ActionPress,
 		}).
-		Input(ui.Input{
-			Opaque:        true,
-			PreserveFocus: true,
-			OnPointerDown: func(ev *ui.InputEvent) {
-				if ev == nil || ev.Button != 0 {
-					return
-				}
-				slot.pressed = true
-				slot.fired = false
-				slot.downX, slot.downY = ev.WindowX, ev.WindowY
-				ev.SetCapture()
-				ev.PreventDefault()
-				ev.StopPropagation()
-			},
-			OnPointerUp: func(ev *ui.InputEvent) {
-				if !slot.pressed || ev == nil || ev.Button != 0 {
-					return
-				}
-				wasPressed := slot.pressed
-				slot.pressed = false
-				ev.ReleaseCapture()
-				ev.StopPropagation()
-				if wasPressed && math.Hypot(float64(ev.WindowX-slot.downX), float64(ev.WindowY-slot.downY)) <= 8 {
-					slot.fired = true
-					if onClick != nil {
-						onClick()
-					}
-					s.markDirty()
-				}
-			},
-			OnPointerCancel: func(*ui.InputEvent) {
-				slot.pressed = false
-			},
-		}).
 		OnClick(func(ev *ui.InputEvent) {
 			ev.StopPropagation()
-			if slot.fired {
-				slot.fired = false
-				return
-			}
 			if onClick != nil {
 				onClick()
 			}
+			s.markDirty()
 		})
 	components.Hint(c, semantic, btn, tooltip, "", components.HintAbove)
 	btn.Bg(hoverFill.WithAlpha(0)).
-		Interactive(ui.Style{}.Bg(hoverFill), components.HoverSpring(animate))
+		Interactive(ui.Style{}.Bg(hoverFill), components.HoverInSpring(animate))
 	btn.Body(func() {
 		components.Icon(c, components.IconClose.SVG(), glyph, ink)
 	})

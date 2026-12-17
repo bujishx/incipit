@@ -137,6 +137,13 @@ func (s *State) trayView(c *ui.Ctx, semantic theme.Theme, h, k float32, hidden, 
 	sh := shelf{
 		key: "tray", name: locales.Tray(), icon: components.IconTray, label: locales.SheetsInTray(), count: len(held), right: true,
 		width: desk.W, top: top, most: h - top - 24*k, fixed: true, inset: true, takes: takes{sheets: true},
+		drop: func(dropped shellDrag) {
+			if d, isSheet := dropped.(sheetDrag); isSheet && !d.tray {
+				in := s.carried(d)
+				s.field.picked = nil
+				s.toTray(in)
+			}
+		},
 	}
 	if len(held) > 0 {
 		sh.drag = trayDrag{}
@@ -148,7 +155,7 @@ func (s *State) trayView(c *ui.Ctx, semantic theme.Theme, h, k float32, hidden, 
 	}
 	inner := max(0, desk.W-2*10*k-12*k)
 	cols := max(1, min(2, int((inner+8*k)/(180*k+8*k))))
-	dropped, ok := s.shelfView(c, semantic, sh, &s.lane.tray, k, hidden, animate, func(out float32) {
+	s.shelfView(c, semantic, sh, &s.lane.tray, k, hidden, animate, func(out float32) {
 		for at := 0; at < len(held); at += cols {
 			ui.Key(c, at, func() {
 				ui.Row(c).W(ui.Pct(1)).Gap(8 * k).Align(ui.AlignStart, ui.AlignStretch).Body(func() {
@@ -166,11 +173,6 @@ func (s *State) trayView(c *ui.Ctx, semantic theme.Theme, h, k float32, hidden, 
 			})
 		}
 	})
-	if d, isSheet := dropped.(sheetDrag); ok && isSheet && !d.tray {
-		in := s.carried(d)
-		s.field.picked = nil
-		s.toTray(in)
-	}
 }
 
 func (s *State) trayCard(c *ui.Ctx, semantic theme.Theme, sh SheetItem, width, shown, k float32, animate bool) {
@@ -186,7 +188,7 @@ func (s *State) trayCard(c *ui.Ctx, semantic theme.Theme, sh SheetItem, width, s
 			Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
 			Interactive(ui.Style{}.
 				Bg(components.Blend(semantic.Surface.Page, semantic.GhostElement.Hover, 1)).
-				Border(ui.Border{Width: 1, Color: semantic.Border.Default}), components.HoverSpring(animate))
+				Border(ui.Border{Width: 1, Color: semantic.Border.Default}), components.HoverInSpring(animate))
 		if s.dragFrom(c, btn, sheetDrag{id: sh.ID, tray: true}) {
 			shown = 1
 		}

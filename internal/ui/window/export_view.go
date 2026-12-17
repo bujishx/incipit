@@ -62,7 +62,6 @@ func (a *AppState) exportView(c *ui.Ctx) {
 	if a == nil || a.Shell == nil {
 		return
 	}
-	components.ProvideReducedMotion(c, a.reduceMotion())
 	a.exportStateRev().Get(c)
 	job := a.exporting
 	if job == nil {
@@ -74,7 +73,8 @@ func (a *AppState) exportView(c *ui.Ctx) {
 	if changing {
 		c.RequestFrame()
 	}
-	theme.Provide(c, a.Shell.Settings, semantic, func() {
+	components.ProvideReducedMotion(c, a.reduceMotion(), func() {
+		theme.Provide(c, a.Shell.Settings, semantic, func() {
 		components.Menus(c, semantic, a.Shell.Settings.DrawnMenus, func() {
 			m := newExportMetrics(c)
 			ui.Col(c).
@@ -100,6 +100,7 @@ func (a *AppState) exportView(c *ui.Ctx) {
 					})
 					a.exportFoot(c, semantic, m, job, animate)
 				})
+			})
 		})
 	})
 }
@@ -267,7 +268,7 @@ func (a *AppState) exportPlace(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 				bdr = ui.Border{Width: 1.5, Color: semantic.Border.Focused}
 			}
 			button = button.Border(bdr).
-				Interactive(ui.Style{}.Bg(semantic.Element.Hover), components.HoverSpring(animate)).
+				Interactive(ui.Style{}.Bg(semantic.Element.Hover), components.HoverInSpring(animate)).
 				OnFocus(func(visible bool) { focused.Set(visible) }).
 				OnBlur(func() { focused.Set(false) }).
 				OnClick(func(*ui.InputEvent) { toggle() })
@@ -326,7 +327,7 @@ func (a *AppState) exportRow(c *ui.Ctx, semantic theme.Theme, m exportMetrics, j
 		if chosen {
 			row = row.Bg(semantic.Surface.Chosen)
 		} else {
-			row = row.Bg(ui.Transparent()).Interactive(ui.Style{}.Bg(semantic.Element.Hover), components.HoverSpring(animate))
+			row = row.Bg(ui.Transparent()).Interactive(ui.Style{}.Bg(semantic.Element.Hover), components.HoverInSpring(animate))
 		}
 		row.Body(func() {
 			components.Icon(c, fileIcon(f).SVG(), m.icon, fileInk(semantic, f)).Shrink(0)

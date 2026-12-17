@@ -132,14 +132,14 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 				})
 			}()
 		},
-		SystemDark: systheme.IsDark,
+		SystemDark: systheme.SystemIsDark,
 		Appearance: func(choice appsettings.ThemeChoice) {
 			if window == nil || window.IsDestroyed() {
 				return
 			}
 			systheme.SetSource(themeSource(choice))
 			settings := theme.DefaultSettings()
-			settings.Appearance = theme.Appearance(choice.Resolved(systheme.IsDark()))
+			settings.Appearance = theme.Appearance(choice.Resolved(systheme.SystemIsDark()))
 			_ = window.SetBackgroundColor(colorHex(settings.Semantic().Surface.Background))
 		},
 		FinishAsync: func(result onboarding.Result, done func(error)) {
@@ -191,7 +191,7 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 	first := appsettings.DefaultAppearance().Appearance
 	systheme.SetSource(themeSource(first))
 	settings := theme.DefaultSettings()
-	settings.Appearance = initialOnboardingAppearance(first, systheme.IsDark())
+	settings.Appearance = initialOnboardingAppearance(first, systheme.SystemIsDark())
 	view = ui.New(state.View)
 	var err error
 	window, err = etch.NewWindow(etch.WindowOptions{

@@ -103,6 +103,13 @@ func TrackSelection(c *ui.Ctx, list ui.Handle, style SelectionStyle, animate boo
 	list.Ref(track.listRef)
 	list.OnLayout(func(bounds, _ geom.RectF) {
 		track.list = bounds
+		if len(track.rowBounds) > len(track.observed) {
+			for k := range track.rowBounds {
+				if !track.observed[k] {
+					delete(track.rowBounds, k)
+				}
+			}
+		}
 	})
 	list.Draw(func(cv *ui.Canvas, rect geom.RectF) {
 		if now := cv.Now(); now > 0 {

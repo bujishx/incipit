@@ -213,13 +213,18 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 			},
 			OnChange: func(v string) {
 				s.field.words = v
-				s.spaceKey()
 				if strings.HasSuffix(s.field.words, " ") && strings.TrimSpace(s.field.words) != "" {
 					if s.takeConditions(s.field.words) {
 						s.setWords(s.field.words)
 					}
 				}
 				s.markDirty()
+					},
+					OnTextInput: func(ev *ui.InputEvent) {
+						if ev.Text == " " && s.interceptSpaceKey() {
+							ev.PreventDefault()
+							s.markDirty()
+						}
 			},
 			OnKeyDown: func(ev *ui.InputEvent) {
 				if s.pillKey(ev, slot.buf.Text()) {
@@ -305,7 +310,9 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 		}
 		needFrame = true
 	}
-	s.requestNextFrame(c, "pill-next", needFrame)
+		if needFrame {
+			c.RequestFrame()
+		}
 	pill.Input(ui.Input{
 		OnPointerDown: func(*ui.InputEvent) {
 			if !s.field.home {

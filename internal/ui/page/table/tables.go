@@ -107,14 +107,14 @@ type keptLine struct {
 }
 
 // extentOf is how a line is drawn: as laid out, or as its motion has it.
-func (lm *lineMotion) extentOf(axis, i int) (float32, bool) {
+func (lm *lineMotion) ExtentOf(axis, i int) (float32, bool) {
 	if lm == nil || i >= len(lm.extent[axis]) || lm.extent[axis][i] < 0 {
 		return 0, false
 	}
 	return lm.extent[axis][i], true
 }
 
-func (lm *lineMotion) offsetOf(axis, i int) float32 {
+func (lm *lineMotion) OffsetOf(axis, i int) float32 {
 	if lm == nil || i >= len(lm.offset[axis]) {
 		return 0
 	}
@@ -147,7 +147,7 @@ type lineRoom struct {
 }
 
 // apartAt is the room the carry opens before line at.
-func (in In) apartAt(rows bool, at int) float32 {
+func (in In) ApartAt(rows bool, at int) float32 {
 	room := float32(0)
 	for _, a := range in.apart {
 		if a.rows == rows && a.at == at {
@@ -159,14 +159,14 @@ func (in In) apartAt(rows bool, at int) float32 {
 
 // share is the share of its width a column is drawn at.
 func (in In) share(c int) float32 {
-	if e, ok := in.lines.extentOf(1, c); ok {
+	if e, ok := in.lines.ExtentOf(1, c); ok {
 		return e
 	}
 	return 1
 }
 
-// cell is a cell's box in its unit, as the grid is scrolled.
-func (t *Layout) cell(cc doc.CellCoord) text.Rect {
+// CellRect returns a cell's box in its unit, as the grid is scrolled.
+func (t *Layout) CellRect(cc doc.CellCoord) text.Rect {
 	return text.Rect{X: t.left - t.scroll + t.columns[cc.Column], Y: t.rows[cc.Row], W: t.widths[cc.Column], H: t.heights[cc.Row]}
 }
 
@@ -212,8 +212,6 @@ func (t *Layout) Cell(i int) doc.CellCoord {
 	return t.cells[i]
 }
 
-// CellRect returns the bounding rect of cell cc in unit coordinates.
-func (t *Layout) CellRect(cc doc.CellCoord) text.Rect { return t.cell(cc) }
 func (t *Layout) Widths() []float32                   { return t.widths }
 func (t *Layout) Heights() []float32                  { return t.heights }
 func (t *Layout) Rows() []float32                     { return t.rows }
@@ -225,9 +223,7 @@ func (t *Layout) Overflow() float32                   { return t.overflow }
 func (t *Layout) Header() bool { return t.header }
 func (t *Layout) Scroll() float32                     { return t.scroll }
 func (t *Layout) ColumnGap() text.Rect                { return t.columnGap }
-func (t *Layout) Parts(box text.Rect) []text.Rect     { return t.parts(box) }
 func (t *Layout) In() In                              { return t.in }
-func (t *Layout) Furthest() (int, int, bool)          { return t.furthest() }
 func (t *Layout) GoneCount(axis int) int              { return len(t.gone[axis]) }
 func (t *Layout) GoneRoom(axis, i int) (text.Rect, float32) {
 	return t.gone[axis][i].room, t.gone[axis][i].alpha
@@ -238,7 +234,4 @@ func (in In) Row() int                                   { return in.row }
 func (in In) RowRoom() float32                           { return in.rowRoom }
 func (in In) Column() int                                { return in.column }
 func (in In) ColumnRoom() float32                        { return in.columnRoom }
-func (in In) ApartAt(rows bool, at int) float32          { return in.apartAt(rows, at) }
 func (in In) Lines() *lineMotion                         { return in.lines }
-func (lm *lineMotion) ExtentOf(a, i int) (float32, bool) { return lm.extentOf(a, i) }
-func (lm *lineMotion) OffsetOf(a, i int) float32         { return lm.offsetOf(a, i) }

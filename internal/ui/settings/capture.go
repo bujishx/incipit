@@ -107,7 +107,7 @@ func (s *State) captureLine(c *ui.Ctx, semantic theme.Theme, line captureLine) {
 					if slot.live && !slot.canceling && slot.cancel != nil {
 						slot.canceling = true
 						slot.cancel()
-						s.bump()
+						s.Bump()
 					}
 				},
 			}).Input(ui.Input{
@@ -138,7 +138,7 @@ func (s *State) captureLine(c *ui.Ctx, semantic theme.Theme, line captureLine) {
 						}
 					}
 					ev.StopPropagation()
-					s.bump()
+					s.Bump()
 				},
 			})
 			if !slot.wasLive || !capRef.IsFocused() {
@@ -184,7 +184,7 @@ func (s *State) captureTrailing(c *ui.Ctx, semantic theme.Theme, state string, l
 			Action: func() {
 				if line.Live && action != nil {
 					action()
-					s.bump()
+					s.Bump()
 				}
 			},
 		}.View(c, semantic).PreserveFocus().Shrink(0)

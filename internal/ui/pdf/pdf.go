@@ -410,10 +410,15 @@ func (d *document) rawStream(dict string, data []byte) int {
 	return n
 }
 
+type subGlyphKey struct {
+	id  uint32
+	txt string
+}
+
 // fontSet is a font's glyphs, split into Type 3 fonts of 255 each.
 type fontSet struct {
 	font  *text.Font
-	codes map[uint32]glyphCode
+	codes map[subGlyphKey]glyphCode
 	subs  []*subFont
 }
 
@@ -433,11 +438,12 @@ type glyphCode struct {
 func (d *document) glyph(font *text.Font, id uint32, advance float32, txt string) (string, byte) {
 	fs := d.fonts[font]
 	if fs == nil {
-		fs = &fontSet{font: font, codes: map[uint32]glyphCode{}}
+		fs = &fontSet{font: font, codes: map[subGlyphKey]glyphCode{}}
 		d.fonts[font] = fs
 		d.order = append(d.order, fs)
 	}
-	gc, ok := fs.codes[id]
+	key := subGlyphKey{id: id, txt: txt}
+	gc, ok := fs.codes[key]
 	if !ok {
 		if len(fs.subs) == 0 || len(fs.subs[len(fs.subs)-1].glyphs) == 255 {
 			fs.subs = append(fs.subs, &subFont{name: fmt.Sprintf("T%d", d.fontCount()+1), obj: d.reserve()})
@@ -447,9 +453,7 @@ func (d *document) glyph(font *text.Font, id uint32, advance float32, txt string
 		sub.texts = append(sub.texts, txt)
 		sub.widths = append(sub.widths, advance)
 		gc = glyphCode{sub: len(fs.subs) - 1, code: byte(len(sub.glyphs))}
-		fs.codes[id] = gc
-	} else if sub := fs.subs[gc.sub]; sub.texts[gc.code-1] == "" && txt != "" {
-		sub.texts[gc.code-1] = txt
+		fs.codes[key] = gc
 	}
 	return fs.subs[gc.sub].name, gc.code
 }
@@ -799,6 +803,21 @@ func (d *document) drawPath(c *content, op RecordOp) {
 	}
 }
 
+func glyphLetterSpacing(lay *text.Layout, cl int) float32 {
+	tr := lay.Params.Style.LetterSpacing
+	if cl >= 0 {
+		for _, sp := range lay.Params.Spans {
+			if cl < sp.End {
+				if sp.LetterSpacing != 0 || sp.SpacingSet {
+					tr = sp.LetterSpacing
+				}
+				break
+			}
+		}
+	}
+	return tr
+}
+
 func (d *document) drawText(c *content, op RecordOp, scale float32, fonts map[string]bool) {
 	lay := op.TextLayout
 	if lay == nil || len(lay.Lines) == 0 {
@@ -813,20 +832,33 @@ func (d *document) drawText(c *content, op RecordOp, scale float32, fonts map[st
 	var pics []placedPic
 	c.b.WriteString("BT\n")
 	current := ""
+	var seenClusters map[int]bool
 	for li := range lay.Lines {
 		line := &lay.Lines[li]
+		clear(seenClusters)
 		for gi := range line.Glyphs {
 			g := line.Glyphs[gi]
 			if g.Object || g.Font == nil {
 				continue
 			}
 			cl := line.GlyphCluster(g)
-			txt := glyphText(lay, line, g)
 			col := glyphColor(op, cl)
 			if colorAlpha(col) <= 0 {
 				continue
 			}
-			name, code := d.glyph(g.Font, g.ID, g.Advance, txt)
+			txt := ""
+			if cl >= 0 && g.Runes > 0 && !seenClusters[cl] {
+				if seenClusters == nil {
+					seenClusters = make(map[int]bool, len(line.Glyphs))
+				}
+				seenClusters[cl] = true
+				txt = glyphText(lay, line, g)
+			}
+			adv := g.Advance
+			if tr := glyphLetterSpacing(lay, cl); tr != 0 && adv > tr {
+				adv -= tr
+			}
+			name, code := d.glyph(g.Font, g.ID, adv, txt)
 			if name != current {
 				// At its size, its glyphs drawn at it (setFont): a reader tells a
 				// space from a kern by it.

@@ -330,7 +330,6 @@ func (a *AppState) sheetsIn(place shell.Place) []library.Sheet {
 
 // Search is part of shell.Library: what the query finds in the notebook's
 // index, best first.
-func (a *AppState) Search(query string) shell.Found { return a.searchSheets(query) }
 
 // TrashedGroups is part of shell.Library.
 func (a *AppState) TrashedGroups() []shell.GroupItem {

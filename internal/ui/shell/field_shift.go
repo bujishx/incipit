@@ -146,7 +146,9 @@ func (s *State) shift(c *ui.Ctx, field ui.Handle, frames []stageFrame, f found, 
 		}
 		elapsed := s.frameNow(c).Sub(s.field.swapAt)
 		t = max(0, min(1, float32(elapsed)/float32(components.MotionScene)))
-		s.requestNextFrame(c, "field-swap", t < 1)
+		if t < 1 {
+			c.RequestFrame()
+		}
 	case animate:
 		// A change of the query glides on a spring, which the cards follow
 		// as it goes: unhurried, and never past their places.

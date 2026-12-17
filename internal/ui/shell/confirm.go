@@ -46,7 +46,7 @@ func dangerTone(
 		OnFocus(func(visible bool) { focused.Set(visible) }).
 		OnBlur(func() { focused.Set(false) })
 	if !keyed {
-		btn.Interactive(ui.Style{}.Bg(components.Blend(hoverGround, danger.Background, amount)), components.HoverSpring(animate))
+		btn.Interactive(ui.Style{}.Bg(components.Blend(hoverGround, danger.Background, amount)), components.HoverInSpring(animate))
 	}
 	return amount, danger.Foreground
 }
@@ -73,7 +73,7 @@ func (s *State) armed(c *ui.Ctx, key string) bool {
 		s.disarm()
 		return false
 	}
-	after(c, "arm-"+key, left)
+	c.WakeAfter(left)
 	return true
 }
 

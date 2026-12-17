@@ -67,9 +67,6 @@ type ToolbarBindings struct {
 type State struct {
 	// rootRef is the shell's outermost element ref, for where the focus is.
 	rootRef *ui.Ref
-	// dockRef is the writing actions ref, which float over the window
-	// outside root (components.Floating).
-	dockRef *ui.Ref
 
 	Appearance settings.PresentationState
 	Settings   theme.Settings

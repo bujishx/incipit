@@ -363,6 +363,7 @@ func (s *State) View(c *ui.Ctx) {
 	if s.turned.IsZero() {
 		s.turned = now
 	}
+	colorNow := s.colors.FrameNow(c)
 	settings := s.settings()
 	target := settings.Semantic()
 	animate := components.MotionEnabled(c, true)
@@ -370,9 +371,9 @@ func (s *State) View(c *ui.Ctx) {
 		s.colors.Jump(target)
 		s.placed = true
 	} else {
-		s.colors.Retarget(target, now)
+		s.colors.Retarget(target, colorNow)
 	}
-	semantic, changing := s.colors.At(settings, now)
+	semantic, changing := s.colors.At(settings, colorNow)
 	if changing {
 		s.needAnim = true
 	}

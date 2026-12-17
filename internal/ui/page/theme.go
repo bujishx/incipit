@@ -93,11 +93,11 @@ func Theme(t theme.Theme) present.Theme {
 		// An inline prediction reads as text not yet written.
 		profile.GroupSuggestion: {Set: present.SetColor, Color: pack(t.Text.Muted)},
 
-		vocab.GroupPairMatch: {Set: present.SetBackground, Background: pack(mulAlpha(t.Families[t.AccentFamily].Surface, 0.60))},
+		vocab.GroupPairMatch: {Set: present.SetBackground, Background: pack(t.Families[t.AccentFamily].Surface.ScaleAlpha(0.60))},
 		vocab.GroupScope: {Set: present.SetLine | present.SetLineColor, Line: present.LineUnder,
 			LineColor: pack(t.Families[t.AccentFamily].Muted)},
 		vocab.GroupPulse: {Set: present.SetBackground | present.SetLine | present.SetLineColor | present.SetOutline,
-			Background: pack(mulAlpha(t.Families[theme.Life].Surface, 0.65)), Line: present.LineUnder,
+			Background: pack(t.Families[theme.Life].Surface.ScaleAlpha(0.65)), Line: present.LineUnder,
 			LineColor: pack(t.Families[theme.Life].Foreground), Outline: pack(t.Families[theme.Life].Foreground)},
 	}
 	// A find's matches are underlined in Regolith, quietly; the one the
@@ -156,7 +156,7 @@ func styleColor(s present.Style) ui.Color {
 	}
 	c := unpack(s.Color)
 	if s.Opacity < 1 {
-		c = mulAlpha(c, s.Opacity)
+		c = c.ScaleAlpha(s.Opacity)
 	}
 	return c
 }

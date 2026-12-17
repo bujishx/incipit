@@ -19,7 +19,7 @@ func (Kind) Paint(h Host, p components.VectorPainter, u *Unit, ux, uy float32) f
 	if t == nil {
 		return 0
 	}
-	for _, Part := range t.parts(u.Box) {
+	for _, Part := range t.Parts(u.Box) {
 		Part.X += ux
 		Part.Y += uy
 		t.paintGrid(h, p, Part, u.Frame, ux, uy, true, true)
@@ -72,7 +72,7 @@ func paintGone(h Host, p components.VectorPainter, rows bool, g goneRoom, room t
 
 // furthest is the line gliding furthest from its place, over those
 // gliding with it; false while none glides.
-func (t *Layout) furthest() (axis, index int, ok bool) {
+func (t *Layout) Furthest() (axis, index int, ok bool) {
 	lm := t.in.lines
 	if lm == nil {
 		return 0, 0, false
@@ -138,7 +138,7 @@ func (Kind) Cover(u *Unit, s *Surface) (text.Rect, bool) {
 	if t == nil || s.Index >= len(t.cells) || t.cells[s.Index].Row < 0 {
 		return text.Rect{}, false
 	}
-	return t.cell(t.cells[s.Index]), true
+	return t.CellRect(t.cells[s.Index]), true
 }
 
 // tableScroll is how far a table wider than its room is scrolled across:

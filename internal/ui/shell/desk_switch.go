@@ -359,7 +359,7 @@ func (s *State) switcherView(c *ui.Ctx, semantic theme.Theme, width, list float3
 			// The lists follow what is written once it pauses, or at once
 			// when it is cleared.
 			if wait := switchPause - s.frameNow(c).Sub(sw.typed); wait > 0 && strings.TrimSpace(sw.query) != "" {
-				after(c, "desk-switch-wait", wait)
+				c.WakeAfter(wait)
 			} else {
 				s.applySwitchQuery()
 			}

@@ -209,7 +209,7 @@ func (s *State) actionsButton(c *ui.Ctx, semantic theme.Theme, acts []fieldActio
 	open := followHandle(c, end, "open", boolFloat(s.field.acting), components.MotionQuick, animate)
 	face := max(float32(0), pillH-2*(pillBorder+pad))
 	end.Body(func() {
-		hover := end.HoverFloat(components.HoverSpring(animate))
+		hover := end.HoverFloat(components.HoverInSpring(animate))
 		restBg := components.Blend(semantic.GhostElement.Background, semantic.Surface.Chosen, open)
 		ui.Row(c).Size(ui.Px(face), ui.Px(face)).Shrink(0).Radius(face/2).
 			Align(ui.AlignCenter, ui.AlignCenter).Justify(ui.AlignCenter).PassThrough().
@@ -217,12 +217,7 @@ func (s *State) actionsButton(c *ui.Ctx, semantic theme.Theme, acts []fieldActio
 			Body(func() {
 				if creates {
 					restInk := components.Blend(semantic.Icon.Muted, semantic.Icon.Default, open)
-					ui.Box(c).Size(ui.Px(face*0.5), ui.Px(face*0.5)).Body(func() {
-						components.Icon(c, components.IconPlus.SVG(), face*0.5, restInk).
-							Float().Pos(0, 0).BindOpacity(ui.Lerp(c, 1, 0, hover))
-						components.Icon(c, components.IconPlus.SVG(), face*0.5, semantic.Icon.Default).
-							Float().Pos(0, 0).BindOpacity(hover)
-					})
+					components.Icon(c, components.IconPlus.SVG(), face*0.5, ui.Mix(c, restInk, semantic.Icon.Default, hover))
 					return
 				}
 				ink := components.Blend(semantic.Icon.Muted, semantic.Icon.Default, open)
@@ -255,7 +250,7 @@ func (s *State) actionsView(c *ui.Ctx, semantic theme.Theme, acts []fieldAction,
 	if standing && !s.field.acting {
 		box.Opacity(1 - s.field.told)
 		if s.field.told > 0.5 {
-			box.PassThrough()
+			box.PassThroughSubtree()
 		}
 	}
 	box.Body(func() {

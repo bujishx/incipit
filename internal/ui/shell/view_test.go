@@ -213,6 +213,16 @@ func TestFloatingToolbarShowsLiveCommandBindingInTooltip(t *testing.T) {
 	}
 }
 
+func deskMotionProgress(tester *shellTester, state *State, w float32) float32 {
+	shift := aside.Shift * w
+	for _, n := range tester.tv.View().Dev().TreeSnapshot() {
+		if n.Label == locales.Field() && shift > 0 {
+			return (state.laneRoom() - float32(n.ScreenBounds.X)) / shift
+		}
+	}
+	return state.view
+}
+
 func TestShellMotionTurnsAroundSmoothlyWhenInterrupted(t *testing.T) {
 	t.Parallel()
 	state := openState()
@@ -221,14 +231,17 @@ func TestShellMotionTurnsAroundSmoothlyWhenInterrupted(t *testing.T) {
 	state.ShowField()
 	tester.Frame()
 	tester.Advance(90 * time.Millisecond)
-	before := state.view
+	before := deskMotionProgress(tester, state, 1260)
 	tester.Advance(16 * time.Millisecond)
-	at := state.view
+	at := deskMotionProgress(tester, state, 1260)
 	closing := at - before
+	if closing >= -0.005 {
+		t.Fatalf("scene did not move toward field before interruption: before=%v at=%v", before, at)
+	}
 	state.ShowDesk()
 	tester.Frame()
 	tester.Advance(16 * time.Millisecond)
-	after := state.view
+	after := deskMotionProgress(tester, state, 1260)
 	if step := after - at; step < closing*1.5-0.002 || step > -closing*0.5+0.002 {
 		t.Fatalf("scene: frames moved %v then %v after turning back, want the motion carried on", closing, step)
 	}
@@ -357,7 +370,15 @@ func TestFieldDeskTransitionLifecycle(t *testing.T) {
 	state, library := libraryState()
 	library.extraSheets = 30
 	library.desk = state
-	state.Sheet = func(c *ui.Ctx, page Page, _ SheetFrame) {
+	var wantLayoutW float32
+	state.Sheet = func(c *ui.Ctx, page Page, frame SheetFrame) {
+		if frame.LayoutWidth > 0 {
+			if wantLayoutW == 0 {
+				wantLayoutW = frame.LayoutWidth
+			} else if abs32(frame.LayoutWidth-wantLayoutW) > 0.01 {
+				t.Errorf("SheetFrame.LayoutWidth changed during Field<->Desk transition: got %.2f, want %.2f", frame.LayoutWidth, wantLayoutW)
+			}
+		}
 		ui.Text(c, "Body of "+page.Title, ui.TextStyle{})
 	}
 	state.Open = nil

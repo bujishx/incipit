@@ -147,7 +147,7 @@ func (s *State) changedKeys(c *ui.Ctx, semantic theme.Theme) {
 				for _, command := range changed {
 					s.apply(appsettings.ResetBinding(command))
 				}
-				s.bump()
+				s.Bump()
 			},
 		}.View(c, semantic)
 	})
@@ -182,7 +182,7 @@ func (s *State) shortcutRow(
 			Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0)).
 			OnHover(func(entered bool) {
 				*hovered = entered
-				s.bump()
+				s.Bump()
 			})
 
 		swap := func(key string, grow float32, content func()) {
@@ -260,7 +260,7 @@ func (s *State) shortcutActions(
 				IconColor: semantic.Icon.Muted,
 				Action: func() {
 					s.apply(appsettings.Unbind(command))
-					s.bump()
+					s.Bump()
 				},
 			}.View(c, semantic).Opacity(hover)
 		}
@@ -272,7 +272,7 @@ func (s *State) shortcutActions(
 				IconColor: semantic.Icon.Muted,
 				Action: func() {
 					s.apply(appsettings.ResetBinding(command))
-					s.bump()
+					s.Bump()
 				},
 			}.View(c, semantic)
 		}
@@ -293,7 +293,7 @@ func (s *State) shortcutKeys(c *ui.Ctx, semantic theme.Theme, shortcut appsettin
 
 	activate := func() {
 		s.startRecording(shortcut.Command, host)
-		s.bump()
+		s.Bump()
 	}
 
 	button := ui.Row(c).
@@ -318,9 +318,9 @@ func (s *State) shortcutKeys(c *ui.Ctx, semantic theme.Theme, shortcut appsettin
 		PadXY(theme.Space04.DIPs(scale), 0).
 		Radius(metrics.Radius).
 		Border(ui.Border{Width: 1, Color: semantic.Border.Focused.ScaleAlpha(ring)}).
-		Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverSpring(animate)).
-		OnFocus(func(bool) { s.bump() }).
-		OnBlur(func() { s.bump() }).
+		Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate)).
+		OnFocus(func(bool) { s.Bump() }).
+		OnBlur(func() { s.Bump() }).
 		OnClick(func(*ui.InputEvent) { activate() }).
 		OnKeyDown(func(ev *ui.InputEvent) {
 			if ev.Key == input.KeyEnter || ev.Key == input.KeySpace {
@@ -349,7 +349,7 @@ func (s *State) shortcutKeys(c *ui.Ctx, semantic theme.Theme, shortcut appsettin
 			})
 		}
 	})
-	s.returnFocus(c, btnRef, tkey)
+	s.returnFocus(btnRef, tkey)
 }
 
 // keysHeight is how tall a row's keys stand, and the capture line that
@@ -410,7 +410,7 @@ func (s *State) policyBadge(c *ui.Ctx, semantic theme.Theme, shortcut appsetting
 		}).
 		Focusable().Cursor(input.CursorPointer).
 		Bg(semantic.Surface.Inset).
-		Interactive(ui.Style{}.Bg(components.Blend(semantic.Surface.Inset, semantic.Accent.Hint, 1)), components.HoverSpring(animate)).
+		Interactive(ui.Style{}.Bg(components.Blend(semantic.Surface.Inset, semantic.Accent.Hint, 1)), components.HoverInSpring(animate)).
 		OnClick(func(*ui.InputEvent) { activate() }).
 		OnKeyDown(func(ev *ui.InputEvent) {
 			if ev.Key == input.KeyEnter || ev.Key == input.KeySpace {

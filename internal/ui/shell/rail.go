@@ -68,6 +68,7 @@ type railSpec struct {
 	offset         float32
 	top, bottom    float32
 	count, current int
+	disabled       bool
 	cardWidth      float32 // 0 defaults to railCard*k
 	label          func(int) string
 	tickWidth      func(int) float32
@@ -87,8 +88,11 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 	}
 	ui.Key(c, spec.key, func() {
 	strip := ui.Box(c).Float().InsetLeft(0).InsetTop(top).H(ui.Px(bottom - top)).
-		Access(ui.Access{Role: input.RoleGroup, Label: locales.Contents()}).
-		Input(ui.Input{
+			Access(ui.Access{Role: input.RoleGroup, Label: locales.Contents()})
+		if spec.disabled {
+			spec.state.over = false
+		} else {
+			strip.Input(ui.Input{
 			OnPointerHover: func(entered bool, ev *ui.InputEvent) {
 				spec.state.over = entered
 				if entered && ev != nil {
@@ -104,6 +108,7 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 				}
 			},
 		})
+		}
 	if spec.width > 0 {
 		strip.W(ui.Px(spec.width))
 	} else {
@@ -208,7 +213,7 @@ func (s *State) contentsRail(c *ui.Ctx, semantic theme.Theme, mid, top, bottom, 
 	}, k, animate)
 }
 
-func (s *State) pageRail(c *ui.Ctx, semantic theme.Theme, column string, colW, textLeft, topBound, bottomBound, k float32, animate bool) {
+func (s *State) pageRail(c *ui.Ctx, semantic theme.Theme, column string, colW, textLeft, topBound, bottomBound, k float32, interactive, animate bool) {
 	items := s.Outline
 	if len(items) < 2 || textLeft < 28*k {
 		return
@@ -225,7 +230,7 @@ func (s *State) pageRail(c *ui.Ctx, semantic theme.Theme, column string, colW, t
 	s.drawRail(c, semantic, railSpec{
 		key: "page-outline-rail", state: &s.desk.rail,
 		left: left, width: stripW, top: topBound, bottom: bottomBound,
-		count: len(items), current: s.OutlineCurrent,
+		count: len(items), current: s.OutlineCurrent, disabled: !interactive,
 		cardWidth: min(railCard*k, max(120*k, colW-(left+(railLong+12)*k)-16*k)),
 		label:     func(i int) string { return items[i].Title },
 		tickWidth: func(i int) float32 {

@@ -7,7 +7,6 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/gfx/geom"
 	"github.com/ekesti/etch/kit/pane"
 	"github.com/ekesti/etch/ui"
 )
@@ -34,31 +33,10 @@ func themedScrollbar(semantic theme.Theme) pane.ScrollbarStyle {
 
 // autoScrollArea wraps pane.ScrollArea so vertical lists shrink-wrap content up to maxH.
 func autoScrollArea(c *ui.Ctx, sc *ui.ScrollState, semantic theme.Theme, maxH float32, body func(*ui.Ctx)) {
-	listH := ui.Use(c, func() *ui.State[float32] { return ui.NewState[float32](0) })
-	area := pane.ScrollArea(c, sc, func(c *ui.Ctx) {
-		ui.Box(c).W(ui.Pct(1)).OnLayout(func(b, _ geom.RectF) {
-			if h := float32(b.H); abs32(h-listH.Peek()) > 0.5 {
-				listH.Set(h)
-			}
-		}).Body(func() {
-			if body != nil {
-				body(c)
-			}
-		})
-	}, pane.ScrollAreaOpts{
+	pane.ScrollArea(c, sc, body, pane.ScrollAreaOpts{
 		Axes:      ui.ScrollVertical,
 		Scrollbar: themedScrollbar(semantic),
 	}).W(ui.Pct(1)).MaxH(ui.Px(maxH))
-	if measured := listH.Get(c); measured > 0 {
-		area.H(ui.Px(min(maxH, measured)))
-	}
-}
-
-func abs32(x float32) float32 {
-	if x < 0 {
-		return -x
-	}
-	return x
 }
 
 // Section is one section of the settings, as a card shows it.

@@ -65,16 +65,24 @@ func (s Segmented) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 
 				parts.RenderItems(func(c *ui.Ctx, h ui.Handle, idx int, st nav.SegmentedItemState) {
 					option := s.Options[idx]
+					borderCol := ui.Transparent()
+					if st.FocusVisible {
+						borderCol = semantic.Border.Focused
+					}
+					isSel := option.Selected || st.Selected
 					h = h.PreserveFocus().
 						H(ui.Px(metrics.Height-4*scale/theme.DefaultUIFontSize)).
 						MinW(ui.Px(0)).
 						PadXY(theme.Space08.DIPs(scale), 0).
 						Radius(metrics.InnerRadius).
-						Border(ui.Border{Width: 1, Color: ui.Transparent()}).
+						Border(ui.Border{Width: 1, Color: borderCol}).
 						Align(ui.AlignCenter, ui.AlignCenter)
+					if isSel && !parts.HasIndicator {
+						h = h.Bg(semantic.Surface.Inverse)
+					}
 
 					textColor := semantic.Text.Muted
-					if option.Selected || st.Selected {
+					if isSel {
 						textColor = semantic.Text.OnInverse
 					}
 					if option.Icon != "" {

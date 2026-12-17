@@ -306,7 +306,7 @@ func (s *State) fontPickerPanel(
 		s.chooseCustomFont(picked.family)
 		s.fontPicker.open = false
 		pop.Close()
-		s.bump()
+		s.Bump()
 	}
 
 	handleKey := func(ev *ui.InputEvent) {
@@ -321,7 +321,7 @@ func (s *State) fontPickerPanel(
 				revSt.Touch()
 			}
 			ev.StopPropagation()
-			s.bump()
+			s.Bump()
 		case input.KeyUp:
 			if ev.Mods != 0 {
 				return
@@ -332,7 +332,7 @@ func (s *State) fontPickerPanel(
 				revSt.Touch()
 			}
 			ev.StopPropagation()
-			s.bump()
+			s.Bump()
 		case input.KeyEnter:
 			if ev.Mods != 0 {
 				return
@@ -364,7 +364,7 @@ func (s *State) fontPickerPanel(
 				Changed: func() {
 					s.fontPicker.active = 0
 					revSt.Touch()
-					s.bump()
+					s.Bump()
 				},
 			}.View(c, semantic)
 
@@ -402,7 +402,7 @@ func (s *State) fontPickerOption(
 		s.chooseCustomFont(item.family)
 		s.fontPicker.open = false
 		pop.Close()
-		s.bump()
+		s.Bump()
 	}
 	states := input.AccessFocusable
 	if item.selected {
@@ -438,7 +438,7 @@ func (s *State) fontPickerOption(
 		case highlighted:
 			row = row.Bg(semantic.GhostElement.Hover)
 		default:
-			row = row.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverSpring(animate))
+			row = row.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
 		}
 		if highlighted && s.fontPicker.revealActive {
 			s.fontPicker.revealActive = false

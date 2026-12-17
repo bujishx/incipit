@@ -459,3 +459,66 @@ func TestGlyphOutliningSafetyErrorsOnBlankTextAndAllowsEmptyDoc(t *testing.T) {
 		t.Fatalf("whitespace-only document Lay failed: %v", err)
 	}
 }
+
+func TestMultiGlyphClusterAndTrackingKeepExactToUnicodeAndWidths(t *testing.T) {
+	t.Parallel()
+	fakeFont := &text.Font{Size: 16}
+	runes := []rune("a\u0301\u0301")
+	lay := &text.Layout{
+		Params: text.Params{
+			Text:  string(runes),
+			Style: text.Style{Size: 16, LetterSpacing: 2},
+		},
+		Runes: runes,
+		Lines: []text.Line{{
+			Start: 0,
+			End:   len(runes),
+			Glyphs: []text.Glyph{
+				{Font: fakeFont, ID: 10, Size: 16, X: 0, Advance: 12, Cluster: 0, Runes: 2},
+				{Font: fakeFont, ID: 20, Size: 16, X: 10, Advance: 6, Cluster: 0, Runes: 2},
+				{Font: fakeFont, ID: 20, Size: 16, X: 16, Advance: 6, Cluster: 2, Runes: 1},
+			},
+		}},
+		Width:  24,
+		Height: 20,
+	}
+	rec := NewRecorder()
+	rec.DrawText(0, 16, lay, ui.RGBA(0, 0, 0, 1))
+	dr := &Drawing{Width: 100, Height: 40, Recorder: rec}
+	stubOutline := func(_ *text.Font, _ uint32) []text.PathSeg {
+		return []text.PathSeg{
+			{Op: text.PathMove, Pts: [3][2]float32{{0, 0}}},
+			{Op: text.PathLine, Pts: [3][2]float32{{4, 0}}},
+			{Op: text.PathLine, Pts: [3][2]float32{{4, -8}}},
+			{Op: text.PathClose},
+		}
+	}
+	l, err := layWithOutline(dr, Options{Page: A4}, stubOutline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := newDocument(l)
+	doc.page(l.parts(0))
+	fs := doc.fonts[fakeFont]
+	if fs == nil || len(fs.subs) != 1 {
+		t.Fatalf("unexpected fontSet: %+v", fs)
+	}
+	sub := fs.subs[0]
+	wantTexts := []string{"a\u0301", "", "\u0301"}
+	wantWidths := []float32{10, 4, 4}
+	if len(sub.texts) != len(wantTexts) {
+		t.Fatalf("sub.texts = %#v, want %#v", sub.texts, wantTexts)
+	}
+	for i := range wantTexts {
+		if sub.texts[i] != wantTexts[i] {
+			t.Fatalf("sub.texts[%d] = %q, want %q", i, sub.texts[i], wantTexts[i])
+		}
+		if sub.widths[i] != wantWidths[i] {
+			t.Fatalf("sub.widths[%d] = %v, want %v", i, sub.widths[i], wantWidths[i])
+		}
+	}
+	cmap := toUnicode(sub)
+	if strings.Count(cmap, "<00610301>") != 1 || !strings.Contains(cmap, "<03> <0301>") || strings.Contains(cmap, "<02>") {
+		t.Fatalf("unexpected ToUnicode CMap:\n%s", cmap)
+	}
+}

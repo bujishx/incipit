@@ -152,17 +152,15 @@ func gapBetween(a, aLen, b, bLen float32) float32 {
 	return max(0, max(b-(a+aLen), a-(b+bLen)))
 }
 
-// spaceKey takes Space back from the pill's words, where the input wrote
-// it, while the keys are on a group or a sheet, and selects it or lets it
-// go, where it can be: the input shows no key that writes text before it
-// does.
-func (s *State) spaceKey() {
-	filed := strings.HasPrefix(s.field.chosen, "group:") || strings.HasPrefix(s.field.chosen, "sheet:")
-	if s.field.words == s.field.wordsBefore+" " && filed {
+// interceptSpaceKey toggles selection when Space is pressed while keyboard
+// navigation rests on a group or sheet row, consuming the text input before
+// the pill's buffer is mutated.
+func (s *State) interceptSpaceKey() bool {
+	if strings.HasPrefix(s.field.chosen, "group:") || strings.HasPrefix(s.field.chosen, "sheet:") {
 		s.pickToggle(s.field.chosen)
-		s.setWords(s.field.wordsBefore)
+		return true
 	}
-	s.field.wordsBefore = s.field.words
+	return false
 }
 
 // fieldKey is what a key does to the field from the pill, before the pill

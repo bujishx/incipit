@@ -37,14 +37,10 @@ func (n *NoticeCenter) View(c *ui.Ctx, semantic theme.Theme, animate bool, botto
 			ui.Scope(c, func(c *ui.Ctx) {
 				n.stateRev().Get(c)
 				now := time.Unix(0, 0).Add(c.Now())
-				nextDelay, nextTimerKey, snapshot := n.stepEntries(now, animate)
+				nextDelay, hasTimer, snapshot := n.stepEntries(now, animate)
 
-				if nextTimerKey != "" {
-					ui.Key(c, nextTimerKey, func() {
-						ui.After(c, true, nextDelay, func() {
-							n.bump()
-						})
-					})
+				if hasTimer {
+					c.WakeAfter(nextDelay)
 				}
 				if len(snapshot) == 0 {
 					return
@@ -75,15 +71,29 @@ func (n *NoticeCenter) View(c *ui.Ctx, semantic theme.Theme, animate bool, botto
 		})
 }
 
-func (n *NoticeCenter) stepEntries(now time.Time, animate bool) (time.Duration, string, []noticeEntry) {
+func (n *NoticeCenter) stepEntries(now time.Time, animate bool) (time.Duration, bool, []noticeEntry) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
 	var dt time.Duration
-	if !n.lastNow.IsZero() && now.After(n.lastNow) {
+	if len(n.entries) > 0 && !n.lastNow.IsZero() && now.After(n.lastNow) {
 		dt = now.Sub(n.lastNow)
 	}
 	n.lastNow = now
+
+	if dt > 0 && !n.hovered {
+		for i := range n.entries {
+			e := &n.entries[i]
+			if e.exiting || e.notice.Sticky {
+				continue
+			}
+			e.elapsed += dt
+			if e.elapsed >= e.notice.Kind.shown() {
+				e.exiting = true
+				e.exitAt = now
+			}
+		}
+	}
 
 	pending := n.pending
 	n.pending = nil
@@ -107,45 +117,23 @@ func (n *NoticeCenter) stepEntries(now time.Time, animate bool) (time.Duration, 
 		}
 	}
 
-	if dt > 0 && !n.hovered {
-		for i := range n.entries {
-			e := &n.entries[i]
-			if e.exiting || e.notice.Sticky {
-				continue
-			}
-			e.elapsed += dt
-			if e.elapsed >= e.notice.Kind.shown() {
-				e.exiting = true
-				e.exitAt = now
-			}
-		}
-	}
-
 	const exitCleanup = components.MotionNormal + 50*time.Millisecond
 	var soonest time.Duration
-	var soonestKey string
+	var hasTimer bool
 	kept := n.entries[:0]
 	for _, e := range n.entries {
 		if e.exiting {
 			if !animate || now.Sub(e.exitAt) >= exitCleanup {
 				continue
 			}
-			rem := exitCleanup - now.Sub(e.exitAt)
-			if rem < 0 {
-				rem = 0
-			}
-			if soonestKey == "" || rem < soonest {
-				soonest = rem
-				soonestKey = fmt.Sprintf("notice-exit-%d", e.seq)
+			rem := max(exitCleanup-now.Sub(e.exitAt), 0)
+			if !hasTimer || rem < soonest {
+				soonest, hasTimer = rem, true
 			}
 		} else if !e.notice.Sticky && !n.hovered {
-			rem := e.notice.Kind.shown() - e.elapsed
-			if rem < 0 {
-				rem = 0
-			}
-			if soonestKey == "" || rem < soonest {
-				soonest = rem
-				soonestKey = fmt.Sprintf("notice-expire-%d", e.seq)
+			rem := max(e.notice.Kind.shown()-e.elapsed, 0)
+			if !hasTimer || rem < soonest {
+				soonest, hasTimer = rem, true
 			}
 		}
 		kept = append(kept, e)
@@ -153,7 +141,7 @@ func (n *NoticeCenter) stepEntries(now time.Time, animate bool) (time.Duration, 
 	n.entries = kept
 	snap := make([]noticeEntry, len(n.entries))
 	copy(snap, n.entries)
-	return soonest, soonestKey, snap
+	return soonest, hasTimer, snap
 }
 
 func noticeToastCard(

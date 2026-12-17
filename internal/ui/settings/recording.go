@@ -47,9 +47,9 @@ func triggerKey(host string, command keymap.CommandID) string {
 // returnFocus gives trigger the keyboard back once, after its recording,
 // quietly: the focus comes back for the keyboard to go on from, not as a
 // place the person moved to, so it shows no ring until they move it.
-func (s *State) returnFocus(c *ui.Ctx, ref *ui.Ref, key string) {
+func (s *State) returnFocus(ref *ui.Ref, key string) {
 	if s.keyReturn == key && s.keyEditing == "" {
-		s.keyReturn, s.keyQuiet = "", key
+		s.keyReturn = ""
 		ref.Focus(ui.FocusOpts{Quiet: true, PreventScroll: true})
 	}
 }
@@ -58,11 +58,8 @@ func (s *State) returnFocus(c *ui.Ctx, ref *ui.Ref, key string) {
 // fully while it records, and while it holds a focus the keyboard brought.
 // A focus given back quietly stays unringed until it leaves.
 func (s *State) keyRing(c *ui.Ctx, ref *ui.Ref, key string, recording, animate bool) float32 {
-	if s.keyQuiet == key && !ref.IsFocused() && s.keyReturn != key {
-		s.keyQuiet = ""
-	}
 	target := float32(0)
-	if recording || (ref.IsFocusVisible() && s.keyQuiet != key) {
+	if recording || ref.IsFocusVisible() {
 		target = 1
 	}
 	if !animate {

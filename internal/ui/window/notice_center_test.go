@@ -162,3 +162,40 @@ func TestEveryKindHasItsLook(t *testing.T) {
 		t.Fatalf("kinds share a look: %v icons, %v colors", len(icons), len(colors))
 	}
 }
+
+func TestANoticePostedAfterIdleShowsForItsFullTime(t *testing.T) {
+	t.Parallel()
+	center := &NoticeCenter{}
+	tester := noticeTester(t, center)
+	tester.Advance(30 * time.Second)
+	center.Post(Notice{Kind: NoticeInfo, Title: "Back from idle"})
+	tester.Frame()
+	if !tester.HasText("Back from idle") {
+		t.Fatalf("notice posted after idle was swallowed immediately: %v", tester.Texts())
+	}
+	tester.Advance(2 * time.Second)
+	if !tester.HasText("Back from idle") {
+		t.Fatalf("notice expired prematurely after 2s: %v", tester.Texts())
+	}
+	tester.Advance(4 * time.Second)
+	if tester.HasText("Back from idle") {
+		t.Fatalf("notice did not expire after full duration: %v", tester.Texts())
+	}
+}
+
+func TestWakeAndOnUIWhileClosingNeverBlock(t *testing.T) {
+	t.Parallel()
+	var a AppState
+	a.closing.Store(true)
+	done := make(chan struct{})
+	go func() {
+		a.wake()
+		a.onUI(func() {})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("wake/onUI blocked while App is closing")
+	}
+}
