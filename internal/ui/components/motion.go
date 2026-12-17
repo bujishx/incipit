@@ -24,11 +24,11 @@ const (
 
 var reducedMotionCtx = ui.NewContext(false)
 
-// ProvideReducedMotion records the window's effective reduced-motion override
-// (e.g. from Product.Presentation.Motion) for c's View and its flyout portals,
-// cleaned up automatically when the View detaches.
-func ProvideReducedMotion(c *ui.Ctx, reduced bool) {
-	ui.ProvideView(c, reducedMotionCtx, reduced)
+// ProvideReducedMotion provides the window's effective reduced-motion override
+// (e.g. from Product.Presentation.Motion) to body and any flyout portals opened
+// within it.
+func ProvideReducedMotion(c *ui.Ctx, reduced bool, body func()) {
+	ui.Provide(c, reducedMotionCtx, reduced, body)
 }
 
 // ReducedMotion reports whether motion should be reduced for c's View,

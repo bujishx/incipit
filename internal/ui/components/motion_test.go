@@ -76,19 +76,21 @@ func TestProvideReducedMotionScopedPerView(t *testing.T) {
 	var gotA, gotB, enabledA, enabledB bool
 
 	tvA, err := uitest.NewTestView(func(c *ui.Ctx) {
-		ProvideReducedMotion(c, reducedA.Get(c))
-		gotA = ReducedMotion(c)
-		enabledA = MotionEnabled(c, true)
-		ui.Box(c).Fill()
+		ProvideReducedMotion(c, reducedA.Get(c), func() {
+			gotA = ReducedMotion(c)
+			enabledA = MotionEnabled(c, true)
+			ui.Box(c).Fill()
+		})
 	}, uitest.TestViewOptions{Width: 100, Height: 100, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	tvB, err := uitest.NewTestView(func(c *ui.Ctx) {
-		ProvideReducedMotion(c, reducedB.Get(c))
-		gotB = ReducedMotion(c)
-		enabledB = MotionEnabled(c, true)
-		ui.Box(c).Fill()
+		ProvideReducedMotion(c, reducedB.Get(c), func() {
+			gotB = ReducedMotion(c)
+			enabledB = MotionEnabled(c, true)
+			ui.Box(c).Fill()
+		})
 	}, uitest.TestViewOptions{Width: 100, Height: 100, Scale: 1, Backend: "software"})
 	if err != nil {
 		tvA.Close()

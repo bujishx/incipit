@@ -62,7 +62,6 @@ func (a *AppState) exportView(c *ui.Ctx) {
 	if a == nil || a.Shell == nil {
 		return
 	}
-	components.ProvideReducedMotion(c, a.reduceMotion())
 	a.exportStateRev().Get(c)
 	job := a.exporting
 	if job == nil {
@@ -74,7 +73,8 @@ func (a *AppState) exportView(c *ui.Ctx) {
 	if changing {
 		c.RequestFrame()
 	}
-	theme.Provide(c, a.Shell.Settings, semantic, func() {
+	components.ProvideReducedMotion(c, a.reduceMotion(), func() {
+		theme.Provide(c, a.Shell.Settings, semantic, func() {
 		components.Menus(c, semantic, a.Shell.Settings.DrawnMenus, func() {
 			m := newExportMetrics(c)
 			ui.Col(c).
@@ -100,6 +100,7 @@ func (a *AppState) exportView(c *ui.Ctx) {
 					})
 					a.exportFoot(c, semantic, m, job, animate)
 				})
+			})
 		})
 	})
 }

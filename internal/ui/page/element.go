@@ -441,7 +441,7 @@ func (el *Element) View(c *ui.Ctx) {
 		el.textSystem = sys
 		ed.SetTextSystem(sys)
 	}
-	el.images = c.View()
+	el.images = c.Resources()
 	el.scale = c.Scale()
 	nowFn := func() time.Time { return time.Unix(0, 0).Add(c.Now()) }
 	el.nowFn = nowFn
