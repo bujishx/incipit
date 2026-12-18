@@ -251,7 +251,7 @@ func (tt *pageTester) Texts() []string {
 
 func fakeClipboard(ed *Editor) *transfer.Data {
 	var stored transfer.Data
-	ed.WriteClipboard = func(d transfer.Data) { stored = d }
+	ed.WriteClipboard = func(d transfer.Data) error { stored = d; return nil }
 	ed.ReadClipboard = func(...transfer.Format) transfer.Data { return stored }
 	ed.ClipboardFormats = func() []transfer.Format { return stored.Formats() }
 	return &stored

@@ -48,9 +48,11 @@ type Editor struct {
 	// byte offset at of text, calling cb with the predicted suffix or "".
 	Predict func(text string, at int, cb func(string))
 	// Clipboard hooks default to sys/clipboard when nil; tests inject fakes here.
-	WriteClipboard   func(transfer.Data)
+	WriteClipboard   func(transfer.Data) error
 	ReadClipboard    func(formats ...transfer.Format) transfer.Data
 	ClipboardFormats func() []transfer.Format
+	// OnClipboardError is called when writing to the OS clipboard fails.
+	OnClipboardError func(error)
 
 	theme   present.Theme
 	themeOf any
@@ -477,12 +479,11 @@ func (ed *Editor) copy() (vocab.Slice, string) {
 	return ed.Engine.Copy(ed.View)
 }
 
-func (ed *Editor) writeClipboardData(d transfer.Data) {
+func (ed *Editor) writeClipboardData(d transfer.Data) error {
 	if ed.WriteClipboard != nil {
-		ed.WriteClipboard(d)
-		return
+		return ed.WriteClipboard(d)
 	}
-	_ = sysclip.Write(d)
+	return sysclip.Write(d)
 }
 
 func (ed *Editor) readClipboardData(formats ...transfer.Format) transfer.Data {
@@ -528,7 +529,12 @@ func (ed *Editor) writeClipboard() bool {
 	if len(reps) == 0 {
 		return false
 	}
-	ed.writeClipboardData(transfer.New(transfer.NewItem(reps...)))
+	if err := ed.writeClipboardData(transfer.New(transfer.NewItem(reps...))); err != nil {
+		if ed.OnClipboardError != nil {
+			ed.OnClipboardError(err)
+		}
+		return false
+	}
 	return true
 }
 

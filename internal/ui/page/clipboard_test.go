@@ -1,6 +1,7 @@
 package page
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -244,4 +245,36 @@ func TestPasteTranslatesHTMLAndMarkdownAndMatchStyleStaysLiteral(t *testing.T) {
 			t.Fatalf("code text = %q, want literal # comment", got)
 		}
 	})
+}
+
+func TestCutAbortsAndReportsWhenClipboardWriteFails(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	typeText(el, "keep this text")
+	el.Editor.Do(vocab.SelectScope{}, time.Unix(740, 0))
+	writeErr := errors.New("clipboard busy")
+	var gotErr error
+	el.Editor.WriteClipboard = func(transfer.Data) error { return writeErr }
+	el.Editor.OnClipboardError = func(err error) { gotErr = err }
+	tt := newTester(t, el.View, 900, 600)
+	tt.Frame()
+
+	if el.command("cut", time.Unix(741, 0)) {
+		t.Fatal("cut succeeded despite clipboard write failure")
+	}
+	if !errors.Is(gotErr, writeErr) {
+		t.Fatalf("OnClipboardError = %v, want %v", gotErr, writeErr)
+	}
+	children := el.Editor.Engine.Snapshot().Root().Slot(0).Children()
+	if len(children) != 1 || children[0].Slot(0).Content().Text() != "keep this text" {
+		t.Fatalf("cut deleted text despite clipboard write failure: %q", children[0].Slot(0).Content().Text())
+	}
+
+	gotErr = nil
+	if el.command("copy", time.Unix(742, 0)) {
+		t.Fatal("copy succeeded despite clipboard write failure")
+	}
+	if !errors.Is(gotErr, writeErr) {
+		t.Fatalf("copy OnClipboardError = %v, want %v", gotErr, writeErr)
+	}
 }

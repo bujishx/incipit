@@ -173,7 +173,9 @@ func (el *Element) run(in vocab.Intent, at time.Time) bool {
 		}
 		in = clip.Paste
 	case vocab.Cut:
-		ed.writeClipboard()
+		if !ed.writeClipboard() {
+			return false
+		}
 	}
 	return ed.Do(in, at)
 }

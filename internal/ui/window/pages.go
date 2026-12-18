@@ -129,6 +129,9 @@ func (a *AppState) openEditor(session *sheetSession, col workspace.ColumnID) *pa
 	ed.Tags = func(writing string) []string { return a.notebookTags(session, writing) }
 	ed.Guesses = spellingGuesses
 	ed.Predict = spellingPredict
+	ed.OnClipboardError = func(err error) {
+		a.fail(locales.CouldntRunCommand(), err)
+	}
 	el := page.NewElement(ed)
 	el.Pictures = a.pictures()
 	el.OnScroll = func() bool {
