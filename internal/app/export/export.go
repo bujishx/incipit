@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/caelyreth/incipit/internal/app/markdown"
 	"github.com/caelyreth/incipit/internal/editor/doc"
@@ -244,8 +245,9 @@ func (p *planner) folder(rel string, depth int, f Folder) error {
 		if assets == "" {
 			assets, _ = p.free(rel, assetsDir, "")
 		}
-		ext := path.Ext(pic.Name)
-		name, wanted := p.free(assets, fileName(strings.TrimSuffix(pic.Name, ext)), ext)
+		rawExt := path.Ext(pic.Name)
+		ext := fileExt(rawExt)
+		name, wanted := p.free(assets, fileName(strings.TrimSuffix(pic.Name, rawExt)), ext)
 		var size int64
 		if info, err := os.Stat(pic.Path); err == nil {
 			size = info.Size()
@@ -474,14 +476,66 @@ func fileName(title string) string {
 			name = escaped
 		}
 	}
-	const most = 120
-	if r := []rune(name); len(r) > most {
-		name = strings.TrimRight(string(r[:most]), ". ")
+	const (
+		mostRunes = 120
+		mostBytes = 200
+	)
+	runes := 0
+	end := 0
+	for i := 0; i < len(name); {
+		_, size := utf8.DecodeRuneInString(name[i:])
+		if runes >= mostRunes || i+size > mostBytes {
+			break
+		}
+		i += size
+		end = i
+		runes++
+	}
+	if end < len(name) {
+		name = strings.TrimRight(name[:end], ". ")
 	}
 	if name == "" {
 		name = "_"
 	}
 	return name
+}
+
+// fileExt sanitizes a picture extension so forbidden Windows characters,
+// control characters, trailing spaces/dots, and oversized extensions cannot
+// break file creation or exceed filename byte limits.
+func fileExt(raw string) string {
+	ext := strings.TrimPrefix(raw, ".")
+	ext = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`/\:*?"<>|`, r) || unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, ext)
+	ext = strings.Trim(ext, ". ")
+	const maxExtBytes = 32
+	if len(ext) > maxExtBytes {
+		ext = strings.TrimRight(truncateUTF8Bytes(ext, maxExtBytes), ". ")
+	}
+	if ext == "" {
+		return ""
+	}
+	return "." + ext
+}
+
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	end := 0
+	for i := 0; i < len(s); {
+		_, size := utf8.DecodeRuneInString(s[i:])
+		if i+size > maxBytes {
+			break
+		}
+		i += size
+		end = i
+	}
+	return s[:end]
 }
 
 func isWindowsReservedName(s string) bool {

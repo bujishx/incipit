@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
@@ -321,5 +323,101 @@ func TestFileNameEscapesWindowsReservedDevicesAndCaseCollisions(t *testing.T) {
 	}
 	if got := paths(plan); !slices.Equal(got, want) {
 		t.Fatalf("paths = %v, want %v", got, want)
+	}
+}
+
+func TestFileNameTruncatesOnUTF8ByteBudget(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		title string
+	}{
+		{"cjk", strings.Repeat("潮", 120)},
+		{"emoji", strings.Repeat("🌊", 120)},
+		{"mixed", strings.Repeat("a潮🌊", 50)},
+		{"trailing dot after cut", strings.Repeat("潮", 66) + ". " + strings.Repeat("本", 20)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := fileName(tc.title)
+			if len(got) == 0 || len(got) > 200 {
+				t.Fatalf("len(fileName) = %d, want 1..200", len(got))
+			}
+			if !utf8.ValidString(got) {
+				t.Fatalf("fileName produced invalid UTF-8: %q", got)
+			}
+			if strings.HasSuffix(got, ".") || strings.HasSuffix(got, " ") {
+				t.Fatalf("fileName kept trailing dot/space: %q", got)
+			}
+			dir := t.TempDir()
+			plan, err := PlanSheet(dir, Sheet{Title: tc.title, Read: page(t, heading("ok"))}, nil, nil)
+			if err != nil {
+				t.Fatalf("PlanSheet failed: %v", err)
+			}
+			if base := filepath.Base(plan.Top); len(base) > 255 {
+				t.Fatalf("planned filename %d bytes exceeds 255", len(base))
+			}
+			if _, err := plan.Write(nil); err != nil {
+				t.Fatalf("Write failed: %v", err)
+			}
+		})
+	}
+}
+
+func TestPlanSheetSanitizesPictureExtension(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		picName string
+		want    string
+	}{
+		{"photo.png ", "assets/photo.png"},
+		{"photo.p:ng", "assets/photo.png"},
+		{"photo.a*b?c", "assets/photo.abc"},
+		{"photo.p\x00\nng", "assets/photo.png"},
+		{"photo.", "assets/photo"},
+		{"photo. ", "assets/photo"},
+		{"CON.p:ng", "assets/CON_.png"},
+		{"photo." + strings.Repeat("é", 40), "assets/photo." + strings.Repeat("é", 16)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.picName, func(t *testing.T) {
+			dir := t.TempDir()
+			src := filepath.Join(t.TempDir(), "src.png")
+			if err := os.WriteFile(src, []byte("png"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			s := profile.Schema()
+			sheet := Sheet{Title: "Sheet", Read: page(t,
+				profile.NewFigure(s, profile.Picture{Media: "m1", Width: 1, Height: 1}, "cap"),
+			)}
+			pics := func(media string) (Picture, bool) {
+				return Picture{Path: src, Name: tc.picName, Type: "image/png", Width: 1, Height: 1}, media == "m1"
+			}
+			plan, err := PlanSheet(dir, sheet, pics, nil)
+			if err != nil {
+				t.Fatalf("PlanSheet failed: %v", err)
+			}
+			var picPath string
+			for _, f := range plan.Files {
+				if f.Kind == KindPicture {
+					picPath = f.Path
+				}
+			}
+			if picPath != tc.want {
+				t.Fatalf("picPath = %q, want %q", picPath, tc.want)
+			}
+			base := filepath.Base(picPath)
+			if strings.ContainsAny(base, `/\:*?"<>|`) {
+				t.Fatalf("picPath contains forbidden char: %q", base)
+			}
+			for _, r := range base {
+				if unicode.IsControl(r) {
+					t.Fatalf("picPath contains control char: %q", base)
+				}
+			}
+			if _, err := plan.Write(nil); err != nil {
+				t.Fatalf("Write failed: %v", err)
+			}
+		})
 	}
 }
