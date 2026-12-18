@@ -216,24 +216,21 @@ func (s *State) keyChip(
 			Features:   "tnum",
 		}
 
-		swap := float32(1)
-		if animate {
-			swap = components.Follow(c, "chip-swap-"+tkey, 1, components.MotionPanel, animate)
-		}
 		if st.key != key {
 			caps, width := layoutCaps(c, labels, style, geometry)
 			if st.key != "" && animate {
-				st.leaving, st.leavingW = st.at(swap)
-				var sp *ui.SpringState
-				ui.Key(c, "chip-swap-"+tkey, func() {
-					sp = ui.UseSpringState(c, 0, components.Glide(components.MotionPanel))
-				})
-				sp.Set(0)
-				sp.AnimateTo(1, components.Glide(components.MotionPanel))
-				swap = 0
+				st.leaving, st.leavingW = st.at(st.lastSwap)
+				st.swapGen++
+			} else if st.key != "" {
+				st.leaving = nil
 			}
 			st.key, st.shown, st.shownW = key, caps, width
 		}
+		swap := float32(1)
+		if animate && st.swapGen > 0 {
+			swap = components.FollowFrom(c, chipSwapKey{tkey: tkey, gen: st.swapGen}, 0, 1, components.MotionPanel, true)
+		}
+		st.lastSwap = swap
 		if swap >= 1 {
 			st.leaving = nil
 		}
@@ -401,11 +398,18 @@ func capAt(caps []keyCap, index int) keyCap {
 
 // chipState is the key a chip shows and, while it changes, the caps it is
 // leaving, as they showed when the change began.
+type chipSwapKey struct {
+	tkey string
+	gen  uint64
+}
+
 type chipState struct {
 	key              string
 	hovered          bool
 	shown, leaving   []keyCap
 	shownW, leavingW float32
+	swapGen          uint64
+	lastSwap         float32
 }
 
 // at is what shows at swap: the caps settled, or, mid-change, the caps of

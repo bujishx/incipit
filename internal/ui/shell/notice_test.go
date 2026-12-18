@@ -201,3 +201,27 @@ func TestFailedLibraryMutationsDoNotPushUndoAndRespectFocusedTextField(t *testin
 		t.Fatal("FieldUndoes must be false while the search field has text focus")
 	}
 }
+
+func TestNoticeKeepsLastTextWhileFadingOut(t *testing.T) {
+	t.Parallel()
+	state, _, tester := onField(t, 1260, 850)
+	state.trashSheets([]string{"7"})
+	settle(tester)
+	const msg = "Moved “Chapter” to the Trash"
+	if _, ok := tester.Find(msg); !ok {
+		t.Fatalf("expected notice %q", msg)
+	}
+	state.field.notice = nil
+	state.markDirty()
+	tester.Frame()
+	if state.field.told <= 0.001 {
+		t.Fatalf("expected notice opacity > 0.001 on first fade-out frame, got %v", state.field.told)
+	}
+	if _, ok := tester.Find(msg); !ok {
+		t.Fatalf("expected last notice text %q to remain mounted while fading out (told=%v)", msg, state.field.told)
+	}
+	settle(tester)
+	if state.field.told > 0.001 {
+		t.Fatalf("expected notice opacity to settle near 0, got %v", state.field.told)
+	}
+}

@@ -17,15 +17,14 @@ func (s *State) comeHome(c *ui.Ctx, el ui.Handle, animate bool) {
 	}
 	s.field.wheel.Cancel()
 	if !animate {
-		s.field.scroll, s.field.home = s.field.homeTo, false
+		s.field.scroll, s.field.home, s.field.homing = s.field.homeTo, false, false
 		return
 	}
 	if !s.field.homing {
 		jumpHandle(c, el, "scroll", s.field.scroll)
 		s.field.homing = true
-		if s.field.hold {
-			return
-		}
+		c.RequestFrame()
+		return
 	}
 	s.field.scroll = s.along(c, el, "scroll", s.field.scroll, s.field.homeTo)
 	if s.field.scroll == s.field.homeTo {

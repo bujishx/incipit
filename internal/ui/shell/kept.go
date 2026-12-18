@@ -227,9 +227,7 @@ func (s *State) keptBox(c *ui.Ctx, semantic theme.Theme, look stageLook, h, k, b
 		dwell: components.DwellOpen,
 	}
 	s.shelfView(c, semantic, sh, &s.field.kept, k, hidden, animate, func(out float32) {
-		if keep {
-			s.draftBookmark(c, semantic, text, s.tintFamily(semantic, nextTint(marks)), out, k, animate)
-		}
+		s.draftBookmark(c, semantic, keep, text, s.tintFamily(semantic, nextTint(marks)), out, k, animate)
 		rows := s.keptRows(marks, animate)
 		gone := map[string]bool{}
 		for _, r := range rows {
@@ -440,30 +438,63 @@ func bookmarkOutline(path *svg.PathBuilder, r geom.RectF, radius, notch float32)
 	path.Close()
 }
 
-func (s *State) draftBookmark(c *ui.Ctx, semantic theme.Theme, txt string, f theme.Family, shown, k float32, animate bool) {
+type draftBookmarkState struct {
+	txt string
+	f   theme.Family
+}
+
+func (s *State) draftBookmark(c *ui.Ctx, semantic theme.Theme, visible bool, txt string, f theme.Family, shown, k float32, animate bool) {
+	last := ui.Use(c, func() *draftBookmarkState { return &draftBookmarkState{} })
+	if visible {
+		last.txt = txt
+		last.f = f
+	}
+	if last.txt == "" {
+		return
+	}
 	tail := shelfTail * k
-	hovered := ui.Use(c, func() *bool { return new(bool) })
-	btn := ui.Row(c).W(ui.Pct(1)).
-		Pad(ui.Edge{Top: 7 * k, Right: tail + 14*k, Bottom: 7 * k, Left: 10 * k}).Gap(6 * k).
-		Align(ui.AlignStart, ui.AlignCenter).Cursor(input.CursorPointer).
-		OnHover(s.hoverSetter(hovered)).
-		Access(ui.Access{Role: input.RoleButton, Label: locales.KeepThisSearch(), Actions: input.ActionPress}).
-		OnClick(func(*ui.InputEvent) { s.saveQuery(txt) })
-	components.Hint(c, semantic, btn, locales.KeepThisSearch(), "", components.HintAfter)
-	hover := hoverAmount(c, btn, *hovered, animate)
-	btn.Body(func() {
-		ui.Box(c).Float().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
-			r.W -= float64(keptPull * k)
-			var ribbon svg.PathBuilder
-			bookmarkOutline(&ribbon, r, 5*k, keptNotch*k)
-			p.FillPath(svg.WrapPath(ribbon.Commands()), svg.FillNonZero, f.Foreground.ScaleAlpha(0.10+0.12*hover))
-			var edge svg.PathBuilder
-			bookmarkOutline(&edge, geom.RectF{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, 5*k, keptNotch*k)
-			components.StrokeDashed(p, edge.Commands(), 1, 4*k, 3*k, f.Foreground.ScaleAlpha(0.55+0.35*hover))
+	spec := ui.PresenceSpec{
+		Enter: components.Settle(components.MotionQuick),
+		Exit:  components.Settle(components.MotionQuick),
+	}
+	if !animate {
+		snap := ui.SpringSpec{Instant: true}
+		spec = ui.PresenceSpec{Enter: snap, Exit: snap}
+	}
+	ui.Key(c, "keep-draft", func() {
+		ui.Presence(c, visible, spec, func(c *ui.Ctx, ps ui.PresenceState) {
+			hovered := ui.Use(c, func() *bool { return new(bool) })
+			btn := ui.Row(c).W(ui.Pct(1)).
+				Pad(ui.Edge{Top: 7 * k, Right: tail + 14*k, Bottom: 7 * k, Left: 10 * k}).Gap(6 * k).
+				Align(ui.AlignStart, ui.AlignCenter).Cursor(input.CursorPointer).
+				TransformOrigin(0.5, 0.5).
+				BindScale(ps.Progress.Remap(c, 0, 1, 0.94, 1)).
+				BindOpacity(ps.Progress).
+				OnHover(s.hoverSetter(hovered)).
+				Access(ui.Access{Role: input.RoleButton, Label: locales.KeepThisSearch(), Actions: input.ActionPress})
+			if !visible {
+				btn.PassThrough().Disabled(true)
+			} else {
+				btn.OnClick(func(*ui.InputEvent) { s.saveQuery(last.txt) })
+			}
+			components.Hint(c, semantic, btn, locales.KeepThisSearch(), "", components.HintAfter)
+			hover := hoverAmount(c, btn, *hovered, animate)
+			f := last.f
+			btn.Body(func() {
+				ui.Box(c).Float().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
+					r.W -= float64(keptPull * k)
+					var ribbon svg.PathBuilder
+					bookmarkOutline(&ribbon, r, 5*k, keptNotch*k)
+					p.FillPath(svg.WrapPath(ribbon.Commands()), svg.FillNonZero, f.Foreground.ScaleAlpha(0.10+0.12*hover))
+					var edge svg.PathBuilder
+					bookmarkOutline(&edge, geom.RectF{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, 5*k, keptNotch*k)
+					components.StrokeDashed(p, edge.Commands(), 1, 4*k, 3*k, f.Foreground.ScaleAlpha(0.55+0.35*hover))
+				})
+				components.Icon(c, components.IconPlus.SVG(), 11*k, f.Foreground).Opacity(shown)
+				components.Lift(components.Label(c, queryName(last.txt), theme.TextXSmall, f.Foreground).MaxLines(2).W(ui.Flex(1)).MinW(ui.Px(0)).Opacity(shown),
+					components.UIOpticalLift(c, s.Settings.UIFontSize))
+			})
 		})
-		components.Icon(c, components.IconPlus.SVG(), 11*k, f.Foreground).Opacity(shown)
-		components.Lift(components.Label(c, queryName(txt), theme.TextXSmall, f.Foreground).MaxLines(2).W(ui.Flex(1)).MinW(ui.Px(0)).Opacity(shown),
-			components.UIOpticalLift(c, s.Settings.UIFontSize))
 	})
 }
 

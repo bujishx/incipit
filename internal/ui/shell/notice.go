@@ -163,9 +163,12 @@ func (s *State) noticeView(c *ui.Ctx, semantic theme.Theme, r stageRect, w, gap,
 	row.Opacity(shown * (1 - s.field.actingShown))
 	if text == "" {
 		row.PassThrough()
-		return
+		if shown <= 0.001 || s.field.lastNotice == "" {
+			return
+		}
+	} else {
+		s.field.lastNotice = text
 	}
-	s.field.lastNotice = text
 	row.Body(func() {
 		components.CenteredLabel(c, s.field.lastNotice, theme.RowNote, semantic.Text.Muted).MaxLines(1).Shrink(1).MinW(ui.Px(0))
 		if n == nil {

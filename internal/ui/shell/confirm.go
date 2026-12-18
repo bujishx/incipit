@@ -89,9 +89,33 @@ func (s *State) confirmButton(
 	action func(),
 ) {
 	armed := s.armed(c, key)
-	if !armed && label == "" {
+	if label == "" {
+		spec := ui.PresenceSpec{
+			Enter: components.Settle(components.MotionQuick),
+			Exit:  components.Settle(components.MotionQuick),
+		}
+		if !animate {
+			snap := ui.SpringSpec{Instant: true}
+			spec = ui.PresenceSpec{Enter: snap, Exit: snap}
+		}
+		ui.Key(c, key+"-presence", func() {
+			ui.Presence(c, armed, spec, func(c *ui.Ctx, ps ui.PresenceState) {
+				s.drawConfirmButton(c, semantic, key, label, armedLabel, armed, animate, action, &ps)
+			})
+		})
 		return
 	}
+	s.drawConfirmButton(c, semantic, key, label, armedLabel, armed, animate, action, nil)
+}
+
+func (s *State) drawConfirmButton(
+	c *ui.Ctx,
+	semantic theme.Theme,
+	key, label, armedLabel string,
+	armed, animate bool,
+	action func(),
+	ps *ui.PresenceState,
+) {
 	scale := s.Settings.UIFontSize
 	metrics := theme.DefaultControls.Scaled(scale)
 	text := label
@@ -149,6 +173,14 @@ func (s *State) confirmButton(
 			OnClick(func(*ui.InputEvent) {
 				activate()
 			})
+		if ps != nil {
+			button.TransformOrigin(0.5, 0.5).
+				BindOpacity(ps.Progress).
+				BindScale(ps.Progress.Remap(c, 0, 1, 0.92, 1))
+			if !armed {
+				button.PassThrough().Disabled(true)
+			}
+		}
 		if armed {
 			ui.Key(c, "arm-esc", func() {
 				ui.OnWindowShortcut(c, input.KeyEscape, 0, func() {

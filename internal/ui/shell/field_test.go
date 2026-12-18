@@ -593,3 +593,55 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 		}
 	}
 }
+
+// Issue #4: in list mode scrolled to the end, expanding the search pill leaves
+// s.field.hold == false while lowering s.field.hi. comeHome must animate
+// smoothly across multiple frames from scroll to homeTo instead of snapping on
+// frame 1 due to a same-frame jumpHandle + followHandle slot collision.
+func TestComeHomeAnimatesSmoothlyWithoutHold(t *testing.T) {
+	t.Parallel()
+	state, library, tester := onField(t, 1260, 700)
+	library.extraSheets = 30
+	library.rev++
+	state.toggleList()
+	settle(tester)
+	// Blur pill first.
+	tester.ClickAt(state.laneRoom()+12, 16)
+	settle(tester)
+	// Scroll to the very bottom of list mode.
+	state.field.scroll = state.field.hi
+	state.field.home, state.field.homing = false, false
+	state.markDirty()
+	settle(tester)
+	if state.field.hi <= state.field.lo+50 {
+		t.Fatalf("expected scrollable list mode range, got lo=%v hi=%v", state.field.lo, state.field.hi)
+	}
+	startScroll := state.field.scroll
+	// Expand the search pill (reduces room -> lowers s.field.hi while hold == false).
+	state.Search()
+	var seen []float32
+	for range 20 {
+		state.markDirty()
+		tester.tv.StepFrame(16 * time.Millisecond)
+		seen = append(seen, state.field.scroll)
+	}
+	settle(tester)
+	endScroll := state.field.scroll
+	if abs(endScroll-startScroll) < 10 {
+		t.Fatalf("expected expanding pill at end of list to change scroll (start=%v end=%v)", startScroll, endScroll)
+	}
+	if seen[0] == endScroll {
+		t.Fatalf("comeHome snapped to target %v on frame 1 (start=%v, seen=%v)", endScroll, startScroll, seen)
+	}
+	lo, hi := min(startScroll, endScroll), max(startScroll, endScroll)
+	intermediate := 0
+	for _, v := range seen {
+		if v > lo+0.5 && v < hi-0.5 {
+			intermediate++
+		}
+	}
+	if intermediate < 2 {
+		t.Fatalf("expected comeHome to pass through multiple intermediate frames, got %d (start=%v end=%v seen=%v)",
+			intermediate, startScroll, endScroll, seen)
+	}
+}
