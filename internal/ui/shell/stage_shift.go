@@ -130,11 +130,11 @@ func swapOffered(t float32) float32 {
 	case t < 0:
 		return 1
 	case t < ribbonsOut:
-		return 1 - t/ribbonsOut
+		return components.Smoothstep(1 - t/ribbonsOut)
 	case t < ribbonsIn:
 		return 0
 	}
-	return swapEase((t - ribbonsIn) / (1 - ribbonsIn))
+	return components.Smoothstep((t - ribbonsIn) / (1 - ribbonsIn))
 }
 
 // ribbonsOut and ribbonsIn are where in a swap the ribbons are gone, and

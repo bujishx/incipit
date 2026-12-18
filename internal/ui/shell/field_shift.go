@@ -1,12 +1,28 @@
 package shell
 
 import (
+	"math"
 	"slices"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
+	rtmotion "github.com/ekesti/etch/motion"
 	"github.com/ekesti/etch/ui"
 )
+
+// shiftSpring is the field's [0..1] progress spring. Because it drives
+// full-list DIP coordinates and scroll distances of several thousand DIPs
+// through stageShift and along, a 1e-3 settle epsilon snaps 4+ DIPs on the
+// final frame (4x the prior step at 60Hz, 8x at 120Hz). Using 1e-4 keeps the
+// landing subpixel and velocity-matched across both 60Hz and 120Hz.
+func shiftSpring(d time.Duration) rtmotion.SpringSpec {
+	sp := components.Glide(d)
+	sec := max(d.Seconds(), 0.001)
+	omega := 2 * math.Pi / sec
+	sp.SettleEps = 1e-4
+	sp.VelocityEps = sp.SettleEps * omega
+	return sp
+}
 
 // comeHome brings the field to where it goes home, at once or on the
 // element's spring, taking the field from the wheel's notches still on
@@ -151,7 +167,7 @@ func (s *State) shift(c *ui.Ctx, field ui.Handle, frames []stageFrame, f found, 
 	case animate:
 		// A change of the query glides on a spring, which the cards follow
 		// as it goes: unhurried, and never past their places.
-		t = followHandle(c, field, "shift", 1, components.MotionScene, animate)
+		t = components.FollowSpec(c, handleAnimKey{node: field.Key(), name: "shift"}, 1, shiftSpring(components.MotionScene), animate)
 	}
 	s.field.changeT, s.field.swapT = -1, -1
 	if t >= 1 {

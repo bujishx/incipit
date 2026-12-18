@@ -645,3 +645,86 @@ func TestComeHomeAnimatesSmoothlyWithoutHold(t *testing.T) {
 			intermediate, startScroll, endScroll, seen)
 	}
 }
+
+type sortableFakeLib struct {
+	*fakeLibrary
+	rows []SheetItem
+}
+
+func (s *sortableFakeLib) Sheets(p Place) []SheetItem {
+	if p.Group == "" {
+		return s.rows
+	}
+	return s.fakeLibrary.Sheets(p)
+}
+
+func (s *sortableFakeLib) Search(text string) Found {
+	out := make([]FoundSheet, len(s.rows))
+	for i, r := range s.rows {
+		out[i] = FoundSheet{SheetItem: r}
+	}
+	return Found{Sheets: out}
+}
+
+func TestListSortShiftAndSwapCurveHaveNoFinalSnap(t *testing.T) {
+	t.Parallel()
+	state, baseLib, tester := onField(t, 1260, 850)
+	sl := &sortableFakeLib{fakeLibrary: baseLib}
+	for i := range 60 {
+		sl.rows = append(sl.rows, SheetItem{
+			ID:      fmt.Sprintf("s%02d", i),
+			Title:   fmt.Sprintf("Note %c %02d", 'A'+(i*7)%26, i),
+			Words:   ((i * 137) % 900) + 20,
+			Updated: time.Date(2026, 12, 18-(i%15), 10, i, 0, 0, time.UTC),
+			Created: time.Date(2026, 11, 1+(i%25), 10, i, 0, 0, time.UTC),
+		})
+	}
+	state.Library = sl
+	state.ShowField()
+	state.field.open = true
+	state.field.focus = true
+	state.field.opened = mustKey("sort")
+
+	for _, tc := range []struct {
+		name string
+		dt   time.Duration
+	}{
+		{"60Hz", 16667 * time.Microsecond},
+		{"120Hz", 8333 * time.Microsecond},
+	} {
+		state.SetFieldQuery("$sort:created")
+		settle(tester)
+		state.SetFieldQuery("$sort:words")
+
+		var steps []float32
+		prevT := float32(-1)
+		for range 160 {
+			tester.rev.Touch()
+			tester.tv.StepFrame(tc.dt)
+			cur := state.field.changeT
+			if prevT >= 0 && cur > prevT {
+				steps = append(steps, cur-prevT)
+			}
+			prevT = cur
+			if cur < 0 && len(steps) > 5 {
+				break
+			}
+		}
+		if len(steps) < 10 {
+			t.Fatalf("%s: expected animated frames, got %d steps", tc.name, len(steps))
+		}
+		finalStep := steps[len(steps)-1]
+		prevStep := steps[len(steps)-2]
+		if finalStep > 0.00015 {
+			t.Fatalf("%s: final shift step %.6f exceeds 0.00015 (prev %.6f); causes visible snap on tall lists", tc.name, finalStep, prevStep)
+		}
+	}
+
+	// swapOffered must enter and exit smoothly (zero slope at ribbonsIn/ribbonsOut).
+	if got := swapOffered(ribbonsIn + 0.01); got > 0.01 {
+		t.Fatalf("swapOffered(ribbonsIn+0.01) = %v, want smooth near-zero onset (<= 0.01)", got)
+	}
+	if got := swapOffered(ribbonsOut - 0.01); got > 0.03 {
+		t.Fatalf("swapOffered(ribbonsOut-0.01) = %v, want smooth near-zero tail (<= 0.03)", got)
+	}
+}
