@@ -492,9 +492,23 @@ func (s *Service) runCheck(ctx context.Context, gen uint64, channel, locale stri
 	s.interactive = false
 	waiters := s.checkWait
 	s.checkWait = nil
+	if s.closed {
+		snap := s.snapshotLocked()
+		s.mu.Unlock()
+		for _, w := range waiters {
+			w <- snap
+		}
+		return
+	}
 
-	var notice NoticeKind
-	autoDownload := false
+	var (
+		notice       NoticeKind
+		autoDownload bool
+		availSnap    Snapshot
+		installCtx   context.Context
+		installRel   *Release
+		installSnap  Snapshot
+	)
 
 	switch {
 	case err != nil && errors.Is(err, context.Canceled):
@@ -542,8 +556,9 @@ func (s *Service) runCheck(ctx context.Context, gen uint64, channel, locale stri
 			s.total = 0
 			s.lastErr = nil
 			s.status = StatusAvailable
-			if s.settings.AutomaticDownloads && !rel.RequiresManualUpdate {
-				autoDownload = true
+			if s.settings.AutomaticDownloads && !rel.RequiresManualUpdate && rel.Install != nil {
+				availSnap = s.snapshotLocked()
+				installCtx, installRel, installSnap, autoDownload = s.startInstallLocked(nil)
 			} else {
 				notice = NoticeAvailable
 			}
@@ -553,6 +568,15 @@ func (s *Service) runCheck(ctx context.Context, gen uint64, channel, locale stri
 	snap := s.snapshotLocked()
 	s.mu.Unlock()
 
+	if autoDownload {
+		s.emitChange(availSnap)
+		s.emitChange(installSnap)
+		for _, w := range waiters {
+			w <- installSnap
+		}
+		go s.runInstall(installCtx, installRel)
+		return
+	}
 	s.emitChange(snap)
 	if notice != 0 {
 		s.emitNotice(notice, snap)
@@ -560,11 +584,7 @@ func (s *Service) runCheck(ctx context.Context, gen uint64, channel, locale stri
 	for _, w := range waiters {
 		w <- snap
 	}
-	if autoDownload {
-		s.DownloadAndInstall()
-	} else {
-		s.wakeScheduler()
-	}
+	s.wakeScheduler()
 }
 
 // DownloadAndInstall begins downloading, verifying and staging the pending
@@ -604,6 +624,27 @@ func (s *Service) DownloadAndInstall() <-chan Snapshot {
 		ch <- snap
 		return ch
 	}
+	ctx, rel, snap, ok := s.startInstallLocked(ch)
+	s.mu.Unlock()
+	if !ok {
+		ch <- snap
+		return ch
+	}
+
+	s.emitChange(snap)
+	go s.runInstall(ctx, rel)
+	return ch
+}
+
+// startInstallLocked transitions into StatusDownloading for s.available and
+// prepares runInstall to be launched after the caller releases s.mu.
+func (s *Service) startInstallLocked(waiter chan Snapshot) (context.Context, *Release, Snapshot, bool) {
+	if s.closed || s.status == StatusDownloading || s.status == StatusInstalling || s.status == StatusReady {
+		return nil, nil, s.snapshotLocked(), false
+	}
+	if s.available == nil || s.available.Install == nil || s.available.RequiresManualUpdate {
+		return nil, nil, s.snapshotLocked(), false
+	}
 	if s.settings.SkippedVersion == s.available.Version {
 		s.settings.SkippedVersion = ""
 		_ = saveSettings(s.dir, s.settings)
@@ -617,21 +658,35 @@ func (s *Service) DownloadAndInstall() <-chan Snapshot {
 	s.lastNotify = time.Time{}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancelOp = cancel
-	s.installWait = append(s.installWait, ch)
+	if waiter != nil {
+		s.installWait = append(s.installWait, waiter)
+	}
 	snap := s.snapshotLocked()
 	s.wg.Add(1)
-	s.mu.Unlock()
-
-	s.emitChange(snap)
-	go s.runInstall(ctx, rel)
-	return ch
+	return ctx, rel, snap, true
 }
 
 func (s *Service) runInstall(ctx context.Context, rel *Release) {
 	defer s.wg.Done()
+	s.mu.Lock()
+	if s.closed {
+		if s.cancelOp != nil {
+			s.cancelOp()
+			s.cancelOp = nil
+		}
+		waiters := s.installWait
+		s.installWait = nil
+		snap := s.snapshotLocked()
+		s.mu.Unlock()
+		for _, w := range waiters {
+			w <- snap
+		}
+		return
+	}
+	s.mu.Unlock()
 	err := rel.Install(ctx, func(downloaded, total int64) {
 		s.mu.Lock()
-		if s.status != StatusDownloading && s.status != StatusInstalling {
+		if s.closed || (s.status != StatusDownloading && s.status != StatusInstalling) {
 			s.mu.Unlock()
 			return
 		}
@@ -667,6 +722,14 @@ func (s *Service) runInstall(ctx context.Context, rel *Release) {
 	}
 	waiters := s.installWait
 	s.installWait = nil
+	if s.closed {
+		snap := s.snapshotLocked()
+		s.mu.Unlock()
+		for _, w := range waiters {
+			w <- snap
+		}
+		return
+	}
 
 	var notice NoticeKind
 	switch {
@@ -768,13 +831,26 @@ func (s *Service) SetAutomaticDownloads(on bool) error {
 	}
 	s.settings.AutomaticDownloads = on
 	err := saveSettings(s.dir, s.settings)
-	triggerDownload := on && s.status == StatusAvailable && s.available != nil && !s.available.RequiresManualUpdate
+	var (
+		installCtx   context.Context
+		installRel   *Release
+		installSnap  Snapshot
+		startAuto    bool
+		prefSnap     Snapshot
+	)
+	if on && s.status == StatusAvailable && s.available != nil && !s.available.RequiresManualUpdate && s.available.Install != nil {
+		prefSnap = s.snapshotLocked()
+		installCtx, installRel, installSnap, startAuto = s.startInstallLocked(nil)
+	}
 	snap := s.snapshotLocked()
 	s.mu.Unlock()
-	s.emitChange(snap)
-	if triggerDownload {
-		s.DownloadAndInstall()
+	if startAuto {
+		s.emitChange(prefSnap)
+		s.emitChange(installSnap)
+		go s.runInstall(installCtx, installRel)
+		return err
 	}
+	s.emitChange(snap)
 	return err
 }
 

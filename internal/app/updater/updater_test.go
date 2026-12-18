@@ -5,7 +5,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -652,5 +654,228 @@ func TestSetChannelCancelsInFlightCheckAndDropsStaleResult(t *testing.T) {
 	final := svc.Snapshot()
 	if final.Channel != ChannelPrerelease || final.Available == nil || final.Available.Version != "1.2.0-alpha.1" {
 		t.Fatalf("stale release check overwrote prerelease result: %+v", final)
+	}
+}
+
+func TestSaveSettingsLeavesNoTempFilesAndPersists(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC)
+	want := Settings{
+		AutomaticChecks:    false,
+		AutomaticDownloads: true,
+		Channel:            ChannelPrerelease,
+		SkippedVersion:     "1.9.0",
+		LastCheck:          now,
+		HighestVersion:     "1.8.0",
+	}
+	if err := saveSettings(dir, want); err != nil {
+		t.Fatalf("saveSettings failed: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			t.Fatalf("leftover temp file: %s", e.Name())
+		}
+	}
+	got := loadSettings(dir)
+	if got.AutomaticChecks != want.AutomaticChecks ||
+		got.AutomaticDownloads != want.AutomaticDownloads ||
+		got.Channel != want.Channel ||
+		got.SkippedVersion != want.SkippedVersion ||
+		!got.LastCheck.Equal(want.LastCheck) ||
+		got.HighestVersion != want.HighestVersion {
+		t.Fatalf("loaded = %+v, want %+v", got, want)
+	}
+}
+
+func TestCloseDuringCheckSuppressesPostCloseMutationsAndCallbacks(t *testing.T) {
+	dir := t.TempDir()
+	checkStarted := make(chan struct{})
+	releaseCheck := make(chan struct{})
+	var closed atomic.Bool
+	var postCloseChanges atomic.Int32
+	var postCloseNotices atomic.Int32
+	var installCalled atomic.Bool
+
+	b := newFakeBackend()
+	b.checkFn = func(ctx context.Context, opts sysupdater.CheckOptions) (*Release, error) {
+		close(checkStarted)
+		<-releaseCheck
+		return &Release{
+			Version: "3.0.0",
+			Channel: ChannelRelease,
+			Install: func(ctx context.Context, progress func(int64, int64)) error {
+				installCalled.Store(true)
+				return nil
+			},
+		}, nil
+	}
+
+	svc := New(Config{
+		Dir:     dir,
+		Backend: b,
+		OnChange: func(s Snapshot) {
+			if closed.Load() {
+				postCloseChanges.Add(1)
+			}
+		},
+		OnNotice: func(kind NoticeKind, s Snapshot) {
+			if closed.Load() {
+				postCloseNotices.Add(1)
+			}
+		},
+	})
+	if err := svc.SetAutomaticDownloads(true); err != nil {
+		t.Fatal(err)
+	}
+
+	checkDone := svc.CheckNow()
+	<-checkStarted
+
+	closeDone := make(chan struct{})
+	go func() {
+		closed.Store(true)
+		svc.Close()
+		close(closeDone)
+	}()
+	// Wait briefly until Close sets s.closed, then unblock the backend check
+	// returning a valid release (simulating completion racing with Close).
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		svc.mu.Lock()
+		isClosed := svc.closed
+		svc.mu.Unlock()
+		if isClosed {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(releaseCheck)
+	<-closeDone
+	<-checkDone
+
+	if installCalled.Load() {
+		t.Fatal("runCheck started automatic install after Close")
+	}
+	if postCloseChanges.Load() != 0 || postCloseNotices.Load() != 0 {
+		t.Fatalf("post-close callbacks fired: changes=%d notices=%d", postCloseChanges.Load(), postCloseNotices.Load())
+	}
+	loaded := loadSettings(dir)
+	if !loaded.LastCheck.IsZero() {
+		t.Fatalf("runCheck persisted LastCheck after Close: %v", loaded.LastCheck)
+	}
+	if snap := svc.Snapshot(); snap.Available != nil || snap.Status == StatusAvailable || snap.Status == StatusDownloading {
+		t.Fatalf("runCheck mutated state after Close: %+v", snap)
+	}
+}
+
+func TestCloseDuringInstallSuppressesPostCloseMutationsAndCallbacks(t *testing.T) {
+	dir := t.TempDir()
+	installStarted := make(chan struct{})
+	releaseInstall := make(chan struct{})
+	var closed atomic.Bool
+	var postCloseChanges atomic.Int32
+	var postCloseNotices atomic.Int32
+
+	b := newFakeBackend()
+	b.checkFn = func(ctx context.Context, opts sysupdater.CheckOptions) (*Release, error) {
+		return &Release{
+			Version: "4.0.0",
+			Channel: ChannelRelease,
+			Install: func(ctx context.Context, progress func(int64, int64)) error {
+				close(installStarted)
+				<-releaseInstall
+				return nil
+			},
+		}, nil
+	}
+
+	svc := New(Config{
+		Dir:     dir,
+		Backend: b,
+		OnChange: func(s Snapshot) {
+			if closed.Load() {
+				postCloseChanges.Add(1)
+			}
+		},
+		OnNotice: func(kind NoticeKind, s Snapshot) {
+			if closed.Load() {
+				postCloseNotices.Add(1)
+			}
+		},
+	})
+	<-svc.CheckNow()
+	installDone := svc.DownloadAndInstall()
+	<-installStarted
+
+	closeDone := make(chan struct{})
+	go func() {
+		closed.Store(true)
+		svc.Close()
+		close(closeDone)
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		svc.mu.Lock()
+		isClosed := svc.closed
+		svc.mu.Unlock()
+		if isClosed {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(releaseInstall)
+	<-closeDone
+	<-installDone
+
+	if postCloseChanges.Load() != 0 || postCloseNotices.Load() != 0 {
+		t.Fatalf("post-close callbacks fired: changes=%d notices=%d", postCloseChanges.Load(), postCloseNotices.Load())
+	}
+	if loaded := loadSettings(dir); loaded.HighestVersion != "" {
+		t.Fatalf("runInstall persisted HighestVersion after Close: %q", loaded.HighestVersion)
+	}
+	if snap := svc.Snapshot(); snap.Status == StatusReady {
+		t.Fatalf("runInstall transitioned to StatusReady after Close: %+v", snap)
+	}
+}
+
+func TestAutomaticDownloadsStartsUnderLockWithoutErrNoUpdate(t *testing.T) {
+	b := newFakeBackend()
+	b.checkFn = func(ctx context.Context, opts sysupdater.CheckOptions) (*Release, error) {
+		return &Release{
+			Version: "1.5.0",
+			Channel: ChannelRelease,
+			Install: nil,
+		}, nil
+	}
+	var notices []NoticeKind
+	var mu sync.Mutex
+	svc := New(Config{
+		Backend: b,
+		OnNotice: func(kind NoticeKind, s Snapshot) {
+			mu.Lock()
+			notices = append(notices, kind)
+			mu.Unlock()
+		},
+	})
+	defer svc.Close()
+
+	if err := svc.SetAutomaticDownloads(true); err != nil {
+		t.Fatal(err)
+	}
+	snap := <-svc.CheckNow()
+	if snap.Err != nil {
+		t.Fatalf("unexpected Err after check with nil Install: %v", snap.Err)
+	}
+	if snap.Status != StatusAvailable {
+		t.Fatalf("status = %v, want StatusAvailable", snap.Status)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(notices) != 1 || notices[0] != NoticeAvailable {
+		t.Fatalf("notices = %v, want [NoticeAvailable]", notices)
 	}
 }
