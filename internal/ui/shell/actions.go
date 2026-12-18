@@ -2,6 +2,7 @@ package shell
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/caelyreth/incipit/internal/text/query"
@@ -194,11 +195,21 @@ func (s *State) actionsButton(c *ui.Ctx, semantic theme.Theme, acts []fieldActio
 	end := ui.Row(c).Size(ui.Px(width), ui.Pct(1)).Shrink(0).PadAll(pad).
 		Align(ui.AlignEnd, ui.AlignCenter).Justify(ui.AlignEnd).
 		PreserveFocus().Cursor(input.CursorDefault).
-		Access(ui.Access{Role: input.RoleButton, Label: label, Actions: input.ActionPress})
+		Access(ui.Access{Role: input.RoleButton, Label: label, Actions: input.ActionPress}).
+		OnPointerDown(func(ev *ui.InputEvent) {
+			if ev != nil {
+				ev.StopPropagation()
+			}
+		})
 	if len(acts) == 0 {
 		end.Disabled(true)
 	} else {
-		end.OnClick(func(*ui.InputEvent) { s.toggleActions() })
+		end.OnClick(func(ev *ui.InputEvent) {
+			if ev != nil {
+				ev.StopPropagation()
+			}
+			s.toggleActions()
+		})
 	}
 	hintLabel := locales.Actions()
 	if len(s.field.picked) == 0 && !s.inTrash() {
@@ -253,15 +264,45 @@ func (s *State) actionsView(c *ui.Ctx, semantic theme.Theme, acts []fieldAction,
 			box.PassThroughSubtree()
 		}
 	}
+	type trackedAction struct {
+		a     fieldAction
+		x, y  float32
+		above bool
+		keyed bool
+		seen  bool
+	}
+	tracked := ui.Use(c, func() *[]trackedAction { return &[]trackedAction{} })
+	for i := range *tracked {
+		(*tracked)[i].seen = false
+	}
 	box.Body(func() {
-		if !s.field.acting && !standing {
-			return
+		if s.field.acting || standing {
+			at := arc(len(acts), r, h, gap, ribbonGap*k)
+			lift := max(0, 8*k-(r.Y+at[0].Y)) - max(0, r.Y+at[len(at)-1].Y+h+8*k-s.field.viewH)
+			for i, a := range acts {
+				x, y := at[i].X, at[i].Y+lift
+				above := at[i].Y < (r.H-h)/2
+				keyed := i == s.field.actionAt
+				idx := slices.IndexFunc(*tracked, func(tr trackedAction) bool { return tr.a.id == a.id })
+				if idx >= 0 {
+					(*tracked)[idx] = trackedAction{a: a, x: x, y: y, above: above, keyed: keyed, seen: true}
+				} else {
+					*tracked = append(*tracked, trackedAction{a: a, x: x, y: y, above: above, keyed: keyed, seen: true})
+				}
+				s.actionCapsule(c, semantic, a, x, y, k, above, keyed, true, animate)
+			}
 		}
-		at := arc(len(acts), r, h, gap, ribbonGap*k)
-		lift := max(0, 8*k-(r.Y+at[0].Y)) - max(0, r.Y+at[len(at)-1].Y+h+8*k-s.field.viewH)
-		for i, a := range acts {
-			s.actionCapsule(c, semantic, a, at[i].X, at[i].Y+lift, k, at[i].Y < (r.H-h)/2, i == s.field.actionAt, animate)
+		kept := (*tracked)[:0]
+		for _, tr := range *tracked {
+			if tr.seen {
+				kept = append(kept, tr)
+				continue
+			}
+			if s.actionCapsule(c, semantic, tr.a, tr.x, tr.y, k, tr.above, false, false, animate) {
+				kept = append(kept, tr)
+			}
 		}
+		*tracked = kept
 	})
 }
 
@@ -278,7 +319,7 @@ func arc(n int, r stageRect, h, gap, space float32) []stagePoint {
 	return at
 }
 
-func (s *State) actionCapsule(c *ui.Ctx, semantic theme.Theme, a fieldAction, x, y, k float32, above, keyed, animate bool) {
+func (s *State) actionCapsule(c *ui.Ctx, semantic theme.Theme, a fieldAction, x, y, k float32, above, keyed, visible, animate bool) bool {
 	h := ribbonH * k
 	armed := a.danger && s.armed(c, a.id)
 	label := a.label
@@ -291,13 +332,20 @@ func (s *State) actionCapsule(c *ui.Ctx, semantic theme.Theme, a fieldAction, x,
 	size := theme.TextSmall.Size(s.Settings.UIFontSize)
 	textW, _ := measureText(c, 0, label, text.Style{Family: theme.UIFontFamily, Size: size})
 	w := 2*ribbonStart*k + 14*k + 6*k + textW + 1
-	_ = above
+	originY := float32(0)
+	shift := -8 * k
+	if above {
+		originY = 1
+		shift = 8 * k
+	}
 
 	renderCapsule := func(c *ui.Ctx, btn ui.Handle, onClick func()) {
 		btn.Size(ui.Px(w), ui.Px(h)).PadXY(ribbonStart*k, 0).Gap(6*k).
 			Align(ui.AlignStart, ui.AlignCenter).Radius(h/2).PreserveFocus().Cursor(input.CursorPointer).
 			Access(ui.Access{Role: input.RoleButton, Label: label, Actions: input.ActionPress})
-		if onClick != nil {
+		if !visible {
+			btn.PassThrough().Disabled(true)
+		} else if onClick != nil {
 			btn.OnClick(func(*ui.InputEvent) { onClick() })
 		}
 		amount, dangerInk := dangerTone(c, btn, semantic, armed, keyed, animate,
@@ -311,17 +359,30 @@ func (s *State) actionCapsule(c *ui.Ctx, semantic theme.Theme, a fieldAction, x,
 		})
 	}
 
+	mounted := false
 	ui.Key(c, a.id, func() {
-		ui.Box(c).Float().Pos(x, y).Body(func() {
-			if a.menu != nil {
-				components.AttachMenu(c, semantic, label, a.menu, func(c *ui.Ctx, h ui.Handle, _ bool, toggle func()) {
-					renderCapsule(c, h, toggle)
-				})
-				return
+		ui.Presence(c, visible, ribbonPresenceSpec(animate), func(c *ui.Ctx, ps ui.PresenceState) {
+			mounted = true
+			outer := ui.Box(c).Float().Pos(x, y).
+				TransformOrigin(0.5, originY).
+				BindTranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).
+				BindScale(ps.Progress.Remap(c, 0, 1, 0.93, 1)).
+				BindOpacity(ps.Progress)
+			if !visible {
+				outer.PassThrough().Disabled(true)
 			}
-			renderCapsule(c, ui.Row(c), func() { s.pressAction(a) })
+			outer.Body(func() {
+				if a.menu != nil {
+					components.AttachMenu(c, semantic, label, a.menu, func(c *ui.Ctx, h ui.Handle, _ bool, toggle func()) {
+						renderCapsule(c, h, toggle)
+					})
+					return
+				}
+				renderCapsule(c, ui.Row(c), func() { s.pressAction(a) })
+			})
 		})
 	})
+	return mounted
 }
 
 // actionsAtEnd reports whether the pill's end holds the actions button:

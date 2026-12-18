@@ -319,6 +319,8 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 			if !s.field.home {
 				s.homeward()
 			}
+		},
+		OnClick: func(*ui.InputEvent) {
 			if !focused {
 				s.field.focus = true
 			}

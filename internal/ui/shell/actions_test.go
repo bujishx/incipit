@@ -170,3 +170,44 @@ func TestTheActionsButtonFitsInsideThePillsEnd(t *testing.T) {
 	settle(tester)
 	check("written")
 }
+
+// Clicking + while the search pill is unfocused must never focus the pill on
+// pointer-down and flash transient suggestion ribbons before pointer-up opens
+// the actions.
+func TestClickingPlusWhileUnfocusedNeverOpensKeyRibbons(t *testing.T) {
+	t.Parallel()
+	state, _, tester := onField(t, 1260, 850)
+	// Blur the search pill first.
+	tester.Key(0, input.KeyEscape)
+	settle(tester)
+	if state.field.open || state.field.acting {
+		t.Fatalf("expected unfocused closed pill, got open=%v acting=%v", state.field.open, state.field.acting)
+	}
+	actions, ok := tester.Find("Actions")
+	if !ok {
+		t.Fatal("Actions button not found")
+	}
+	cx, cy := actions.X+actions.W/2, actions.Y+actions.H/2
+	tester.Press(cx, cy)
+	for range 3 {
+		tester.Frame()
+		if state.field.open && !state.field.acting {
+			t.Fatal("pointer-down on + opened the pill before pointer-up toggled acting")
+		}
+		if _, ok := tester.Find("Tag"); ok {
+			t.Fatal("pointer-down on + flashed transient Tag ribbon")
+		}
+	}
+	tester.Release(cx, cy)
+	tester.Frame()
+	if !state.field.acting {
+		t.Fatal("pointer-up on + should open actions")
+	}
+	if _, ok := tester.Find("Tag"); ok {
+		t.Fatal("opening actions from unfocused pill should never show Tag ribbon")
+	}
+	settle(tester)
+	if _, ok := tester.Find("New Sheet"); !ok {
+		t.Fatal("New Sheet action capsule should appear after clicking +")
+	}
+}

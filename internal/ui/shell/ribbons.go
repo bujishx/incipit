@@ -549,12 +549,39 @@ type ribbonDrawState struct {
 	prevX   map[string]float32
 }
 
+type survivingRibbonShift struct {
+	centerX float32
+	dx      float32
+}
+
+type ribbonDXState struct {
+	dx         float32
+	wasVisible bool
+}
+
 func ribbonRowIndex(y, k float32) int {
 	step := (ribbonH + ribbonGap) * k
 	if step <= 0 {
 		return 0
 	}
 	return int(math.Round(float64(y / step)))
+}
+
+// nearestRibbonDX returns the horizontal FLIP delta of the closest surviving
+// ribbon on the same row (regardless of ribbon kind, since active conditions
+// and suggestion chips share a row) so an entering ribbon stays aligned with
+// its adjacent shifting neighbor instead of borrowing from across the row.
+func nearestRibbonDX(row []survivingRibbonShift, p ribbonPlace) float32 {
+	centerX := p.x + p.w/2
+	bestDist := float32(math.MaxFloat32)
+	bestDX := float32(0)
+	for _, s := range row {
+		if d := abs32(s.centerX - centerX); d < bestDist {
+			bestDist = d
+			bestDX = s.dx
+		}
+	}
+	return bestDX
 }
 
 func (s *State) drawRibbons(c *ui.Ctx, semantic theme.Theme, places []ribbonPlace, k float32, animate bool) {
@@ -564,19 +591,19 @@ func (s *State) drawRibbons(c *ui.Ctx, semantic theme.Theme, places []ribbonPlac
 	for i := range st.tracked {
 		st.tracked[i].seen = false
 	}
-	// Compute per-row horizontal FLIP shift from surviving ribbons so newly
-	// entering ribbons on the same row ride along with the row shift instead
-	// of overlapping still-sliding siblings mid-transition.
-	rowDX := map[int]float32{}
+	// Compute per-row horizontal FLIP shifts from surviving ribbons so newly
+	// entering ribbons ride along with their nearest shifting neighbor on the
+	// row instead of borrowing an unrelated ribbon's delta from across the row.
+	rowShifts := map[int][]survivingRibbonShift{}
 	if animate && s.field.offered > 0.001 {
 		for _, p := range places {
 			key := s.ribbonKey(p, k)
-			row := ribbonRowIndex(p.y, k)
-			if _, ok := rowDX[row]; ok {
-				continue
-			}
 			if prev, ok := st.prevX[key]; ok {
-				rowDX[row] = prev - p.x
+				row := ribbonRowIndex(p.y, k)
+				rowShifts[row] = append(rowShifts[row], survivingRibbonShift{
+					centerX: p.x + p.w/2,
+					dx:      prev - p.x,
+				})
 			}
 		}
 	}
@@ -587,17 +614,15 @@ func (s *State) drawRibbons(c *ui.Ctx, semantic theme.Theme, places []ribbonPlac
 		nextX[key] = p.x
 		enterDX := float32(0)
 		if _, existed := st.prevX[key]; !existed {
-			enterDX = rowDX[ribbonRowIndex(p.y, k)]
+			enterDX = nearestRibbonDX(rowShifts[ribbonRowIndex(p.y, k)], p)
 		}
-		if p.kind == ribbonCondition {
-			idx := slices.IndexFunc(st.tracked, func(tr trackedRibbon) bool { return tr.key == key })
-			if idx >= 0 {
-				st.tracked[idx].p = p
-				st.tracked[idx].look = l
-				st.tracked[idx].seen = true
-			} else {
-				st.tracked = append(st.tracked, trackedRibbon{key: key, p: p, look: l, seen: true})
-			}
+		idx := slices.IndexFunc(st.tracked, func(tr trackedRibbon) bool { return tr.key == key })
+		if idx >= 0 {
+			st.tracked[idx].p = p
+			st.tracked[idx].look = l
+			st.tracked[idx].seen = true
+		} else {
+			st.tracked = append(st.tracked, trackedRibbon{key: key, p: p, look: l, seen: true})
 		}
 		s.ribbon(c, semantic, key, p, l, k, enterDX, true, animate)
 	}
@@ -641,8 +666,14 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 		if above {
 			shift = 8 * k
 		}
-		dxSlot := ui.Use(c, func() *float32 { v := enterDX; return &v })
-		dx := *dxSlot
+		dxState := ui.Use(c, func() *ribbonDXState { return &ribbonDXState{} })
+		if !visible {
+			dxState.dx = 0
+		} else if !dxState.wasVisible {
+			dxState.dx = enterDX
+		}
+		dxState.wasVisible = visible
+		dx := dxState.dx
 		outer.Float().Pos(p.x, p.y).Size(ui.Px(p.w), ui.Px(h)).
 			TransformOrigin(0.5, originY).
 			BindTranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).

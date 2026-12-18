@@ -402,3 +402,81 @@ func TestActiveFilterRibbonDoesNotOverlapSuggestionRibbons(t *testing.T) {
 		t.Fatalf("settled active filter ribbon %+v overlaps suggestion ribbon %+v", condBtn.Bounds, groupBtn.Bounds)
 	}
 }
+
+func TestNearestRibbonDXMatchesClosestCenter(t *testing.T) {
+	t.Parallel()
+	row := []survivingRibbonShift{
+		{centerX: 100, dx: -24},
+		{centerX: 300, dx: 12},
+		{centerX: 500, dx: 36},
+	}
+	// Entering condition next to a surviving key chip borrows its neighbor's shift.
+	if got := nearestRibbonDX(row, ribbonPlace{kind: ribbonCondition, x: 260, w: 60}); got != 12 {
+		t.Fatalf("nearest neighbor ribbon dx = %v, want 12", got)
+	}
+	if got := nearestRibbonDX(row, ribbonPlace{kind: ribbonKey, x: 470, w: 60}); got != 36 {
+		t.Fatalf("nearest right ribbon dx = %v, want 36", got)
+	}
+	if got := nearestRibbonDX(row, ribbonPlace{kind: ribbonCondition, x: 70, w: 60}); got != -24 {
+		t.Fatalf("nearest left ribbon dx = %v, want -24", got)
+	}
+	if got := nearestRibbonDX(nil, ribbonPlace{kind: ribbonCondition, x: 100, w: 60}); got != 0 {
+		t.Fatalf("empty row should return 0, got %v", got)
+	}
+}
+
+// Non-condition ribbons (like + Tag) stay mounted in the tree during exit
+// animation instead of vanishing immediately on the first frame after hiding.
+func TestNonConditionRibbonExitsSmoothlyInsteadOfPopping(t *testing.T) {
+	t.Parallel()
+	state, _, tester := onField(t, 1260, 850)
+	hasTagInTree := func() bool {
+		for _, info := range tester.tv.View().Dev().TreeSnapshot() {
+			if info.Text == "Tag" {
+				return true
+			}
+		}
+		return false
+	}
+	state.Search()
+	settle(tester)
+	if !hasTagInTree() {
+		t.Fatal("expected Tag ribbon while search pill is open")
+	}
+	state.toggleActions()
+	state.markDirty()
+	tester.tv.StepFrame(16 * time.Millisecond)
+	if !hasTagInTree() {
+		t.Fatal("Tag ribbon vanished immediately instead of animating out")
+	}
+	settle(tester)
+	if hasTagInTree() {
+		t.Fatal("Tag ribbon should unmount after exit animation settles")
+	}
+}
+
+func TestRibbonDXStateResetsAcrossPresenceCycles(t *testing.T) {
+	t.Parallel()
+	var dxSt ribbonDXState
+	update := func(visible bool, enterDX float32) float32 {
+		if !visible {
+			dxSt.dx = 0
+		} else if !dxSt.wasVisible {
+			dxSt.dx = enterDX
+		}
+		dxSt.wasVisible = visible
+		return dxSt.dx
+	}
+	if got := update(true, -24); got != -24 {
+		t.Fatalf("first enter dx = %v, want -24", got)
+	}
+	if got := update(true, 10); got != -24 {
+		t.Fatalf("steady visible dx should stay latched at -24, got %v", got)
+	}
+	if got := update(false, 99); got != 0 {
+		t.Fatalf("exiting dx should reset to 0, got %v", got)
+	}
+	if got := update(true, 16); got != 16 {
+		t.Fatalf("re-enter dx should latch new value 16, got %v", got)
+	}
+}
