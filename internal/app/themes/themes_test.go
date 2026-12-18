@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -231,5 +232,92 @@ func TestStoreImportConflictRemoveAndBrokenFiles(t *testing.T) {
 	entries, _ = store.LoadAll()
 	if got := Resolve(entries, "midnight-ink", true); got.Spec.ID != DefaultDarkID {
 		t.Fatalf("after remove, Resolve = %q, want %s", got.Spec.ID, DefaultDarkID)
+	}
+}
+
+func TestValidIDRejectsWindowsReservedDeviceNames(t *testing.T) {
+	t.Parallel()
+	reserved := []string{
+		"con", "prn", "aux", "nul",
+		"com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+		"lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+	}
+	for _, id := range reserved {
+		if ValidID(id) {
+			t.Errorf("ValidID(%q) = true, want false", id)
+		}
+		raw := `{"kind":"incipit.theme","version":1,"id":"` + id + `","name":"X","appearance":"dark","surfaces":{"background":"#111111","page":"#121212"},"borders":{"default":"#222222"},"text":{"primary":"#eeeeee","muted":"#999999"},"families":{"halo":"#111111","afterglow":"#111111","remnant":"#111111","unripe":"#111111","life":"#111111","regolith":"#111111"}}`
+		if _, _, err := Parse([]byte(raw), ""); !errors.Is(err, ErrInvalidID) {
+			t.Errorf("Parse id=%q err = %v, want ErrInvalidID", id, err)
+		}
+		noID := `{"kind":"incipit.theme","version":1,"name":"X","appearance":"dark","surfaces":{"background":"#111111","page":"#121212"},"borders":{"default":"#222222"},"text":{"primary":"#eeeeee","muted":"#999999"},"families":{"halo":"#111111","afterglow":"#111111","remnant":"#111111","unripe":"#111111","life":"#111111","regolith":"#111111"}}`
+		if _, _, err := Parse([]byte(noID), strings.ToUpper(id)+FileExtension); !errors.Is(err, ErrInvalidID) {
+			t.Errorf("Parse fallback=%q err = %v, want ErrInvalidID", id, err)
+		}
+	}
+	for _, okID := range []string{"con-dark", "console", "aux-theme", "com0", "com10", "lpt0", "lpt10"} {
+		if !ValidID(okID) {
+			t.Errorf("ValidID(%q) = false, want true", okID)
+		}
+	}
+}
+
+func TestCommitImportAtomicLeavesNoTempFiles(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	store := &Store{Dir: dir}
+	theme := func(bg string) []byte {
+		return []byte(`{
+			"kind": "incipit.theme",
+			"version": 1,
+			"id": "atomic-ink",
+			"name": "Atomic Ink",
+			"appearance": "dark",
+			"surfaces": { "background": "` + bg + `", "page": "#151820" },
+			"borders": { "default": "#2a2f3a" },
+			"text": { "primary": "#d0d5e0", "muted": "#7d8596" },
+			"families": {
+				"halo": "#8aa4f8",
+				"afterglow": "#f28b82",
+				"remnant": "#d794c4",
+				"unripe": "#e8c87d",
+				"life": "#81c995",
+				"regolith": "#f0a96e"
+			}
+		}`)
+	}
+
+	plan1, err := store.InspectImport(theme("#111318"), "atomic.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry1, err := store.CommitImport(plan1, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan2, err := store.InspectImport(theme("#20242d"), "atomic.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry2, err := store.CommitImport(plan2, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry1.Path != entry2.Path {
+		t.Fatalf("path changed: %q -> %q", entry1.Path, entry2.Path)
+	}
+	data, err := os.ReadFile(entry2.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "#20242d") {
+		t.Fatalf("overwritten file did not contain updated content")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "atomic-ink"+FileExtension {
+		t.Fatalf("unexpected files in theme dir: %v", entries)
 	}
 }

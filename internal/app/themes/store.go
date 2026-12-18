@@ -131,7 +131,7 @@ func (s *Store) CommitImport(plan ImportPlan, overwrite bool) (Entry, error) {
 		return Entry{}, err
 	}
 	target := filepath.Join(s.Dir, id+FileExtension)
-	if err := os.WriteFile(target, plan.Data, 0o644); err != nil {
+	if err := writeFileAtomic(target, plan.Data, 0o644); err != nil {
 		return Entry{}, err
 	}
 	if plan.ConflictPath != "" && filepath.Clean(plan.ConflictPath) != filepath.Clean(target) {
@@ -140,6 +140,41 @@ func (s *Store) CommitImport(plan ImportPlan, overwrite bool) (Entry, error) {
 	entry := plan.Entry
 	entry.Path = target
 	return entry, nil
+}
+
+func writeFileAtomic(target string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(target)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(target)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := replaceFile(tmpPath, target); err != nil {
+		return err
+	}
+	cleanup = false
+	return syncDir(dir)
 }
 
 // Remove deletes the custom theme file with id. Built-in themes cannot be removed.
