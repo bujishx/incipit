@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -220,5 +222,119 @@ func TestEachLanguageInEachStyle(t *testing.T) {
 				t.Errorf("no %v face for %s", style, l.Forms)
 			}
 		}
+	}
+}
+
+func TestNewStoreSetsResponseHeaderTimeoutAndFailsOverOnStalledHeaders(t *testing.T) {
+	oldStall, oldBackoff, oldAttempts := stall, backoff, attempts
+	t.Cleanup(func() {
+		stall, backoff, attempts = oldStall, oldBackoff, oldAttempts
+	})
+	stall = 80 * time.Millisecond
+	backoff = time.Millisecond
+	attempts = 2
+
+	s := NewStore(t.TempDir())
+	if s.Client == nil || s.Client == http.DefaultClient {
+		t.Fatal("NewStore must allocate a dedicated http.Client")
+	}
+	tr, ok := s.Client.Transport.(*http.Transport)
+	if !ok || tr.ResponseHeaderTimeout != stall {
+		t.Fatalf("ResponseHeaderTimeout = %v (transport ok=%v), want %v", tr, ok, stall)
+	}
+
+	body := "a font's bytes"
+	sum := sha256.Sum256([]byte(body))
+	f := Face{ID: "x", Family: "Test", Files: []File{{
+		Path:   "s/x/v1/x.ttf",
+		Name:   "X-400.ttf",
+		Weight: 400,
+		Size:   int64(len(body)),
+		SHA256: hex.EncodeToString(sum[:]),
+	}}}
+
+	releaseStall := make(chan struct{})
+	stalledSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-releaseStall:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(func() {
+		close(releaseStall)
+		stalledSrv.Close()
+	})
+
+	goodSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "x.ttf", time.Time{}, strings.NewReader(body))
+	}))
+	t.Cleanup(goodSrv.Close)
+
+	s.Hosts = []string{stalledSrv.URL, goodSrv.URL}
+	if err := s.Install(context.Background(), f, nil); err != nil {
+		t.Fatalf("Install failed to fail over from stalled headers: %v", err)
+	}
+	if got, err := s.Read(f); err != nil || string(got[0]) != body {
+		t.Fatalf("Read = %q, %v", got, err)
+	}
+}
+
+func TestConcurrentInstallSerializesPerFile(t *testing.T) {
+	oldBackoff := backoff
+	t.Cleanup(func() { backoff = oldBackoff })
+	backoff = time.Millisecond
+
+	body := strings.Repeat("font-bytes-", 2000)
+	sum := sha256.Sum256([]byte(body))
+	var active atomic.Int32
+	var maxActive atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cur := active.Add(1)
+		for {
+			prev := maxActive.Load()
+			if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		defer active.Add(-1)
+		time.Sleep(25 * time.Millisecond)
+		http.ServeContent(w, r, "x.ttf", time.Time{}, strings.NewReader(body))
+	}))
+	t.Cleanup(srv.Close)
+
+	f := Face{ID: "x", Family: "Test", Files: []File{{
+		Path:   "s/x/v1/x.ttf",
+		Name:   "X-400.ttf",
+		Weight: 400,
+		Size:   int64(len(body)),
+		SHA256: hex.EncodeToString(sum[:]),
+	}}}
+	s := &Store{Dir: t.TempDir(), Hosts: []string{srv.URL}, Client: srv.Client()}
+
+	const workers = 6
+	errs := make(chan error, workers)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- s.Install(context.Background(), f, nil)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent Install failed: %v", err)
+		}
+	}
+	if got := maxActive.Load(); got != 1 {
+		t.Fatalf("max concurrent downloads for same file = %d, want 1", got)
+	}
+	if data, err := s.Read(f); err != nil || string(data[0]) != body {
+		t.Fatalf("Read failed: len=%d err=%v", len(data), err)
+	}
+	if _, err := os.Stat(s.partial(f.Files[0])); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected leftover .part file: %v", err)
 	}
 }
