@@ -7,7 +7,10 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/text/query"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/ekesti/etch/sys/input"
+	"github.com/ekesti/etch/ui"
+	"github.com/ekesti/etch/ui/uitest"
 )
 
 // pressKey opens the key name from its idle ribbon around the open pill.
@@ -324,5 +327,78 @@ func TestListBackdropBlocksCardPassthroughAndDismissesPill(t *testing.T) {
 	settle(tester)
 	if !state.OnDesk() {
 		t.Fatal("Clicking a sheet row above the blur strip should open it on the desk")
+	}
+}
+
+func TestActiveFilterRibbonDoesNotOverlapSuggestionRibbons(t *testing.T) {
+	t.Setenv("ETCH_LOCALE", "zh-Hans")
+	state, lib := nestedGroupState()
+	lib.desk = state
+	state.ShowField()
+
+	rev := ui.NewState[uint64](0)
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		_ = rev.Get(c)
+		semantic := state.Settings.Semantic()
+		theme.Provide(c, state.Settings, semantic, func() {
+			state.View(c)
+		})
+	}, uitest.TestViewOptions{Width: 1260, Height: 850, Scale: 1.25, Backend: "software"})
+	if err != nil {
+		t.Fatalf("NewTestView: %v", err)
+	}
+	defer tv.Close()
+	on := true
+	tv.OverrideEnv(uitest.EnvOverride{Focused: &on, Active: &on})
+	tv.SetAccessibility(true)
+	// Settle on Home with Search pill open (+ 分组, + 创建时间 visible).
+	for range 30 {
+		tv.StepFrame(16 * time.Millisecond)
+	}
+
+	// Click subgroup "Arc" directly from Home: check zero overlap on EVERY frame 1..60.
+	arcNode, ok := tv.FindByText("Arc")
+	if !ok {
+		t.Fatal("Arc subgroup row not found on Home")
+	}
+	tv.Click(arcNode)
+	for f := 1; f <= 60; f++ {
+		tv.StepFrame(16 * time.Millisecond)
+		cb, ok1 := tv.FindByRole(input.RoleButton, "位于分组 Arc")
+		gb, ok2 := tv.FindByRole(input.RoleButton, "分组")
+		if ok1 && ok2 && cb.Bounds.X+cb.Bounds.W > gb.Bounds.X-1 {
+			t.Fatalf("home->subgroup frame %d: active filter ribbon %+v overlaps suggestion ribbon %+v", f, cb.Bounds, gb.Bounds)
+		}
+	}
+
+	// Also verify closed -> open transition (blur pill, then click Search pill): zero overlap on EVERY frame 1..60.
+	tv.ClickAt(8, 400)
+	for range 40 {
+		tv.StepFrame(16 * time.Millisecond)
+	}
+	searchNode, ok := tv.FindByRole(input.RoleTextField, "搜索")
+	if !ok {
+		t.Fatal("Search text field not found")
+	}
+	tv.Click(searchNode)
+	for f := 1; f <= 60; f++ {
+		tv.StepFrame(16 * time.Millisecond)
+		cb, ok1 := tv.FindByRole(input.RoleButton, "位于分组 Arc")
+		gb, ok2 := tv.FindByRole(input.RoleButton, "分组")
+		if ok1 && ok2 && cb.Bounds.X+cb.Bounds.W > gb.Bounds.X-1 {
+			t.Fatalf("closed->open frame %d: active filter ribbon %+v overlaps suggestion ribbon %+v", f, cb.Bounds, gb.Bounds)
+		}
+	}
+
+	condBtn, ok := tv.FindByRole(input.RoleButton, "位于分组 Arc")
+	if !ok {
+		t.Fatalf("active group ribbon not found")
+	}
+	groupBtn, ok := tv.FindByRole(input.RoleButton, "分组")
+	if !ok {
+		t.Fatalf("suggestion group ribbon not found")
+	}
+	if condBtn.Bounds.X+condBtn.Bounds.W > groupBtn.Bounds.X-1 {
+		t.Fatalf("settled active filter ribbon %+v overlaps suggestion ribbon %+v", condBtn.Bounds, groupBtn.Bounds)
 	}
 }

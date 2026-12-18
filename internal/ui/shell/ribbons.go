@@ -544,44 +544,82 @@ func (s *State) ribbonKey(p ribbonPlace, k float32) string {
 	return key
 }
 
-func (s *State) drawRibbons(c *ui.Ctx, semantic theme.Theme, places []ribbonPlace, k float32, animate bool) {
-	tracked := ui.Use(c, func() *[]trackedRibbon { return &[]trackedRibbon{} })
-	for i := range *tracked {
-		(*tracked)[i].seen = false
+type ribbonDrawState struct {
+	tracked []trackedRibbon
+	prevX   map[string]float32
+}
+
+func ribbonRowIndex(y, k float32) int {
+	step := (ribbonH + ribbonGap) * k
+	if step <= 0 {
+		return 0
 	}
+	return int(math.Round(float64(y / step)))
+}
+
+func (s *State) drawRibbons(c *ui.Ctx, semantic theme.Theme, places []ribbonPlace, k float32, animate bool) {
+	st := ui.Use(c, func() *ribbonDrawState {
+		return &ribbonDrawState{prevX: map[string]float32{}}
+	})
+	for i := range st.tracked {
+		st.tracked[i].seen = false
+	}
+	// Compute per-row horizontal FLIP shift from surviving ribbons so newly
+	// entering ribbons on the same row ride along with the row shift instead
+	// of overlapping still-sliding siblings mid-transition.
+	rowDX := map[int]float32{}
+	if animate && s.field.offered > 0.001 {
+		for _, p := range places {
+			key := s.ribbonKey(p, k)
+			row := ribbonRowIndex(p.y, k)
+			if _, ok := rowDX[row]; ok {
+				continue
+			}
+			if prev, ok := st.prevX[key]; ok {
+				rowDX[row] = prev - p.x
+			}
+		}
+	}
+	nextX := make(map[string]float32, len(places))
 	for _, p := range places {
 		l := s.look(semantic, p)
 		key := s.ribbonKey(p, k)
+		nextX[key] = p.x
+		enterDX := float32(0)
+		if _, existed := st.prevX[key]; !existed {
+			enterDX = rowDX[ribbonRowIndex(p.y, k)]
+		}
 		if p.kind == ribbonCondition {
-			idx := slices.IndexFunc(*tracked, func(tr trackedRibbon) bool { return tr.key == key })
+			idx := slices.IndexFunc(st.tracked, func(tr trackedRibbon) bool { return tr.key == key })
 			if idx >= 0 {
-				(*tracked)[idx].p = p
-				(*tracked)[idx].look = l
-				(*tracked)[idx].seen = true
+				st.tracked[idx].p = p
+				st.tracked[idx].look = l
+				st.tracked[idx].seen = true
 			} else {
-				*tracked = append(*tracked, trackedRibbon{key: key, p: p, look: l, seen: true})
+				st.tracked = append(st.tracked, trackedRibbon{key: key, p: p, look: l, seen: true})
 			}
 		}
-		s.ribbon(c, semantic, key, p, l, k, true, animate)
+		s.ribbon(c, semantic, key, p, l, k, enterDX, true, animate)
 	}
-	kept := (*tracked)[:0]
-	for _, tr := range *tracked {
+	kept := st.tracked[:0]
+	for _, tr := range st.tracked {
 		if tr.seen {
 			kept = append(kept, tr)
 			continue
 		}
-		if s.ribbon(c, semantic, tr.key, tr.p, tr.look, k, false, animate) {
+		if s.ribbon(c, semantic, tr.key, tr.p, tr.look, k, 0, false, animate) {
 			kept = append(kept, tr)
 		}
 	}
-	*tracked = kept
+	st.tracked = kept
+	st.prevX = nextX
 }
 
 // ribbon is the ribbon at p around the pill, as it looks (look):
 // a condition, pressed to be written again or with Option turned around,
 // its × taking it away; a key, pressed to be written; a value, pressed to
 // be taken or let go; how many more, pressed to show them all.
-func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlace, l ribbonLook, k float32, visible, animate bool) bool {
+func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlace, l ribbonLook, k, enterDX float32, visible, animate bool) bool {
 	h := ribbonH * k
 	above := p.y < 0
 	shown := l.shown * s.field.offered
@@ -603,11 +641,16 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 		if above {
 			shift = 8 * k
 		}
+		dxSlot := ui.Use(c, func() *float32 { v := enterDX; return &v })
+		dx := *dxSlot
 		outer.Float().Pos(p.x, p.y).Size(ui.Px(p.w), ui.Px(h)).
 			TransformOrigin(0.5, originY).
 			BindTranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).
 			BindScale(ps.Progress.Remap(c, 0, 1, 0.93, 1)).
 			BindOpacity(ps.Progress.Mul(c, shown))
+		if dx != 0 && visible {
+			outer.BindTranslateX(ps.Progress.Remap(c, 0, 1, dx, 0))
+		}
 		if moves {
 			outer.LayoutTransition(ui.LayoutTransitionOpts{Key: shellFLIPKey("ribbon-" + key), Position: true, Spring: components.Settle(components.MotionScene)})
 		}
@@ -675,12 +718,12 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 					})
 				}
 				if l.icon != "" {
-					components.Icon(c, l.icon.SVG(), 14*k, l.ink)
+					components.Icon(c, l.icon.SVG(), 14*k, l.ink).Shrink(0)
 				}
 				components.BaselineRow(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(6 * k).Body(func() {
-					components.Label(c, l.label, theme.TextSmall, l.text).MaxLines(1).Shrink(0).W(ui.Flex(1))
+					components.Label(c, l.label, theme.TextSmall, l.text).NoWrap().MaxLines(1).Truncate(ui.TruncateEnd).MinW(ui.Px(0)).W(ui.Flex(1))
 					if l.count != "" {
-						components.TabularLabel(c, l.count, theme.TextXSmall, semantic.Text.Muted).MaxLines(1).Shrink(0)
+						components.TabularLabel(c, l.count, theme.TextXSmall, semantic.Text.Muted).NoWrap().MaxLines(1).Shrink(0)
 					}
 				})
 				if !l.closes {
