@@ -211,3 +211,86 @@ func TestPreviousInstallErrorPostsStickyNotice(t *testing.T) {
 		t.Fatal("clicking install failure notice action did not open Settings")
 	}
 }
+
+func TestUpdaterNoticesShowOnNonUpdatesSettingsSections(t *testing.T) {
+	app, err := OpenAppState(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+
+	tester := noticeTester(t, app.Notices)
+
+	// Top-level Settings overview must not suppress update toasts.
+	app.Shell.FindSettings("")
+	app.postUpdaterNotice(appupdater.NoticeReady, appupdater.Snapshot{
+		Status:    appupdater.StatusReady,
+		Available: &appupdater.Release{Version: "0.4.0"},
+	})
+	tester.Frame()
+	if !tester.HasText(locales.UpdatesReadyTitle("0.4.0")) {
+		t.Fatalf("expected Ready toast on Settings overview, got %v", tester.Texts())
+	}
+
+	// Non-Updates category ($settings $in:Appearance) must not suppress update toasts.
+	app.Notices.Dismiss(updateNoticeID)
+	tester.Frame()
+	app.Shell.FindSettings("")
+	app.Shell.SetFieldQuery("$settings $in:" + appsettings.Appearance.Key())
+	app.postUpdaterNotice(appupdater.NoticeCheckError, appupdater.Snapshot{
+		Status: appupdater.StatusError,
+		Err:    errors.New("network down"),
+	})
+	tester.Frame()
+	if !tester.HasText(locales.UpdatesCheckErrorTitle()) {
+		t.Fatalf("expected error toast on Appearance settings, got %v", tester.Texts())
+	}
+
+	// Actual Updates section suppresses redundant inline toast.
+	app.Notices.Dismiss(updateNoticeID)
+	tester.Frame()
+	app.openUpdates()
+	app.postUpdaterNotice(appupdater.NoticeUpToDate, appupdater.Snapshot{Status: appupdater.StatusUpToDate})
+	tester.Frame()
+	if tester.HasText(locales.UpdatesUpToDate()) {
+		t.Fatalf("unexpected UpToDate toast while viewing Updates section: %v", tester.Texts())
+	}
+}
+
+func TestUpdaterCallbackErrorsSurfaceNotices(t *testing.T) {
+	app, err := OpenAppState(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+
+	// Without a writable config directory, updater persistence/restart calls fail
+	// cleanly; verify the UI callbacks surface notices rather than swallowing errors.
+	b := &stubUpdaterBackend{avail: sysupdater.Available, channel: appupdater.ChannelRelease, locale: "en"}
+	svc := appupdater.New(appupdater.Config{Backend: b})
+	app.setUpdater(svc)
+
+	// UpdateSkip with no available release returns an error from SkipAvailable.
+	app.Settings.UpdateSkip()
+	notices := app.Notices.take()
+	if len(notices) == 0 || notices[0].notice.Kind != NoticeError {
+		t.Fatalf("expected error notice from failing UpdateSkip, got %+v", notices)
+	}
+
+	// UpdateRestart when no update is ready surfaces an error notice.
+	app.Settings.UpdateRestart()
+	notices = app.Notices.take()
+	if len(notices) == 0 || notices[0].notice.Kind != NoticeError {
+		t.Fatalf("expected error notice from failing UpdateRestart, got %+v", notices)
+	}
+
+	// Invalid channel surfaces an error notice and preserves the previous channel.
+	app.Settings.UpdateSetChannel("invalid-channel")
+	notices = app.Notices.take()
+	if len(notices) == 0 || notices[0].notice.Kind != NoticeError {
+		t.Fatalf("expected error notice from failing UpdateSetChannel, got %+v", notices)
+	}
+	if got := app.Settings.Updates.Channel; got != appupdater.ChannelRelease {
+		t.Fatalf("channel changed on failed SetChannel: got %q, want %q", got, appupdater.ChannelRelease)
+	}
+}

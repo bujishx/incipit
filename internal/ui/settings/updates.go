@@ -78,7 +78,7 @@ func (s *State) updatesVersionCard(c *ui.Ctx, semantic theme.Theme, sec Section)
 	}
 
 	s.section(c, semantic, sec, func() {
-		hasNotes := snap.Available != nil && strings.TrimSpace(snap.Available.Notes) != ""
+		hasNotes := snap.Available != nil && strings.TrimSpace(snap.Available.LocalizedNotes(i18n.Locale())) != ""
 		s.updateStatusRow(c, semantic, snap, !hasNotes, animate, scale)
 		if hasNotes {
 			s.updateNotesRow(c, semantic, snap.Available, animate, scale)
@@ -368,7 +368,7 @@ func (s *State) updateActions(
 			}.View(c, semantic)
 
 		case appupdater.StatusError:
-			if snap.Available != nil && !snap.ManualOnly() {
+			if snap.Available != nil {
 				components.Button{
 					Key:     "update-skip-err",
 					Label:   locales.UpdatesButtonSkip(),
@@ -377,14 +377,42 @@ func (s *State) updateActions(
 					Animate: animate,
 					Action:  callAction(s.UpdateSkip),
 				}.View(c, semantic)
-				components.Button{
-					Key:     "update-retry",
-					Label:   locales.UpdatesButtonRetry(),
-					Style:   components.PrimaryButton,
-					Size:    components.MediumButton,
-					Animate: animate,
-					Action:  callAction(s.UpdateDownload),
-				}.View(c, semantic)
+				if snap.ManualOnly() {
+					if len(snap.Available.Sources) > 0 {
+						url := snap.Available.Sources[0]
+						components.Button{
+							Key:     "update-manual-err",
+							Label:   locales.UpdatesButtonDownloadManually(),
+							Style:   components.PrimaryButton,
+							Size:    components.MediumButton,
+							Animate: animate,
+							Action: func() {
+								if s.UpdateOpenURL != nil {
+									s.UpdateOpenURL(url)
+								}
+							},
+						}.View(c, semantic)
+					} else {
+						components.Button{
+							Key:      "update-check-retry",
+							Label:    locales.UpdatesButtonCheck(),
+							Style:    components.OutlinedButton,
+							Size:     components.MediumButton,
+							Disabled: !snap.CanCheck,
+							Animate:  animate,
+							Action:   callAction(s.UpdateCheck),
+						}.View(c, semantic)
+					}
+				} else {
+					components.Button{
+						Key:     "update-retry",
+						Label:   locales.UpdatesButtonRetry(),
+						Style:   components.PrimaryButton,
+						Size:    components.MediumButton,
+						Animate: animate,
+						Action:  callAction(s.UpdateDownload),
+					}.View(c, semantic)
+				}
 			} else {
 				components.Button{
 					Key:      "update-check-retry",

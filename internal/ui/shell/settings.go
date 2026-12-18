@@ -117,6 +117,31 @@ func (s *State) InSettings() bool {
 	return slices.ContainsFunc(s.field.conditions, func(text string) bool { return conditionKey(text) == "settings" })
 }
 
+// InUpdates reports whether the field currently shows a live Updates settings
+// section card (not the desk, the top-level Settings overview, or another
+// section).
+func (s *State) InUpdates() bool {
+	if s.OnDesk() || s.modeFor(s.wholeQuery()) != modeSettings {
+		return false
+	}
+	scope, find := s.settingsScope(s.wholeQuery())
+	if scope == "" && find == (SettingsFind{}) {
+		return false
+	}
+	if scope != "" && !strings.EqualFold(scope, appsettings.Updates.Key()) {
+		return false
+	}
+	if s.AppSettings == nil {
+		return false
+	}
+	for _, sec := range s.AppSettings.Sections(find) {
+		if strings.EqualFold(sectionCategory(sec), appsettings.Updates.Key()) {
+			return true
+		}
+	}
+	return false
+}
+
 // settingsScope returns the settings category ($in) text narrows to, and
 // what it asks of them: its words, and the shortcut its $key names.
 func (s *State) settingsScope(text string) (scope string, find SettingsFind) {

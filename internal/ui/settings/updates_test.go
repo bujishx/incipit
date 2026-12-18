@@ -350,3 +350,54 @@ func TestUpdatesReleaseNotesReadTheirMarkdown(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdatesManualOnlyErrorAndLocalizedOnlyNotes(t *testing.T) {
+	t.Setenv("ETCH_LOCALE", "ja")
+
+	var openedURL string
+	state := New()
+	state.Animate = false
+	state.Data = appsettings.DefaultState().Data()
+	state.UpdateOpenURL = func(u string) { openedURL = u }
+	state.Updates = appupdater.Snapshot{
+		Status:         appupdater.StatusError,
+		Availability:   sysupdater.Available,
+		CurrentVersion: "1.0.0",
+		Channel:        appupdater.ChannelRelease,
+		CanCheck:       true,
+		Err:            errors.New("signature missing"),
+		Available: &appupdater.Release{
+			Version:              "1.1.0",
+			Channel:              appupdater.ChannelRelease,
+			RequiresManualUpdate: true,
+			Sources:              []string{"https://example.com/download/1.1.0"},
+			// Notes intentionally empty so only LocalizedNotes has text.
+			NotesFor: func(lang string) string {
+				if lang == "ja" {
+					return "- 日本語のみのノート"
+				}
+				return ""
+			},
+		},
+	}
+
+	tester := newTester(t, state.cards(appsettings.Updates), 700, 1400)
+	tester.Frame()
+	tester.Frame()
+
+	if !tester.HasText(locales.UpdatesButtonSkip()) {
+		t.Fatalf("expected Skip button on manual-only StatusError, got %v", tester.Texts())
+	}
+	if !tester.HasText(locales.UpdatesButtonDownloadManually()) {
+		t.Fatalf("expected Download Manually button on manual-only StatusError, got %v", tester.Texts())
+	}
+	if err := tester.Click(locales.UpdatesButtonDownloadManually()); err != nil {
+		t.Fatalf("click Download Manually: %v", err)
+	}
+	if openedURL != "https://example.com/download/1.1.0" {
+		t.Fatalf("openedURL = %q, want download URL", openedURL)
+	}
+	if !tester.HasText("日本語のみのノート") {
+		t.Fatalf("expected localized-only release notes row to render, got %v", tester.Texts())
+	}
+}
