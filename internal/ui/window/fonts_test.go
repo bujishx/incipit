@@ -5,12 +5,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	"github.com/caelyreth/incipit/internal/ui/settings"
+	"github.com/caelyreth/incipit/locales"
 	"github.com/ekesti/etch/gfx/text"
 )
 
@@ -227,4 +229,87 @@ func TestDownloadFontCanceledOnCloseAndRemove(t *testing.T) {
 			t.Fatalf("expected coming entry cleared after FontRemove")
 		}
 	})
+}
+
+func TestFontRemoveFailureKeepsKeptAndActiveChoice(t *testing.T) {
+	t.Parallel()
+	face, ok := fonts.Lookup("serif-latin")
+	if !ok {
+		t.Fatal("serif-latin missing from catalog")
+	}
+	dir := t.TempDir()
+	// Put a non-empty directory at the font's path so Store.Remove fails reliably on all platforms.
+	blocker := filepath.Join(dir, filepath.Base(face.Files[0].Name))
+	if err := os.MkdirAll(filepath.Join(blocker, "locked"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	app, err := OpenAppState(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+
+	fs := openFonts(dir)
+	fs.kept[face.ID] = true
+	app.useFonts(fs)
+	app.chooseProseFont(face.Family)
+
+	app.fontAct(face.ID, settings.FontRemove)
+
+	if !fs.kept[face.ID] {
+		t.Fatal("fs.kept cleared despite Store.Remove failure")
+	}
+	if got := app.Product.Appearance.ProseFont; got != face.Family {
+		t.Fatalf("ProseFont = %q, want %q preserved after failed removal", got, face.Family)
+	}
+	var sawErr bool
+	for _, change := range app.Notices.take() {
+		if change.notice.Kind == NoticeError && change.notice.Title == locales.CouldntRemoveFont() {
+			sawErr = true
+		}
+	}
+	if !sawErr {
+		t.Fatal("expected error notice when FontRemove fails")
+	}
+}
+
+func TestFontRowsReadsComingConcurrently(t *testing.T) {
+	t.Parallel()
+	face, ok := fonts.Lookup("serif-latin")
+	if !ok {
+		t.Fatal("serif-latin missing from catalog")
+	}
+	fs := openFonts(t.TempDir())
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := range 200 {
+			d := &fontDownload{done: int64(i), total: 200, cancel: func() {}}
+			fs.mu.Lock()
+			fs.coming[face.ID] = d
+			fs.mu.Unlock()
+			fs.mu.Lock()
+			d.done = int64(i + 1)
+			fs.mu.Unlock()
+			fs.mu.Lock()
+			delete(fs.coming, face.ID)
+			fs.mu.Unlock()
+		}
+		close(done)
+	}()
+	go func() {
+		defer wg.Done()
+		for {
+			_ = fs.rows()
+			select {
+			case <-done:
+				return
+			default:
+			}
+		}
+	}()
+	wg.Wait()
 }

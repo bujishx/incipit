@@ -230,9 +230,11 @@ func (fs *fontState) rows() []settings.FontRow {
 		if !row.Kept && fs.store != nil {
 			row.Partial = fs.store.Partial(f)
 		}
+		fs.mu.Lock()
 		if d := fs.coming[f.ID]; d != nil {
 			row.Coming, row.Done, row.Total = true, d.done, d.total
 		}
+		fs.mu.Unlock()
 		rows = append(rows, row)
 	}
 	return rows
@@ -282,14 +284,20 @@ func (a *AppState) fontAct(id string, act settings.FontAct) {
 		}
 	case act == settings.FontChoose:
 		fs.wanted = id
-		if fs.coming[id] == nil {
+		fs.mu.Lock()
+		downloading := fs.coming[id] != nil
+		fs.mu.Unlock()
+		if !downloading {
 			a.downloadFont(f)
 		}
 	case act == settings.FontCancel:
 		if fs.wanted == id {
 			fs.wanted = ""
 		}
-		if d := fs.coming[id]; d != nil {
+		fs.mu.Lock()
+		d := fs.coming[id]
+		fs.mu.Unlock()
+		if d != nil {
 			d.cancel()
 		}
 	case act == settings.FontRemove:
@@ -305,20 +313,27 @@ func (a *AppState) fontAct(id string, act settings.FontAct) {
 			// trailing rename into the final path.
 			active.remove.Store(true)
 			active.cancel()
-		} else if err := fs.store.Remove(f); err != nil {
+			break
+		}
+		if err := fs.store.Remove(f); err != nil {
 			a.fail(locales.CouldntRemoveFont(), err)
+			break
 		}
-		fs.kept[id] = false
-		if f.IsLatin() {
-			if a.Product.Appearance.ProseFont == f.Family {
-				a.chooseProseFont("")
-			}
-		} else if values := a.Product.Appearance; values.Typeface == f.Style && values.CJKForms == f.Forms {
-			a.chooseForms("")
-		}
-		a.applyAppearance()
+		a.clearRemovedFont(f)
 	}
 	a.refreshSettingsData()
+}
+
+func (a *AppState) clearRemovedFont(f fonts.Face) {
+	a.fonts.kept[f.ID] = false
+	if f.IsLatin() {
+		if a.Product.Appearance.ProseFont == f.Family {
+			a.chooseProseFont("")
+		}
+	} else if values := a.Product.Appearance; values.Typeface == f.Style && values.CJKForms == f.Forms {
+		a.chooseForms("")
+	}
+	a.applyAppearance()
 }
 
 // downloadFont downloads f off the UI thread, telling the settings how far
@@ -348,7 +363,9 @@ func (a *AppState) downloadFont(f fonts.Face) {
 			}
 			told = done
 			a.onUI(func() {
+				fs.mu.Lock()
 				d.done, d.total = done, total
+				fs.mu.Unlock()
 				a.refreshSettingsData()
 			})
 		})
@@ -372,10 +389,14 @@ func (a *AppState) downloadFont(f fonts.Face) {
 			case removed:
 				if removeErr != nil {
 					a.fail(locales.CouldntRemoveFont(), removeErr)
+				} else {
+					a.clearRemovedFont(f)
 				}
 			case d.remove.Load():
 				if err := fs.store.Remove(f); err != nil {
 					a.fail(locales.CouldntRemoveFont(), err)
+				} else {
+					a.clearRemovedFont(f)
 				}
 			case errors.Is(err, context.Canceled):
 			case errors.Is(err, fonts.ErrMismatch):
