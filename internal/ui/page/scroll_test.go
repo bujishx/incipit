@@ -10,6 +10,7 @@ import (
 	"github.com/ekesti/etch/gfx/text"
 	"github.com/ekesti/etch/sys/input"
 	"github.com/ekesti/etch/ui"
+	"github.com/ekesti/etch/ui/uitest"
 )
 
 func TestRestoredScrollWaitsForTheViewport(t *testing.T) {
@@ -755,5 +756,38 @@ func TestDragSelectionPastViewportEdgeScrollsVertically(t *testing.T) {
 	tt.Frame()
 	if el.ScrollY() >= scrolledDown {
 		t.Fatalf("scroll after dragging above viewport = %v, want < %v", el.ScrollY(), scrolledDown)
+	}
+}
+
+func TestOnScrollDoesNotRebuildWhenOnlyOffsetChanges(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	for range 40 {
+		typeText(el, "line of text for scroll rebuild test")
+		el.Editor.Do(vocab.Break{}, time.Unix(100, 0))
+	}
+	tt := newTester(t, el.View, 900, 220)
+	el.Focus()
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if el.tools.shown || el.tags.open() {
+		t.Fatal("expected tools and tags closed")
+	}
+	buildsBefore := el.builds
+	tt.SendEvent(uitest.Event{
+		Kind:      uitest.PointerScroll,
+		X:         450,
+		Y:         110,
+		DY:        40,
+		Precise:   true,
+		Timestamp: tt.TestView.View().Now(),
+	})
+	tt.TestView.StepFrame(16 * time.Millisecond)
+	if el.builds != buildsBefore {
+		t.Fatalf("OnScroll triggered full element rebuild: builds %d -> %d", buildsBefore, el.builds)
+	}
+	if el.ScrollY() <= 0 {
+		t.Fatalf("expected scroll offset to advance on OnScroll, got %v", el.ScrollY())
 	}
 }

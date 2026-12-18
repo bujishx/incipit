@@ -25,9 +25,14 @@ func (s *State) fieldScroll(c *ui.Ctx, ev *ui.InputEvent) {
 	if ev.DX != 0 || ev.DY != 0 {
 		s.field.manual = now.Add(fieldHold)
 	}
+	prevScroll := s.field.scroll
+	prevOver := s.field.over.Offset()
 	s.field.scroll = components.OverscrollPanel.ScrollAt(&s.field.wheel, &s.field.over, s.field.scroll, ev.DY, s.field.lo, s.field.hi,
 		s.field.viewH, s.Settings.UIFontSize, surfaceEventFromInput(ev), now)
-	s.markDirty()
+	nextOver := s.field.over.Offset()
+	if s.field.scroll != prevScroll || nextOver != prevOver || prevOver != 0 || s.field.wheel.Moving() || ev.DX != 0 || ev.DY != 0 {
+		c.RequestFrame()
+	}
 	ev.StopPropagation()
 }
 

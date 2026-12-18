@@ -139,7 +139,7 @@ func (o *Overscroll) Apply(c *ui.Ctx, content ui.Handle, animate bool) ui.Handle
 	st.Get(c)
 	x, y, moving := o.Step(time.Unix(0, 0).Add(c.Now()), animate)
 	if moving {
-		st.Set(st.Peek() + 1)
+		c.RequestFrame()
 	}
 	if x != 0 || y != 0 {
 		content = content.Translate(x, y)

@@ -480,10 +480,19 @@ func (el *Element) View(c *ui.Ctx) {
 	clk := &ctxClock{c: c}
 	focused := false
 	contentRef := ui.UseRef(c)
+	caretRef := ui.UseRef(c)
 	el.contentRef = contentRef
 	ui.ZStack(c).Fill().Body(func() {
 		el.Pictures.SetWakeIfNil(el.wake)
 		reqFrame := el.wake
+		reqScrollDraw := func() {
+			if el.tools.shown || el.tags.open() {
+				el.wake()
+				return
+			}
+			contentRef.RequestDraw()
+			caretRef.RequestDraw()
+		}
 		nonFocusable := false
 		components.AttachContextMenu(c, el.Theme, locales.Page(), func(m *components.Menu) {
 			el.contextMenu(m, el.canLookUp)
@@ -623,19 +632,19 @@ func (el *Element) View(c *ui.Ctx) {
 							x, y := el.toPage(el.pointer.X, el.pointer.Y)
 							el.wheelAcross(x, y, sev, 0, at)
 							el.scrollBy(sev, at)
-							reqFrame()
+							reqScrollDraw()
 							ev.StopPropagation()
 							return
 						}
 						if x, y := el.toPage(el.pointer.X, el.pointer.Y); dx != ev.DX || math.Abs(float64(dx)) > math.Abs(float64(ev.DY)) {
 							if el.wheelAcross(x, y, sev, dx, at) {
-								reqFrame()
+								reqScrollDraw()
 								ev.StopPropagation()
 							}
 							return
 						}
 						el.scrollBy(sev, at)
-						reqFrame()
+						reqScrollDraw()
 						ev.StopPropagation()
 					},
 					OnPointerLookUp: func(ev *ui.InputEvent) {
@@ -705,7 +714,6 @@ func (el *Element) View(c *ui.Ctx) {
 						}
 					},
 				}).Body(func() {
-					caretRef := ui.UseRef(innerC)
 					ui.Scope(innerC, func(cc *ui.Ctx) {
 						ui.Box(cc).Ref(contentRef).Fill().
 							Draw(func(p *ui.Canvas, bounds geom.RectF) {

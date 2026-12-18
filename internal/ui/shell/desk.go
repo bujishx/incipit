@@ -270,7 +270,7 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 			Axes:   ui.ScrollHorizontal,
 			Spring: components.Glide(components.MotionPanel),
 			OnOffset: func(x, _ float32) {
-				if x != s.desk.scrub.x || s.desk.armed {
+				if len(s.desk.spans) >= 2 && x != s.desk.scrub.x {
 					s.markDirty()
 				}
 			},
@@ -303,6 +303,7 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 			if dx == 0 && !lift {
 				return
 			}
+			wasArmed, wasTouching := s.desk.armed, s.desk.touching
 			s.desk.inputs++
 			s.desk.inputAt = s.frameNow(c)
 			s.desk.armed = true
@@ -319,7 +320,9 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 			if ox, _ := s.desk.over.Offset(); lift && ox != 0 {
 				ev.PreventDefault()
 			}
-			s.markDirty()
+			if !wasArmed || s.desk.touching != wasTouching || lift {
+				s.markDirty()
+			}
 		},
 	})
 	s.magnet(c, k, animate)

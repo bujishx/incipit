@@ -4,6 +4,7 @@ package settings
 
 import (
 	"math"
+	"sync"
 	"time"
 
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
@@ -48,12 +49,48 @@ type ShowcaseStage struct {
 	Animate bool
 }
 
+const showcaseInitsPerFrame = 2
+
+type showcaseBudget struct {
+	at    time.Time
+	count int
+}
+
+var (
+	showcaseBudgetMu sync.Mutex
+	showcaseBudgets  = map[*text.System]showcaseBudget{}
+)
+
+func claimShowcaseInitSlot(sys *text.System, now time.Time) bool {
+	if sys == nil {
+		return true
+	}
+	showcaseBudgetMu.Lock()
+	defer showcaseBudgetMu.Unlock()
+	b := showcaseBudgets[sys]
+	if b.at != now {
+		b.at = now
+		b.count = 0
+	}
+	if b.count >= showcaseInitsPerFrame {
+		return false
+	}
+	if len(showcaseBudgets) > 64 {
+		clear(showcaseBudgets)
+	}
+	b.count++
+	showcaseBudgets[sys] = b
+	return true
+}
+
 type stageState struct {
 	player  *appsettings.ShowcasePlayer
 	element *page.Element
 	textSys *text.System
 	at      motion.Rect
 	placed  bool
+	mounted bool
+	ready   bool
 	boxRef  *ui.Ref
 	rev     *ui.State[uint64]
 	wait    time.Duration
@@ -66,29 +103,32 @@ type stageState struct {
 func (s ShowcaseStage) View(c *ui.Ctx) {
 	ui.Key(c, s.Key, func() {
 		ui.Scope(c, func(c *ui.Ctx) {
-	animate := s.Animate && !c.Env().Preferences.ReduceMotion
-		state := ui.Use(c, func() *stageState { return &stageState{} })
-		state.boxRef = ui.UseRef(c)
-		state.rev = ui.Use(c, func() *ui.State[uint64] { return ui.NewState[uint64](0) })
-		_ = state.rev.Get(c)
-		if sys := c.TextSystem(); sys != nil {
-			state.textSys = sys
-		}
-		now := time.Unix(0, 0).Add(c.Now())
-		if state.player == nil {
-			state.player = appsettings.NewShowcasePlayer(s.Script, s.Policy, s.Values, state.open, now)
-		} else {
-			state.player.Configure(s.Values, now)
-		}
-		if state.textSys != nil && state.element != nil {
-			state.element.SetTextSystem(state.textSys)
-		}
-		box := ui.Box(c).Ref(state.boxRef).W(ui.Pct(1)).H(ui.Px(s.Height)).
-			Radius(s.Radius).Bg(s.Theme.Surface.Page).
-			Border(ui.Border{Width: 1, Color: s.Theme.Border.Variant}).Clip(ui.ClipRounded)
-		box.Draw(func(p *ui.Canvas, rect geom.RectF) {
-			state.paint(p, rect, s, animate)
-		})
+			animate := s.Animate && !c.Env().Preferences.ReduceMotion
+			state := ui.Use(c, func() *stageState { return &stageState{} })
+			state.boxRef = ui.UseRef(c)
+			state.rev = ui.Use(c, func() *ui.State[uint64] { return ui.NewState[uint64](0) })
+			_ = state.rev.Get(c)
+			if sys := c.TextSystem(); sys != nil {
+				state.textSys = sys
+			}
+			now := time.Unix(0, 0).Add(c.Now())
+			if state.player != nil {
+				state.player.Configure(s.Values, now)
+			} else if animate && !state.mounted {
+				// Defer heavy engine/editor construction off the mount frame so
+				// expanding the Editor settings wall stays responsive.
+				state.mounted = true
+				c.RequestFrame()
+			}
+			if state.textSys != nil && state.element != nil {
+				state.element.SetTextSystem(state.textSys)
+			}
+			box := ui.Box(c).Ref(state.boxRef).W(ui.Pct(1)).H(ui.Px(s.Height)).
+				Radius(s.Radius).Bg(s.Theme.Surface.Page).
+				Border(ui.Border{Width: 1, Color: s.Theme.Border.Variant}).Clip(ui.ClipRounded)
+			box.Draw(func(p *ui.Canvas, rect geom.RectF) {
+				state.paint(p, rect, s, animate)
+			})
 			if animate && state.wait > 0 {
 				c.WakeAfter(state.wait)
 			}
@@ -110,6 +150,16 @@ func (st *stageState) open(e *engine.Engine) appsettings.ShowcasePage {
 
 func (st *stageState) paint(p *ui.Canvas, rect geom.RectF, s ShowcaseStage, animate bool) {
 	now := time.Unix(0, 0).Add(p.Now())
+	if st.player == nil {
+		if animate && (!st.ready || !claimShowcaseInitSlot(st.textSys, now)) {
+			st.ready = true
+			if st.boxRef != nil {
+				st.boxRef.RequestDraw()
+			}
+			return
+		}
+		st.player = appsettings.NewShowcasePlayer(s.Script, s.Policy, s.Values, st.open, now)
+	}
 	next := now
 	if animate {
 		next = st.player.Advance(now)
