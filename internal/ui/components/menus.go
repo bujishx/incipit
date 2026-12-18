@@ -32,8 +32,8 @@ type menuStyleConfig struct {
 }
 
 // Menus binds Incipit's popup menu presentation and theme styling onto c for
-// descendant flyout and context menus within body (or updates the active view config).
-func Menus(c *ui.Ctx, semantic theme.Theme, drawn bool, body ...func()) {
+// descendant flyout and context menus within body.
+func Menus(c *ui.Ctx, semantic theme.Theme, drawn bool, body func()) {
 	presentation := menuPresentation
 	if drawn {
 		presentation = FlyoutMenus
@@ -43,9 +43,7 @@ func Menus(c *ui.Ctx, semantic theme.Theme, drawn bool, body ...func()) {
 		semantic:     semantic,
 		scale:        UIFontSize(c),
 	}
-	if len(body) > 0 && body[0] != nil {
-		ui.Provide(c, menuStyleKey, cfg, body[0])
-	}
+	ui.Provide(c, menuStyleKey, cfg, body)
 }
 
 // Menu collects items and separators to present in an Incipit flyout or context menu.
