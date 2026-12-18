@@ -5,7 +5,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"image"
+	"image/color"
+	"image/gif"
 	"image/jpeg"
+	"image/png"
 	"testing"
 	"time"
 
@@ -504,5 +507,53 @@ func TestPicturesReleaseStore(t *testing.T) {
 	}
 	if again, ok := bmp.HandleFor(s2); !ok || again != h2 || s2.uploads != 1 {
 		t.Fatalf("cached HandleFor(s2) = (%+v, %v) uploads=%d, want %+v uploads=1", again, ok, s2.uploads, h2)
+	}
+}
+
+func TestEditorMarksGIFPreview(t *testing.T) {
+	t.Parallel()
+	frame := image.NewPaletted(image.Rect(0, 0, 400, 300), color.Palette{color.RGBA{R: 160, A: 255}})
+	var animated, still bytes.Buffer
+	if err := gif.EncodeAll(&animated, &gif.GIF{Image: []*image.Paletted{frame, frame}, Delay: []int{10, 10}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(&still, frame); err != nil {
+		t.Fatal(err)
+	}
+	draw := func(data []byte, forPrint bool) (*image.NRGBA, text.Rect) {
+		el, _ := figurePage(t)
+		el.Pictures = &Pictures{Sync: true, Read: func(string) ([]byte, error) { return data, nil }}
+		if forPrint {
+			el.print = &printing{}
+		}
+		tt := newTester(t, el.View, 900, 700)
+		tt.Advance(time.Second)
+		u := el.Editor.layout.units[1]
+		box := u.box
+		box.X += u.x
+		box.Y += u.y
+		return tt.Image(), el.fromPage(box)
+	}
+	differs := func(a, b *image.NRGBA, r image.Rectangle) bool {
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				if a.NRGBAAt(x, y) != b.NRGBAAt(x, y) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	gifPreview, box := draw(animated.Bytes(), false)
+	pngPreview, _ := draw(still.Bytes(), false)
+	corner := image.Rect(int(box.X)+5, int(box.Y)+5, int(box.X)+65, int(box.Y)+35)
+	if !differs(gifPreview, pngPreview, corner) {
+		t.Fatal("GIF and PNG previews have identical pixels where the GIF badge should appear")
+	}
+	gifPrint, printBox := draw(animated.Bytes(), true)
+	pngPrint, _ := draw(still.Bytes(), true)
+	printCorner := image.Rect(int(printBox.X)+5, int(printBox.Y)+5, int(printBox.X)+65, int(printBox.Y)+35)
+	if differs(gifPrint, pngPrint, printCorner) {
+		t.Fatal("GIF badge should not appear in print mode")
 	}
 }

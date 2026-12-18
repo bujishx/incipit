@@ -32,11 +32,24 @@ var (
 )
 
 // kind is a pair's two spellings.
-type kind struct{ open, close string }
+type kind struct {
+	open, close string
+	// toggle marks a pair whose OS IME alternates open and close on one
+	// key (such as “/” on macOS/CJK IMEs): typing close with no unclosed
+	// open before the caret opens a new pair instead of stranding a closer.
+	toggle bool
+}
 
 var (
-	brackets = []kind{{"(", ")"}, {"[", "]"}, {"{", "}"}, {"“", "”"}, {"「", "」"}, {"（", "）"}}
-	quote    = kind{`"`, `"`}
+	brackets = []kind{
+		{open: "(", close: ")"},
+		{open: "[", close: "]"},
+		{open: "{", close: "}"},
+		{open: "“", close: "”", toggle: true},
+		{open: "「", close: "」"},
+		{open: "（", close: "）"},
+	}
+	quote = kind{open: `"`, close: `"`}
 )
 
 // Policy is the pairs policy.
@@ -78,6 +91,9 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 		// A selection is wrapped in the pair, opener or not auto-closing:
 		// the selection stays on what it held.
 		policy.On(p, "wrap-"+k.open, policy.Typed(k.open), policy.Slot.Inside(), wrap(k)).Range()
+		if k.toggle {
+			policy.On(p, "wrap-"+k.close, policy.Typed(k.close), policy.Slot.Inside(), wrap(k)).Range()
+		}
 		if !auto {
 			continue
 		}
@@ -86,6 +102,10 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 		if k == quote {
 			// After a word a straight quote closes; it opens nothing.
 			open.When(policy.Not(policy.PrevChar(vocab.ClassWord)))
+		}
+		if k.toggle {
+			policy.On(p, "open-"+k.close, policy.Typed(k.close), policy.Slot.Own(), openToggledPair(k)).
+				When(policy.Not(policy.NextChar(vocab.ClassWord)))
 		}
 	}
 	// The card's demonstration, played by the engine itself.
@@ -284,6 +304,39 @@ func openPair(k kind) func(*policy.Ctx, vocab.Type, policy.At[doc.SlotRef]) poli
 		res.Effects = []policy.Effect{{Kind: policy.EffectReveal}}
 		return res
 	}
+}
+
+// openToggledPair opens k when an IME-toggled closer (such as ”) is typed
+// with no unclosed opener before the caret; if an opener is still open, it
+// passes so the typed closer closes it literally.
+func openToggledPair(k kind) func(*policy.Ctx, vocab.Type, policy.At[doc.SlotRef]) policy.Result {
+	open := openPair(k)
+	return func(c *policy.Ctx, in vocab.Type, at policy.At[doc.SlotRef]) policy.Result {
+		pos := c.Head().Pos
+		if inl, ok := c.Inline(pos.Ref()); ok && hasUnclosed(inl.FlatRange(0, pos.Offset), k.open, k.close) {
+			return policy.Pass
+		}
+		return open(c, in, at)
+	}
+}
+
+func hasUnclosed(text, open, close string) bool {
+	depth := 0
+	for i := 0; i < len(text); {
+		switch {
+		case strings.HasPrefix(text[i:], open):
+			depth++
+			i += len(open)
+		case strings.HasPrefix(text[i:], close):
+			if depth > 0 {
+				depth--
+			}
+			i += len(close)
+		default:
+			i++
+		}
+	}
+	return depth > 0
 }
 
 func wrapMarks(c *policy.Ctx, in *doc.Inline, from, to doc.Pos) *doc.MarkSet {

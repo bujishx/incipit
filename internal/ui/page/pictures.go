@@ -7,6 +7,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -344,6 +345,7 @@ const (
 type pictureEntry struct {
 	bitmap *DecodedImage
 	state  PictureState
+	gif    bool
 	drawn  time.Time
 }
 
@@ -355,11 +357,16 @@ const pictureLinger = time.Minute
 // one not yet read starts reading it. Without a reader, as on a showcase
 // stage, every picture stays on its way.
 func (p *Pictures) Picture(media string, now time.Time) (*DecodedImage, PictureState) {
+	bitmap, state, _ := p.preview(media, now)
+	return bitmap, state
+}
+
+func (p *Pictures) preview(media string, now time.Time) (*DecodedImage, PictureState, bool) {
 	if p == nil || p.Read == nil {
-		return nil, PictureLoading
+		return nil, PictureLoading, false
 	}
 	if media == "" {
-		return nil, PictureMissing
+		return nil, PictureMissing, false
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -381,7 +388,7 @@ func (p *Pictures) Picture(media string, now time.Time) (*DecodedImage, PictureS
 		}
 	}
 	entry.drawn = now
-	return entry.bitmap, entry.state
+	return entry.bitmap, entry.state, entry.gif
 }
 
 // State is how far the picture media names has come, without asking for
@@ -457,6 +464,7 @@ func (p *Pictures) decode(media string, entry *pictureEntry) {
 	if err != nil {
 		entry.bitmap, entry.state = nil, PictureMissing
 	} else {
+		entry.gif = http.DetectContentType(data) == "image/gif"
 		p.gen++
 	}
 	wake := p.Wake

@@ -350,6 +350,7 @@ func (a *AppState) sheetView(c *ui.Ctx, open shell.Page, frame shell.SheetFrame)
 			el.Top, el.Bottom, el.Dock = frame.Top, frame.Bottom, frame.Dock
 			el.LayoutWidth, el.Inset = frame.LayoutWidth, frame.Inset
 			el.Typewriter = a.Product.Presentation.Typewriter
+			el.CaretMotion = pageCaretMotion(a.Product.Appearance.CaretMotion)
 			el.Keys = a.Product.Keymap
 			el.UIFontSize = frame.UIFontSize
 			el.Inactive = !a.Shell.OnDesk()
@@ -859,4 +860,15 @@ func (a *AppState) View(c *ui.Ctx) {
 	a.noteViewed(time.Now(), c.Env().Active)
 	a.reindex()
 	a.openingDrawn()
+}
+
+func pageCaretMotion(m appsettings.CaretMotion) page.CaretMotion {
+	switch m {
+	case appsettings.CaretFast:
+		return page.CaretFast
+	case appsettings.CaretInstant:
+		return page.CaretInstant
+	default:
+		return page.CaretSmooth
+	}
 }

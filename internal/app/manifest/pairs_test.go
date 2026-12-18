@@ -408,3 +408,45 @@ func TestAPairInCodeIsNoScopeToLeave(t *testing.T) {
 		t.Fatalf("decorations in code %+v %+v", d.Guides, d.Paints)
 	}
 }
+
+// On macOS/CJK IMEs, the quote key alternates “ and ” internally even when
+// the editor auto-closes “. Leaving a balanced pair without typing ” and
+// pressing the quote key again sends ”; with no unclosed “ before the caret,
+// it opens a new “” pair instead of stranding a closer.
+func TestToggledCurlyQuoteRecoversFromIMEPairDesync(t *testing.T) {
+	// 1. Auto-close “, leave with Tab, then IME sends ” -> opens a new “”.
+	p := open(t)
+	p.typeText("“一")
+	p.want("page(paragraph(“一”))")
+	p.do(vocab.Leave{})
+	p.typeText("”二")
+	p.want("page(paragraph(“一”“二”))")
+
+	// 2. Inside “一|”, typing ” still overtypes (steps over the closer).
+	p = open(t)
+	p.typeText("“一”外")
+	p.want("page(paragraph(“一”外))")
+
+	// 3. With an unclosed “ before the caret, typing ” closes it literally.
+	p = open(t)
+	p.do(vocab.Paste{Text: "“未闭合"})
+	p.typeText("”")
+	p.want("page(paragraph(“未闭合”))")
+
+	// 4. Deleting an empty “” with Backspace (arm + confirm) then IME sending ” opens “”.
+	p = open(t)
+	p.typeText("“")
+	p.do(backspace)
+	p.do(backspace)
+	p.want("page(paragraph())")
+	p.typeText("”新")
+	p.want("page(paragraph(“新”))")
+
+	// 5. Wrapping a selection when IME sends ” wraps in “...”.
+	p = open(t)
+	p.typeText("文本")
+	p.do(extend(left))
+	p.do(extend(left))
+	p.typeText("”")
+	p.want("page(paragraph(“文本”))")
+}

@@ -337,7 +337,7 @@ func (el *Element) paintFigure(p components.VectorPainter, u *unitLayout, ux, uy
 	box.X += ux
 	box.Y += uy
 	radius := figureRadius(m)
-	bitmap, state := el.Pictures.Picture(u.figure.Media, now)
+	bitmap, state, gif := el.Pictures.preview(u.figure.Media, now)
 	id := u.pres.Unit
 	alpha := el.springs.value(figureSpring(id, "picture"))
 	gripsShown := el.springs.value(figureSpring(id, "grips"))
@@ -398,6 +398,12 @@ func (el *Element) paintFigure(p components.VectorPainter, u *unitLayout, ux, uy
 	}
 	if r, ok := el.drag.(*figureResize); ok && r.node == u.pres.Unit {
 		el.paintResizeLabel(p, box, r.label())
+	} else if gif && el.print == nil && state == PictureReady && bitmap != nil && alpha > 0.001 {
+		el.paintChipAlpha(p, "GIF", alpha, func(chip text.Rect) (text.Rect, bool) {
+			inset := chip.H / 4
+			chip.X, chip.Y = box.X+inset, box.Y+inset
+			return chip, chip.W+2*inset <= box.W && chip.H+2*inset <= box.H
+		})
 	}
 	if a := hinted * el.captionRoom(u); a > 0.001 {
 		s := u.surfaces[0]
@@ -485,9 +491,12 @@ func (el *Element) paintResizeLabel(p components.VectorPainter, box text.Rect, l
 	})
 }
 
-// paintChip names what a drag sets on a chip, which place puts where it
-// goes, or nowhere.
+// paintChip draws a label at the position chosen by place.
 func (el *Element) paintChip(p components.VectorPainter, label string, place func(chip text.Rect) (text.Rect, bool)) {
+	el.paintChipAlpha(p, label, 1, place)
+}
+
+func (el *Element) paintChipAlpha(p components.VectorPainter, label string, alpha float32, place func(chip text.Rect) (text.Rect, bool)) {
 	size := el.Editor.metrics.Body * 0.8
 	laid := el.textSys().Layout(text.Params{
 		Text:  label,
@@ -499,8 +508,8 @@ func (el *Element) paintChip(p components.VectorPainter, label string, place fun
 	if !ok {
 		return
 	}
-	fillRect(p, chip, el.Theme.Surface.Elevated.ScaleAlpha(0.94), chip.H/2)
-	p.DrawText(chip.X+padX, chip.Y+padY, laid, el.Theme.Text.Default)
+	fillRect(p, chip, el.Theme.Surface.Elevated.ScaleAlpha(0.94*alpha), chip.H/2)
+	p.DrawText(chip.X+padX, chip.Y+padY, laid, el.Theme.Text.Default.ScaleAlpha(alpha))
 }
 
 // While pictures are dragged over the page, a line between its blocks

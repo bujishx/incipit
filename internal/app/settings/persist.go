@@ -39,6 +39,7 @@ type persisted struct {
 	ProseFont    string                     `json:"proseFont,omitempty"`
 	CJKForms     string                     `json:"cjkForms,omitempty"`
 	Menus        string                     `json:"menus,omitempty"`
+	CaretMotion  string                     `json:"caretMotion,omitempty"`
 	Keymap       map[string]*persistedChord `json:"keymap,omitempty"`
 	PolicyValues map[string]json.RawMessage `json:"policy,omitempty"`
 }
@@ -72,6 +73,7 @@ func (s State) Encode() ([]byte, error) {
 		ProseFont:    s.Appearance.ProseFont,
 		CJKForms:     s.Appearance.CJKForms,
 		Menus:        menusName(s.Appearance.DrawnMenus),
+		CaretMotion:  caretMotionName(s.Appearance.CaretMotion),
 		Keymap:       persistedOverrides(s.Keymap),
 		PolicyValues: policyValues,
 	}
@@ -126,6 +128,7 @@ func (s *State) Decode(data []byte) error {
 			ProseFont:     record.ProseFont,
 			CJKForms:      record.CJKForms,
 			DrawnMenus:    record.Menus == "drawn",
+			CaretMotion:   parseCaretMotion(record.CaretMotion),
 		}.Normalized(),
 		Keymap:  keys,
 		Policy:  values,
@@ -142,6 +145,28 @@ func menusName(drawn bool) string {
 		return "drawn"
 	}
 	return ""
+}
+
+func caretMotionName(m CaretMotion) string {
+	switch m {
+	case CaretFast:
+		return "fast"
+	case CaretInstant:
+		return "instant"
+	default:
+		return ""
+	}
+}
+
+func parseCaretMotion(name string) CaretMotion {
+	switch name {
+	case "fast":
+		return CaretFast
+	case "instant":
+		return CaretInstant
+	default:
+		return CaretSmooth
+	}
 }
 
 // parseTypeface is the style a record names, Serif for none or one not

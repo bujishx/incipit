@@ -1,3 +1,14 @@
+### 1.0.0-alpha.15
+
+Configurable caret motion, GIF preview badges, smarter curly-quote pairing with IMEs, and polish for tables and groups.
+
+- **Caret motion setting:** Choose between **Smooth**, **Fast**, and **Instant** caret movement in **Settings → Appearance → Writing environment** so the caret keeps pace with fast typing. Thanks to iceBear67 for the suggestion.
+- **GIF badge on image previews:** GIF figures now display a subtle `GIF` badge in the editor (fading smoothly with the image and hidden when printing or exporting to PDF). Thanks to KazooTTT.
+- **Smarter curly-quote pairing with IMEs:** On macOS and CJK input methods where one key alternates `“` and `”`, typing `”` when no opening quote is unclosed now opens a fresh `“”` pair instead of leaving a stray closing quote.
+- **Inline rename for subgroups:** Right-clicking **Rename** on a subgroup row inside a parent group block now enters inline edit mode properly. Thanks to hildxd for the report.
+- **Consistent Return inside table formulas:** Pressing Return inside an inline formula in a table cell now confirms the formula and moves to the cell below, while Shift+Return inserts a line break in the cell. Thanks to BarbieWinter for the report.
+- **Clock times on recent sheet cards:** Yesterday and recent weekday sheet cards now show the time of day alongside the day label. Thanks to chumyin.
+
 ### 1.0.0-alpha.14
 
 Live PDF page previews with light or dark themes, and inline formulas that work cleanly inside tables.

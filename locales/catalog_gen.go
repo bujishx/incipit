@@ -12,7 +12,7 @@ import (
 var catalogLanguages = []string{"en", "ja", "zh-Hans", "zh-Hant"}
 
 func init() {
-	i18n.RegisterCatalog("locales", "en", catalogLanguages, 1010)
+	i18n.RegisterCatalog("locales", "en", catalogLanguages, 1015)
 }
 
 // Languages returns the catalog's supported languages in priority order.
@@ -37,6 +37,11 @@ var msgTblAnimations = [4]string{"Animations", "アニメーション", "动画�
 var msgTblAnimationsDescription = [4]string{"Animate panels, lists and theme changes. System reduced motion takes precedence.", "パネル、リスト、テーマ切り替えにアニメーションを適用します。システムの「視差効果を減らす」設定が優先されます。", "为面板、列表和主题切换添加动画。若系统已开启“减弱动态效果”，则以系统为准。", "為面板、清單與主題切換加入動畫效果；若系統已開啟「減少動態效果」，則以系統設定為準。"}
 var msgTblTypewriterMode = [4]string{"Typewriter mode", "タイプライターモード", "打字机模式", "打字機模式"}
 var msgTblTypewriterModeDescription = [4]string{"Keep the writing line near the center of the page.", "入力中の行を常にページ中央付近に保ちます。", "让当前输入行始终保持在页面中央附近。", "讓目前書寫的行保持在頁面中央附近。"}
+var msgTblCaretMotion = [4]string{"Caret motion", "カーソルの動き", "光标移动", "游標移動"}
+var msgTblCaretMotionDescription = [4]string{"Choose whether the caret glides smoothly, moves faster, or jumps immediately.", "入力や移動時のカーソルをなめらかに追従させるか、速く動かすか、即座に移動するかを選びます。", "选择输入和移动时光标是平滑过渡、快速跟随，还是立即跳转。", "選擇輸入與移動時游標要平滑過渡、快速跟隨，或立即跳轉。"}
+var msgTblCaretMotionSmooth = [4]string{"Smooth", "なめらか", "平滑", "平滑"}
+var msgTblCaretMotionFast = [4]string{"Fast", "高速", "快速", "快速"}
+var msgTblCaretMotionInstant = [4]string{"Instant", "即時", "即时", "即時"}
 var msgTblCommandNewSheet = [4]string{"New Sheet", "新規シート", "新建文稿", "新增文稿"}
 var msgTblCommandNextSheet = [4]string{"Next Sheet", "次のシート", "下一篇文稿", "下一份文稿"}
 var msgTblCommandPreviousSheet = [4]string{"Previous Sheet", "前のシート", "上一篇文稿", "上一份文稿"}
@@ -924,6 +929,53 @@ func (msgs Messages) TypewriterModeDescription() string {
 }
 func TypewriterModeDescriptionText() i18n.Text {
 	return i18n.Dynamic(func(_loc string) string { return In(_loc).TypewriterModeDescription() })
+}
+
+// CaretMotion returns "Caret motion".
+// A setting: how the editor's text caret moves while typing or navigating.
+func CaretMotion() string                 { return In(i18n.Locale()).CaretMotion() }
+func (msgs Messages) CaretMotion() string { return catalogStatic(msgs.locale, &msgTblCaretMotion) }
+func CaretMotionText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).CaretMotion() })
+}
+
+// CaretMotionDescription returns "Choose whether the caret glides smoothly, moves faster, or jumps immediately.".
+func CaretMotionDescription() string { return In(i18n.Locale()).CaretMotionDescription() }
+func (msgs Messages) CaretMotionDescription() string {
+	return catalogStatic(msgs.locale, &msgTblCaretMotionDescription)
+}
+func CaretMotionDescriptionText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).CaretMotionDescription() })
+}
+
+// CaretMotionSmooth returns "Smooth".
+// A caret motion option: smooth glide animation.
+func CaretMotionSmooth() string { return In(i18n.Locale()).CaretMotionSmooth() }
+func (msgs Messages) CaretMotionSmooth() string {
+	return catalogStatic(msgs.locale, &msgTblCaretMotionSmooth)
+}
+func CaretMotionSmoothText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).CaretMotionSmooth() })
+}
+
+// CaretMotionFast returns "Fast".
+// A caret motion option: faster glide animation.
+func CaretMotionFast() string { return In(i18n.Locale()).CaretMotionFast() }
+func (msgs Messages) CaretMotionFast() string {
+	return catalogStatic(msgs.locale, &msgTblCaretMotionFast)
+}
+func CaretMotionFastText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).CaretMotionFast() })
+}
+
+// CaretMotionInstant returns "Instant".
+// A caret motion option: immediate movement without glide animation.
+func CaretMotionInstant() string { return In(i18n.Locale()).CaretMotionInstant() }
+func (msgs Messages) CaretMotionInstant() string {
+	return catalogStatic(msgs.locale, &msgTblCaretMotionInstant)
+}
+func CaretMotionInstantText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).CaretMotionInstant() })
 }
 
 // CommandNewSheet returns "New Sheet".
@@ -14803,6 +14855,11 @@ var staticKeyTables = map[string]*[4]string{
 	"animationsDescription":                  &msgTblAnimationsDescription,
 	"typewriterMode":                         &msgTblTypewriterMode,
 	"typewriterModeDescription":              &msgTblTypewriterModeDescription,
+	"caretMotion":                            &msgTblCaretMotion,
+	"caretMotionDescription":                 &msgTblCaretMotionDescription,
+	"caretMotionSmooth":                      &msgTblCaretMotionSmooth,
+	"caretMotionFast":                        &msgTblCaretMotionFast,
+	"caretMotionInstant":                     &msgTblCaretMotionInstant,
 	"commandNewSheet":                        &msgTblCommandNewSheet,
 	"commandNextSheet":                       &msgTblCommandNextSheet,
 	"commandPreviousSheet":                   &msgTblCommandPreviousSheet,

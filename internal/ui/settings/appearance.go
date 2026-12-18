@@ -39,7 +39,8 @@ func (s *State) interfaceInfo() sectionInfo {
 // appearanceSections are the Appearance sections, with what each is found
 // by: its title, description and rows.
 func (s *State) appearanceSections() []sectionInfo {
-	environment := locales.WritingEnvironment() + " " + locales.WritingEnvironmentKeywords()
+	environment := locales.WritingEnvironment() + " " + locales.WritingEnvironmentKeywords() + " " +
+		locales.CaretMotion() + " " + locales.CaretMotionDescription()
 	for _, setting := range s.Data.Appearance {
 		environment += " " + setting.Label + " " + setting.Description
 	}
@@ -82,16 +83,14 @@ func (s *State) appearanceSection(c *ui.Ctx, semantic theme.Theme, sec Section) 
 			components.SettingRow{
 				Label:       locales.Spacing(),
 				Description: locales.SpacingDescription(),
-				Last:        len(s.Data.Appearance) == 0,
 				Control: func() {
 					s.spacingStepper(c, semantic)
 				},
 			}.View(c, semantic)
-			for index, setting := range s.Data.Appearance {
+			for _, setting := range s.Data.Appearance {
 				setting := setting
 				components.SettingRow{
 					Label: setting.Label, Description: setting.Description,
-					Last: index == len(s.Data.Appearance)-1,
 					Control: func() {
 						components.Switch{
 							Key: setting.Selector, Label: setting.Label,
@@ -103,8 +102,44 @@ func (s *State) appearanceSection(c *ui.Ctx, semantic theme.Theme, sec Section) 
 					},
 				}.View(c, semantic)
 			}
+			s.caretMotionRow(c, semantic)
 		})
 	}
+}
+
+// caretMotionRow chooses how the editor's caret glides: smooth, fast, or instant.
+func (s *State) caretMotionRow(c *ui.Ctx, semantic theme.Theme) {
+	components.SettingRow{
+		Label:       locales.CaretMotion(),
+		Description: locales.CaretMotionDescription(),
+		Last:        true,
+		Control: func() {
+			choices := []struct {
+				key, label string
+				mode       appsettings.CaretMotion
+			}{
+				{"smooth", locales.CaretMotionSmooth(), appsettings.CaretSmooth},
+				{"fast", locales.CaretMotionFast(), appsettings.CaretFast},
+				{"instant", locales.CaretMotionInstant(), appsettings.CaretInstant},
+			}
+			options := make([]components.SegmentOption, 0, len(choices))
+			for _, ch := range choices {
+				options = append(options, components.SegmentOption{
+					Key: "caret-motion-" + ch.key, Label: ch.label,
+					Selected: s.Data.AppearanceValues.CaretMotion == ch.mode,
+					Action: func() {
+						s.apply(appsettings.NewAppearanceChange(appsettings.AppearanceChange{
+							Kind: appsettings.SetCaretMotion, CaretMotion: ch.mode,
+						}))
+					},
+				})
+			}
+			components.Segmented{
+				Key: "caret-motion-choice", Label: locales.CaretMotion(), Options: options,
+				Animate: s.motion(c),
+			}.View(c, semantic)
+		},
+	}.View(c, semantic)
 }
 
 // menusRow chooses, on macOS, the system's menus or the app's own, drawn

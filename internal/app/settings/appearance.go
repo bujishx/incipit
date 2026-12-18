@@ -54,6 +54,33 @@ const (
 	LineSpacingStep    float32 = 0.1
 )
 
+// CaretMotion selects how the editor's caret moves as you type or navigate.
+type CaretMotion uint8
+
+const (
+	// CaretSmooth glides the caret smoothly (default).
+	CaretSmooth CaretMotion = iota
+	// CaretFast glides the caret faster so it stays ahead of rapid typing.
+	CaretFast
+	// CaretInstant moves the caret immediately without glide animation.
+	CaretInstant
+)
+
+func (m CaretMotion) Valid() bool {
+	return m == CaretSmooth || m == CaretFast || m == CaretInstant
+}
+
+func (m CaretMotion) String() string {
+	switch m {
+	case CaretFast:
+		return "fast"
+	case CaretInstant:
+		return "instant"
+	default:
+		return "smooth"
+	}
+}
+
 // AppearanceSettings is app-wide product display state, independent of Etch.
 type AppearanceSettings struct {
 	Appearance ThemeChoice
@@ -81,6 +108,8 @@ type AppearanceSettings struct {
 	// DrawnMenus has the app draw its popup menus itself on macOS, as it
 	// always does on Windows and Linux; off, the default, macOS draws them.
 	DrawnMenus bool
+	// CaretMotion chooses how the editor's caret glides: smooth, fast, or instant.
+	CaretMotion CaretMotion
 }
 
 // ThemeNumber returns the stable one-based number of the appearance shown
@@ -131,6 +160,9 @@ func (s AppearanceSettings) Normalized() AppearanceSettings {
 	s.ProseFont = cleanFontName(s.ProseFont)
 	if _, ok := fonts.Find(fonts.Serif, s.CJKForms); !ok || s.CJKForms == fonts.FormsLatin {
 		s.CJKForms = ""
+	}
+	if !s.CaretMotion.Valid() {
+		s.CaretMotion = CaretSmooth
 	}
 	return s
 }
@@ -197,6 +229,11 @@ func (s *AppearanceSettings) Apply(change AppearanceChange) bool {
 		s.CJKForms = change.Forms
 	case SetDrawnMenus:
 		s.DrawnMenus = change.Drawn
+	case SetCaretMotion:
+		if !change.CaretMotion.Valid() {
+			return false
+		}
+		s.CaretMotion = change.CaretMotion
 	default:
 		return false
 	}

@@ -18,6 +18,23 @@
     "description": "A setting: the writing line stays near the page's center."
   },
   "typewriterModeDescription": "Keep the writing line near the center of the page.",
+  "caretMotion": "Caret motion",
+  "@caretMotion": {
+    "description": "A setting: how the editor's text caret moves while typing or navigating."
+  },
+  "caretMotionDescription": "Choose whether the caret glides smoothly, moves faster, or jumps immediately.",
+  "caretMotionSmooth": "Smooth",
+  "@caretMotionSmooth": {
+    "description": "A caret motion option: smooth glide animation."
+  },
+  "caretMotionFast": "Fast",
+  "@caretMotionFast": {
+    "description": "A caret motion option: faster glide animation."
+  },
+  "caretMotionInstant": "Instant",
+  "@caretMotionInstant": {
+    "description": "A caret motion option: immediate movement without glide animation."
+  },
   "commandNewSheet": "New Sheet",
   "@commandNewSheet": {
     "description": "A command: writes a new sheet."
