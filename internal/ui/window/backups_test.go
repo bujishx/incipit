@@ -1,6 +1,7 @@
 package window
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -201,5 +202,28 @@ func TestFlushForQuitBlocksActiveExport(t *testing.T) {
 	app.exporting.writing = false
 	if !app.flushForQuit() {
 		t.Fatal("expected flushForQuit to succeed once export finishes writing")
+	}
+}
+
+func TestFinishQuitConfirmReportsDialogError(t *testing.T) {
+	t.Parallel()
+	app := openNotebookApp(t, t.TempDir())
+	app.quitAsking = true
+
+	app.finishQuitConfirm(errors.New("dialog unavailable"), 0, nil)
+	if app.quitAsking {
+		t.Fatal("expected quitAsking reset after dialog error")
+	}
+	if app.quitConfirmed {
+		t.Fatal("expected quitConfirmed to remain false after dialog error")
+	}
+	var sawErr bool
+	for _, change := range app.Notices.take() {
+		if change.notice.Kind == NoticeError && change.notice.Title == locales.CouldntOpenDialog() {
+			sawErr = true
+		}
+	}
+	if !sawErr {
+		t.Fatal("expected error notice when quit confirmation dialog fails")
 	}
 }

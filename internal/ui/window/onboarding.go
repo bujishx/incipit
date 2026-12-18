@@ -171,13 +171,18 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 						_ = app.Close()
 						return
 					}
-					done(nil)
 					for _, change := range result.Changes {
 						app.Settings.Apply(change)
 					}
+					if err := app.start(); err != nil {
+						_ = app.Close()
+						done(err)
+						wakeWindow()
+						return
+					}
+					done(nil)
 					second()
 					opened(app)
-					app.start()
 					if !window.IsDestroyed() {
 						window.Close()
 					}

@@ -94,7 +94,7 @@ func (a *AppState) mainMenuFor(goos string) *menu.Menu {
 	var pastePlain *menu.MenuItem
 	if mac {
 		editItems = append(editItems, &menu.MenuItem{Role: menu.RolePasteAndMatchStyle})
-	} else if goos == "windows" {
+	} else {
 		pastePlain = &menu.MenuItem{Role: menu.RolePasteAndMatchStyle, Accelerator: "Ctrl+Shift+V"}
 		editItems = append(editItems, pastePlain)
 	}
@@ -206,9 +206,19 @@ func (a *AppState) mainMenuFor(goos string) *menu.Menu {
 // menuClick runs fn for a menu item, in the main window, which opens
 // again if it was closed (macOS keeps the app running without it).
 func (a *AppState) menuClick(fn func()) func(*menu.MenuItem, *etch.Window) {
+	return a.menuClickWith(a.showMain, fn)
+}
+
+func (a *AppState) needsMainWindow() bool {
+	return a.uiReady.Load() && !a.closing.Load() && (a.mainWindow == nil || a.mainWindow.IsDestroyed())
+}
+
+func (a *AppState) menuClickWith(showMain func() error, fn func()) func(*menu.MenuItem, *etch.Window) {
 	return func(*menu.MenuItem, *etch.Window) {
-		if w := a.mainWindow; w != nil && w.IsDestroyed() {
-			a.showMain()
+		if a.needsMainWindow() {
+			if err := showMain(); err != nil {
+				a.fail(locales.CouldntRunCommand(), err)
+			}
 		}
 		fn()
 		a.redraw()

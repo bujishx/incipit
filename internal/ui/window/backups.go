@@ -1,6 +1,7 @@
 package window
 
 import (
+	"log"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -267,14 +268,23 @@ func (a *AppState) confirmQuitWithUnsaved(err error) {
 			DestructiveButtons: []int{1},
 		})
 		a.onUI(func() {
-			a.quitAsking = false
-			if dialogErr == nil && res.Button == 1 {
-				a.quitConfirmed = true
-				etch.App.Quit()
-				if runtime.GOOS != "darwin" && win != nil && !win.IsDestroyed() {
-					win.Close()
-				}
-			}
+			a.finishQuitConfirm(dialogErr, res.Button, win)
 		})
 	}()
+}
+
+func (a *AppState) finishQuitConfirm(dialogErr error, button int, win *etch.Window) {
+	a.quitAsking = false
+	if dialogErr != nil {
+		log.Printf("confirming quit with unsaved changes: %v", dialogErr)
+		a.fail(locales.CouldntOpenDialog(), dialogErr)
+		return
+	}
+	if button == 1 {
+		a.quitConfirmed = true
+		etch.App.Quit()
+		if runtime.GOOS != "darwin" && win != nil && !win.IsDestroyed() {
+			win.Close()
+		}
+	}
 }

@@ -1,10 +1,12 @@
 package window
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
+	"github.com/caelyreth/incipit/locales"
 	"github.com/ekesti/etch"
 	"github.com/ekesti/etch/sys/input"
 	"github.com/ekesti/etch/sys/menu"
@@ -361,5 +363,68 @@ func TestWindowsMenuExcludesWindowMenuAlignsRedoAndInvalidatesShortcuts(t *testi
 	app.Settings.Recording(false)
 	if got := app.windowShortcutsFor("windows"); len(got) == 0 {
 		t.Fatal("windowShortcutsFor did not restore shortcuts after recording ended")
+	}
+}
+
+func TestLinuxMenuIncludesPasteAndMatchStyle(t *testing.T) {
+	t.Parallel()
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Close() }()
+
+	m := app.mainMenuFor("linux")
+	var pastePlain *menu.MenuItem
+	eachMenuItem(m, func(item *menu.MenuItem) {
+		if item.Role == menu.RolePasteAndMatchStyle {
+			pastePlain = item
+		}
+	})
+	if pastePlain == nil || !menuItemVisibleFor(m, pastePlain, "linux") || pastePlain.Accelerator != "Ctrl+Shift+V" {
+		t.Fatalf("linux RolePasteAndMatchStyle = %#v, want visible with Ctrl+Shift+V", pastePlain)
+	}
+}
+
+func TestMenuClickReopensMainWindowWhenNilUnlessClosing(t *testing.T) {
+	t.Parallel()
+	app, err := OpenAppState(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Close() }()
+	app.uiReady.Store(true)
+
+	var order []string
+	click := app.menuClickWith(func() error {
+		order = append(order, "showMain")
+		return nil
+	}, func() {
+		order = append(order, "action")
+	})
+	click(nil, nil)
+	if len(order) != 2 || order[0] != "showMain" || order[1] != "action" {
+		t.Fatalf("order = %v, want [showMain action]", order)
+	}
+
+	// Reopen errors are surfaced as a notice.
+	reopenErr := errors.New("window creation failed")
+	app.menuClickWith(func() error { return reopenErr }, func() {})(nil, nil)
+	var sawErr bool
+	for _, change := range app.Notices.take() {
+		if change.notice.Kind == NoticeError && change.notice.Title == locales.CouldntRunCommand() {
+			sawErr = true
+		}
+	}
+	if !sawErr {
+		t.Fatal("expected error notice when menuClick fails to reopen main window")
+	}
+
+	// While closing, menuClick must not attempt to reopen the main window.
+	order = nil
+	app.closing.Store(true)
+	click(nil, nil)
+	if len(order) != 1 || order[0] != "action" {
+		t.Fatalf("closing order = %v, want [action]", order)
 	}
 }

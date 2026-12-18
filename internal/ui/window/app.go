@@ -14,6 +14,7 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
 	"github.com/ekesti/etch"
+	"github.com/ekesti/etch/sys/dialog"
 	syslocale "github.com/ekesti/etch/sys/locale"
 	"github.com/ekesti/etch/sys/menu"
 	"github.com/ekesti/etch/sys/paths"
@@ -83,7 +84,15 @@ func Run() error {
 	etch.App.WhenReady(func() {
 		if preopened != nil {
 			current = preopened
-			current.start()
+			if err := current.start(); err != nil {
+				log.Printf("starting app: %v", err)
+				_, _ = dialog.Message(dialog.MessageOptions{
+					Type:    dialog.MessageError,
+					Title:   locales.CouldntRunCommand(),
+					Message: describeNotice(err),
+				})
+				etch.App.Quit()
+			}
 			return
 		}
 		offered := root
@@ -206,10 +215,13 @@ func openApp(root, userData string) (*AppState, error) {
 
 // start shows the main window, once the app is ready, and follows the
 // system from then on.
-func (a *AppState) start() {
-	a.uiReady.Store(true)
+func (a *AppState) start() error {
 	a.language = syslocale.ChosenLocale()
 	systheme.SetSource(themeSource(a.Product.Appearance.Appearance))
+	if err := a.showMain(); err != nil {
+		return err
+	}
+	a.uiReady.Store(true)
 	a.followSystem()
 	syslocale.OnLocaleChanged(func(string) { a.localeChanged() })
 	menu.SetAppMenu(a.MainMenu())
@@ -217,22 +229,30 @@ func (a *AppState) start() {
 	if a.finder != nil {
 		a.finder.SetWake(a.wake)
 	}
-	a.showMain()
 	if a.updater != nil {
 		a.updater.Start()
 	}
-	sysshell.OnSecondInstance(func([]string, string) { a.showMain() })
+	sysshell.OnSecondInstance(func([]string, string) {
+		if !a.closing.Load() {
+			if err := a.showMain(); err != nil {
+				a.fail(locales.CouldntRunCommand(), err)
+			}
+		}
+	})
 	// On macOS Incipit keeps running with its window closed, as Mac
 	// apps do, and opens it again from the Dock; elsewhere closing it
 	// quits.
 	if runtime.GOOS == "darwin" {
 		etch.App.OnWindowAllClosed(func() {})
 		etch.App.OnActivate(func(visible bool) {
-			if !visible {
-				a.showMain()
+			if !visible && !a.closing.Load() {
+				if err := a.showMain(); err != nil {
+					a.fail(locales.CouldntRunCommand(), err)
+				}
 			}
 		})
 	}
+	return nil
 }
 
 // notebookBase returns the parent directory holding Incipit's notebook: the
@@ -246,11 +266,11 @@ func notebookBase(goos string) (string, error) {
 
 // showMain brings the main window forward, opening it again when it was
 // closed.
-func (a *AppState) showMain() {
+func (a *AppState) showMain() error {
 	if w := a.mainWindow; w != nil && !w.IsDestroyed() {
 		w.Restore()
 		w.Focus()
-		return
+		return nil
 	}
 	view := ui.New(a.View)
 	window, err := etch.NewWindow(etch.WindowOptions{
@@ -267,7 +287,7 @@ func (a *AppState) showMain() {
 	})
 	if err != nil {
 		log.Printf("opening main window: %v", err)
-		return
+		return err
 	}
 	window.OnFocus(func() {
 		if a.themes.store != nil {
@@ -314,6 +334,7 @@ func (a *AppState) showMain() {
 	})
 	a.mainView = view
 	a.mainWindow = window
+	return nil
 }
 
 // flushForQuit attempts to persist pending edits and guard against active
