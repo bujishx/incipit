@@ -40,5 +40,40 @@ func TestAccessibilityExposesPageUnits(t *testing.T) {
 	}
 }
 
+func TestPageContextMenuWrapperIsNotFocusable(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	typeText(el, "Hello")
+	tester := newTester(t, func(c *ui.Ctx) { el.View(c) }, 900, 600)
+	tester.Frame()
+
+	tree := tester.AccessTree()
+	if tree == nil {
+		t.Fatal("AccessTree is nil")
+	}
+	var textFields, focusableGroups int
+	for _, n := range tree.Nodes {
+		if n.Role == input.RoleTextField && n.Label == "Page" && n.States&input.AccessFocusable != 0 {
+			textFields++
+		}
+		if n.Role == input.RoleGroup && n.Label == "Page" && n.States&input.AccessFocusable != 0 {
+			focusableGroups++
+		}
+	}
+	if textFields != 1 {
+		t.Fatalf("focusable RoleTextField count = %d, want 1", textFields)
+	}
+	if focusableGroups != 0 {
+		t.Fatalf("spurious focusable RoleGroup context-menu wrapper count = %d, want 0", focusableGroups)
+	}
+
+	// Tabbing into the page must focus the editor RoleTextField directly, not a wrapper.
+	tester.Key(0, input.KeyTab)
+	tester.Frame()
+	if !el.wasFocused {
+		t.Fatal("Tab did not focus the editor RoleTextField directly")
+	}
+}
+
 // A feedback pulse sweeps forward from the starts of its lines or
 // backward from their ends; reduced motion shows it whole.

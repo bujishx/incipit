@@ -199,12 +199,13 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 		ui.Key(c, "pill-input", func() {
 			inputRef = ui.UseRef(c)
 			edit.TextInput(c, slot.val, edit.TextInputOpts{
-			Buffer:           slot.buf,
-			Placeholder:      s.pillPlaceholder(),
-			Label:            locales.Search(),
-			Style:            pillStyle,
-			TextColor:        textColor,
-			PlaceholderColor: placeholderColor,
+			Buffer:            slot.buf,
+			Placeholder:       s.pillPlaceholder(),
+			Label:             locales.Search(),
+			Style:             pillStyle,
+			TextColor:         textColor,
+			PlaceholderColor:  placeholderColor,
+			RenderContextMenu: components.RenderEditContextMenu(semantic),
 			OnFocus: func(bool) {
 				s.markDirty()
 			},

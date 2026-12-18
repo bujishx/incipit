@@ -88,15 +88,16 @@ func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			phCol := semantic.Text.Muted
 			fgCol := semantic.Text.Default
 			edit.TextInput(c, nil, edit.TextInputOpts{
-				Buffer:           slot.buf,
-				Placeholder:      f.Placeholder,
-				Style:            style,
-				TextColor:        fgCol,
-				PlaceholderColor: phCol,
-				CaretColor:       semantic.Accent.Foreground,
-				SelectionColor:   semantic.Prose.Selection,
-				Label:            f.Label,
-				OnKeyDown:        f.OnKeyDown,
+				Buffer:            slot.buf,
+				Placeholder:       f.Placeholder,
+				Style:             style,
+				TextColor:         fgCol,
+				PlaceholderColor:  phCol,
+				CaretColor:        semantic.Accent.Foreground,
+				SelectionColor:    semantic.Prose.Selection,
+				Label:             f.Label,
+				OnKeyDown:         f.OnKeyDown,
+				RenderContextMenu: RenderEditContextMenu(semantic),
 				OnChange: func(v string) {
 					slot.lastSynced = v
 					if f.Value != nil {

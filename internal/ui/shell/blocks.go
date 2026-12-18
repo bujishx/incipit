@@ -578,7 +578,7 @@ func (s *State) renameInputStyled(c *ui.Ctx, semantic theme.Theme, g GroupItem, 
 		Family: theme.UIFontFamily,
 		Size:   fontSize,
 	}
-	h, action := inlineNameInput(c, "rename-"+g.ID, &s.field.renameName, style, color, locales.GroupName(), autoFocus)
+	h, action := inlineNameInput(c, semantic, "rename-"+g.ID, &s.field.renameName, style, color, locales.GroupName(), autoFocus)
 	h.W(ui.Flex(1)).MinW(ui.Px(0))
 	switch action {
 	case nameCancel:

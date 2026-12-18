@@ -484,6 +484,7 @@ func (el *Element) View(c *ui.Ctx) {
 	ui.ZStack(c).Fill().Body(func() {
 		el.Pictures.SetWakeIfNil(el.wake)
 		reqFrame := el.wake
+		nonFocusable := false
 		components.AttachContextMenu(c, el.Theme, locales.Page(), func(m *components.Menu) {
 			el.contextMenu(m, el.canLookUp)
 		}, func(innerC *ui.Ctx, target ui.Handle) {
@@ -771,7 +772,7 @@ func (el *Element) View(c *ui.Ctx) {
 					})
 				})
 			})
-		})
+		}, components.ContextMenuOpts{Focusable: &nonFocusable})
 		ui.Key(c, "page-clock", func() {
 			ui.After(c, clk.delay > 0, clk.delay, el.wake)
 		})

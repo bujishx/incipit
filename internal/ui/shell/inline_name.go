@@ -1,6 +1,8 @@
 package shell
 
 import (
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/ekesti/etch/gfx/text"
 	"github.com/ekesti/etch/kit/edit"
 	"github.com/ekesti/etch/ui"
@@ -24,7 +26,7 @@ type inlineNameSlot struct {
 
 // inlineNameInput mounts an inline rename TextInput with SelectAll on first mount,
 // Escape to cancel, and Enter/Blur/OutsidePress to commit.
-func inlineNameInput(c *ui.Ctx, key string, val *string, style text.Style, fg ui.Color, label string, autoFocus bool) (ui.Handle, nameEditAction) {
+func inlineNameInput(c *ui.Ctx, semantic theme.Theme, key string, val *string, style text.Style, fg ui.Color, label string, autoFocus bool) (ui.Handle, nameEditAction) {
 	var slot *inlineNameSlot
 	var act nameEditAction
 	var h ui.Handle
@@ -52,10 +54,11 @@ func inlineNameInput(c *ui.Ctx, key string, val *string, style text.Style, fg ui
 		slot.action = nameContinue
 
 		h = edit.TextInput(c, slot.val, edit.TextInputOpts{
-			Buffer:    slot.buf,
-			Label:     label,
-			Style:     style,
-			TextColor: fg,
+			Buffer:            slot.buf,
+			Label:             label,
+			Style:             style,
+			TextColor:         fg,
+			RenderContextMenu: components.RenderEditContextMenu(semantic),
 			OnChange: func(v string) {
 				if val != nil {
 					*val = v

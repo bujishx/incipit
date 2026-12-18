@@ -33,7 +33,7 @@ func TestInlineNameSelectsUnicodeAndEndsOnSubmitEscapeOrBlur(t *testing.T) {
 			tester := newShellTester(t, func(c *ui.Ctx) {
 				ui.Col(c).Body(func() {
 					if action == nameContinue {
-						_, action = inlineNameInput(c, "name", &name, text.Style{Size: 14}, semantic.Text.Default, "Name", true)
+						_, action = inlineNameInput(c, semantic, "name", &name, text.Style{Size: 14}, semantic.Text.Default, "Name", true)
 					}
 					components.Button{Key: "elsewhere", Label: "Elsewhere"}.View(c, semantic)
 					ui.Box(c).Size(ui.Px(80), ui.Px(24)).PreserveFocus().

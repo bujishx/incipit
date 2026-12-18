@@ -8,6 +8,7 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
 	"github.com/ekesti/etch/gfx/geom"
+	"github.com/ekesti/etch/kit/edit"
 	"github.com/ekesti/etch/kit/overlay"
 	"github.com/ekesti/etch/sys/input"
 	"github.com/ekesti/etch/ui"
@@ -22,7 +23,7 @@ const (
 	FlyoutMenus
 )
 
-var menuStyleKey = ui.NewContext(menuStyleConfig{presentation: SystemMenus})
+var menuStyleKey = ui.NewContext(menuStyleConfig{presentation: menuPresentation})
 
 type menuStyleConfig struct {
 	presentation MenuPresentation
@@ -297,6 +298,9 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 				build(&m)
 			}
 			slot.items = m.overlayItems(slot.rev)
+			if len(slot.items) == 0 {
+				slot.open.Set(false)
+			}
 		}
 		closeMenu := func() { slot.open.Set(false) }
 		toggle := func() {
@@ -309,6 +313,10 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 			if cfg.presentation == SystemMenus && c != nil && build != nil {
 				var m Menu
 				build(&m)
+				if len(m.items) == 0 {
+					slot.open.Set(false)
+					return
+				}
 				if showNativeMenu(c, &m, slot.rev, slot.triggerBounds.X, slot.triggerBounds.Y+slot.triggerBounds.H) {
 					slot.open.Set(false)
 					return
@@ -368,6 +376,9 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 				build(&m)
 			}
 			slot.items = m.overlayItems(slot.rev)
+			if len(slot.items) == 0 {
+				slot.open.Set(false)
+			}
 		}
 		nonFocusable := len(opts) > 0 && opts[0].Focusable != nil && !*opts[0].Focusable
 		var onNativeOpen func(x, y float32) bool
@@ -375,6 +386,9 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 			onNativeOpen = func(x, y float32) bool {
 				var m Menu
 				build(&m)
+				if len(m.items) == 0 {
+					return true
+				}
 				return showNativeMenu(c, &m, slot.rev, float64(x), float64(y))
 			}
 		}
@@ -404,4 +418,76 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 			},
 		)
 	})
+}
+
+type editContextMenuSlot struct {
+	lastOpen bool
+	inNative bool
+}
+
+// RenderEditContextMenu returns an edit.TextInputOpts.RenderContextMenu callback
+// that presents Cut, Copy, Paste, and Select All with Incipit's localized labels,
+// active theme, and menu presentation (native popup under SystemMenus, raised
+// hairline OS flyout under FlyoutMenus).
+//
+// Under SystemMenus, Etch's c.PopupMenu defers the OS modal menu loop via
+// PostOnMain (never blocking Build), and the rising-edge/re-entrancy gate
+// ensures showNativeMenu is attempted at most once per open cycle without
+// re-triggering on fallback frames.
+func RenderEditContextMenu(semantic theme.Theme) func(*ui.Ctx, edit.TextContextMenuParts) {
+	return func(c *ui.Ctx, p edit.TextContextMenuParts) {
+		slot := ui.Use(c, func() *editContextMenuSlot { return &editContextMenuSlot{} })
+		cfg := menuStyleKey.Get(c)
+		scale := UIFontSize(c)
+		controls := theme.DefaultControls.Scaled(scale)
+		inset := theme.Space04.DIPs(scale) + 1
+		animate := !ReducedMotion(c) && MotionEnabled(c, true)
+
+		opts := p.MenuOpts()
+		opts.Label = locales.MenuEdit()
+		opts.Transition = PopoverTransition(scale, animate)
+		opts.Flyout = true
+		opts.FlyoutMaterial = true
+		opts.FlyoutRadius = controls.PanelRadius
+		opts.FlyoutFadeIn = true
+		opts.FlyoutSubmenuPad = inset + Rim
+
+		if p.IsOpen {
+			var m Menu
+			m.EditItems(p.CanCommand, p.RunCommand)
+			if cfg.presentation == SystemMenus && !slot.lastOpen && !slot.inNative {
+				slot.inNative = true
+				opened := showNativeMenu(c, &m, nil, float64(p.X), float64(p.Y))
+				slot.inNative = false
+				if opened {
+					if p.Open != nil {
+						p.Open.Set(false)
+					} else {
+						opts.Open = nil
+					}
+					opts.Items = nil
+					overlay.PopupContextMenu(c, opts)
+					return
+				}
+			}
+			slot.lastOpen = true
+			opts.Items = m.overlayItems(nil)
+		} else {
+			slot.lastOpen = false
+			opts.Items = nil
+		}
+
+		closeMenu := func() {
+			if p.Open != nil {
+				p.Open.Set(false)
+			}
+		}
+		opts.RenderContainer = func(c *ui.Ctx, h ui.Handle, st overlay.OverlayState) {
+			renderIncipitMenuContainer(c, h, st, semantic, scale)
+		}
+		opts.RenderItem = func(c *ui.Ctx, h ui.Handle, it overlay.MenuItem, st overlay.MenuRenderItemState) {
+			renderIncipitMenuItem(c, h, it, st, semantic, scale, closeMenu)
+		}
+		overlay.PopupContextMenu(c, opts)
+	}
 }

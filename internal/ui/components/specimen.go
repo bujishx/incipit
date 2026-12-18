@@ -159,9 +159,10 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 			}
 
 			if s.Menu != nil {
+				nonFocusable := false
 				AttachContextMenu(c, semantic, s.Title, s.Menu, func(c *ui.Ctx, h ui.Handle) {
 					out = renderCard(c, h)
-				})
+				}, ContextMenuOpts{Focusable: &nonFocusable})
 				return
 			}
 			out = renderCard(c, ui.Handle{})

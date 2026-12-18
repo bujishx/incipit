@@ -11,6 +11,7 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/ekesti/etch/gfx/geom"
 	"github.com/ekesti/etch/gfx/svg"
+	"github.com/ekesti/etch/kit/edit"
 	"github.com/ekesti/etch/kit/overlay"
 	sysinput "github.com/ekesti/etch/sys/input"
 	sysmenu "github.com/ekesti/etch/sys/menu"
@@ -819,5 +820,335 @@ func TestEditItemsLocalizedAcrossLocales(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestEditContextMenuLocalizedThemedFlyout(t *testing.T) {
+	t.Setenv("ETCH_LOCALE", "ja")
+	settings := theme.DefaultSettings()
+	settings.Appearance = theme.Starfield
+	settings.DrawnMenus = true
+	semantic := settings.Semantic()
+	val := ui.NewState("Hello")
+
+	// 1. OS flyout mode: localized labels + Incipit flyout spec.
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		theme.Provide(c, settings, semantic, func() {
+			Menus(c, semantic, true, func() {
+				ui.Col(c).Size(ui.Fill, ui.Fill).PadAll(12).Body(func() {
+					edit.TextInput(c, val, edit.TextInputOpts{
+						Label:             "Filter",
+						ReadClipboard:     func() string { return "clip" },
+						WriteClipboard:    func(string) {},
+						RenderContextMenu: RenderEditContextMenu(semantic),
+					}).Size(ui.Px(200), ui.Px(32))
+				})
+			})
+		})
+	}, uitest.TestViewOptions{Width: 400, Height: 240, Scale: 1, Backend: "software"})
+	if err != nil {
+		t.Fatalf("NewTestView: %v", err)
+	}
+	defer tv.Close()
+	host := tv.EnableFlyouts()
+	tv.StepFrame(0)
+
+	field := tv.MustFindByRole(t, sysinput.RoleTextField, "Filter")
+	tv.RightClick(field)
+	tv.StepFrame(0)
+
+	if len(host.Opened) != 1 {
+		t.Fatalf("edit context menu flyouts = %d, want 1", len(host.Opened))
+	}
+	fl := host.Opened[0]
+	wantRadius := theme.DefaultControls.PanelRadius
+	if !fl.Spec.Material || fl.Spec.Radius != wantRadius || !fl.Spec.FadeIn {
+		t.Fatalf("edit flyout spec = %+v, want Material=true Radius=%v FadeIn=true", fl.Spec, wantRadius)
+	}
+	fl.StepFrame()
+	tree := fl.AccessTree()
+	if tree == nil {
+		t.Fatal("flyout AccessTree is nil")
+	}
+	found := map[string]bool{}
+	for _, n := range tree.Nodes {
+		if n.Role == sysinput.RoleMenuItem && n.Label != "" {
+			found[n.Label] = true
+		}
+	}
+	for _, want := range []string{"カット", "コピー", "ペースト", "すべてを選択"} {
+		if !found[want] {
+			t.Fatalf("localized edit menu missing %q; items=%v", want, found)
+		}
+	}
+	fl.Close()
+
+	// 2. In-window fallback with dark app theme while OS env is light: verify dark surface color.
+	tv2, err := uitest.NewTestView(func(c *ui.Ctx) {
+		theme.Provide(c, settings, semantic, func() {
+			Menus(c, semantic, true, func() {
+				ui.Col(c).Size(ui.Fill, ui.Fill).PadAll(12).Body(func() {
+					edit.TextInput(c, val, edit.TextInputOpts{
+						Label:             "FilterDark",
+						ReadClipboard:     func() string { return "clip" },
+						WriteClipboard:    func(string) {},
+						RenderContextMenu: RenderEditContextMenu(semantic),
+					}).Size(ui.Px(200), ui.Px(32))
+				})
+			})
+		})
+	}, uitest.TestViewOptions{Width: 400, Height: 240, Scale: 1, Backend: "software"})
+	if err != nil {
+		t.Fatalf("NewTestView: %v", err)
+	}
+	defer tv2.Close()
+	tv2.SetDark(false)
+	tv2.StepFrame(0)
+
+	field2 := tv2.MustFindByRole(t, sysinput.RoleTextField, "FilterDark")
+	tv2.RightClick(field2)
+	tv2.StepFrame(0)
+	menuNode, ok := tv2.FindByRole(sysinput.RoleMenu, "編集")
+	if !ok {
+		t.Fatal("localized edit menu (編集) did not open")
+	}
+	img := tv2.Screenshot()
+	cx := int(menuNode.Bounds.X + menuNode.Bounds.W/2)
+	cy := int(menuNode.Bounds.Y + menuNode.Bounds.H/2)
+	px := img.NRGBAAt(cx, cy)
+	if px.R > 120 || px.G > 120 || px.B > 120 {
+		t.Fatalf("dark app theme edit menu pixel at (%d,%d) = %+v, want dark surface despite light OS env", cx, cy, px)
+	}
+}
+
+func TestEditContextMenuSystemMenusUsesNativePopup(t *testing.T) {
+	t.Setenv("ETCH_LOCALE", "zh-Hans")
+	prevPopup := popupNativeMenu
+	nativeCalls := 0
+	nativeReturn := true
+	var gotLabels []string
+	popupNativeMenu = func(_ *ui.Ctx, m *sysmenu.Menu, _, _ float64) bool {
+		nativeCalls++
+		gotLabels = gotLabels[:0]
+		for _, it := range m.Items() {
+			gotLabels = append(gotLabels, it.Label)
+		}
+		return nativeReturn
+	}
+	defer func() { popupNativeMenu = prevPopup }()
+
+	settings := theme.DefaultSettings()
+	semantic := settings.Semantic()
+	val := ui.NewState("Note")
+	tick := ui.NewState(0)
+
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		_ = tick.Get(c)
+		theme.Provide(c, settings, semantic, func() {
+			ui.Provide(c, menuStyleKey, menuStyleConfig{presentation: SystemMenus, semantic: semantic, scale: UIFontSize(c)}, func() {
+				edit.TextInput(c, val, edit.TextInputOpts{
+					Label:             "Filter",
+					ReadClipboard:     func() string { return "clip" },
+					WriteClipboard:    func(string) {},
+					RenderContextMenu: RenderEditContextMenu(semantic),
+				}).Size(ui.Px(200), ui.Px(32))
+			})
+		})
+	}, uitest.TestViewOptions{Width: 320, Height: 180, Scale: 1, Backend: "software"})
+	if err != nil {
+		t.Fatalf("NewTestView: %v", err)
+	}
+	defer tv.Close()
+	host := tv.EnableFlyouts()
+	tv.StepFrame(0)
+
+	field := tv.MustFindByRole(t, sysinput.RoleTextField, "Filter")
+	tv.RightClick(field)
+	tv.StepFrame(0)
+	tick.Set(1)
+	tv.StepFrame(0)
+
+	if nativeCalls != 1 {
+		t.Fatalf("native popup calls = %d, want 1", nativeCalls)
+	}
+	if len(host.Opened) != 0 {
+		t.Fatalf("flyouts opened under SystemMenus = %d, want 0", len(host.Opened))
+	}
+	want := []string{"剪切", "复制", "粘贴", "全选"}
+	if len(gotLabels) != len(want) {
+		t.Fatalf("native edit menu labels = %v, want %v", gotLabels, want)
+	}
+	for i := range want {
+		if gotLabels[i] != want[i] {
+			t.Fatalf("native edit menu label[%d] = %q, want %q", i, gotLabels[i], want[i])
+		}
+	}
+
+	// When native popup declines (returns false), fall back to flyout and do not
+	// re-probe showNativeMenu on subsequent rebuild frames while open.
+	nativeReturn = false
+	tv.RightClick(field)
+	tv.StepFrame(0)
+	tick.Set(2)
+	tv.StepFrame(0)
+	tick.Set(3)
+	tv.StepFrame(0)
+	if nativeCalls != 2 {
+		t.Fatalf("native popup calls after fallback rebuilds = %d, want 2 (no per-frame re-probe)", nativeCalls)
+	}
+	if len(host.Opened) != 1 {
+		t.Fatalf("fallback flyouts opened = %d, want 1", len(host.Opened))
+	}
+}
+
+func TestEmptyContextMenuDoesNotOpenFlyoutOrOverlay(t *testing.T) {
+	t.Parallel()
+	settings := theme.DefaultSettings()
+	settings.DrawnMenus = true
+	semantic := settings.Semantic()
+
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		theme.Provide(c, settings, semantic, func() {
+			Menus(c, semantic, true, func() {
+				AttachContextMenu(c, semantic, "EmptyTarget", func(*Menu) {}, func(c *ui.Ctx, h ui.Handle) {
+					h.Size(ui.Fill, ui.Fill).Body(func() {
+						ui.Text(c, "EmptyZone", ui.TextStyle{Size: 13})
+					})
+				})
+			})
+		})
+	}, uitest.TestViewOptions{Width: 320, Height: 200, Scale: 1, Backend: "software"})
+	if err != nil {
+		t.Fatalf("NewTestView: %v", err)
+	}
+	defer tv.Close()
+	host := tv.EnableFlyouts()
+	tv.StepFrame(0)
+
+	target, ok := tv.FindByText("EmptyZone")
+	if !ok {
+		t.Fatal("EmptyZone not found")
+	}
+	tv.RightClick(target)
+	tv.StepFrame(0)
+
+	if len(host.Opened) != 0 {
+		t.Fatalf("empty context menu opened %d flyout(s), want 0", len(host.Opened))
+	}
+	if _, ok := tv.FindByRole(sysinput.RoleMenu, "EmptyTarget"); ok {
+		t.Fatal("empty context menu opened an in-window overlay menu")
+	}
+}
+
+func TestSpecimenContextMenuDoesNotAddExtraFocusStop(t *testing.T) {
+	t.Parallel()
+	settings := theme.DefaultSettings()
+	semantic := settings.Semantic()
+
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		theme.Provide(c, settings, semantic, func() {
+			Specimen{
+				Key:   "spec",
+				Title: "Paper",
+				Menu: func(m *Menu) {
+					m.Item("Duplicate", nil)
+				},
+			}.View(c, semantic, func() {
+				ui.Box(c).H(ui.Px(40))
+			})
+		})
+	}, uitest.TestViewOptions{Width: 320, Height: 200, Scale: 1, Backend: "software"})
+	if err != nil {
+		t.Fatalf("NewTestView: %v", err)
+	}
+	defer tv.Close()
+	tv.StepFrame(0)
+
+	tree := tv.AccessTree()
+	if tree == nil {
+		t.Fatal("AccessTree is nil")
+	}
+	var radioCount, focusableGroups int
+	for _, n := range tree.Nodes {
+		if n.Role == sysinput.RoleRadio && n.Label == "Paper" && n.States&sysinput.AccessFocusable != 0 {
+			radioCount++
+		}
+		if n.Role == sysinput.RoleGroup && n.Label == "Paper" && n.States&sysinput.AccessFocusable != 0 {
+			focusableGroups++
+		}
+	}
+	if radioCount != 1 {
+		t.Fatalf("RoleRadio specimen count = %d, want 1", radioCount)
+	}
+	if focusableGroups != 0 {
+		t.Fatalf("spurious focusable RoleGroup wrapper count = %d, want 0", focusableGroups)
+	}
+}
+
+func TestMenuFlyoutLabelDoesNotShrinkAtFractionalDPI(t *testing.T) {
+	t.Parallel()
+	settings := theme.DefaultSettings()
+	settings.DrawnMenus = true
+	semantic := settings.Semantic()
+	scale := theme.DefaultUIFontSize
+
+	menu := &Menu{}
+	MenuItem(menu.Item("打开", nil), IconPin)
+	MenuItem(menu.Item("移到废纸篓", nil).Danger().Accelerator("Ctrl+Backspace"), IconTrash)
+	ov := menu.overlayItems(nil)
+
+	widthState := ui.NewState[float32](0)
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		theme.Provide(c, settings, semantic, func() {
+			w := widthState.Get(c)
+			col := ui.Col(c)
+			renderIncipitMenuContainer(c, col, overlay.OverlayState{Open: true, InFlyout: true}, semantic, scale)
+			if w > 0 {
+				col.W(ui.Px(w))
+			}
+			col.Body(func() {
+				for _, it := range ov {
+					row := ui.Row(c)
+					renderIncipitMenuItem(c, row, it, overlay.MenuRenderItemState{}, semantic, scale, nil)
+				}
+			})
+		})
+	}, uitest.TestViewOptions{Width: 640, Height: 400, Scale: 1.25, Backend: "software"})
+	if err != nil {
+		t.Fatalf("NewTestView: %v", err)
+	}
+	defer tv.Close()
+	tv.StepFrame(0)
+
+	findMetrics := func() (panelW, labelW, labelRight, shortcutX float64) {
+		for _, n := range tv.View().Dev().TreeSnapshot() {
+			if n.Kind == "Col" && panelW == 0 && n.Bounds.W >= 180 {
+				panelW = n.Bounds.W
+			}
+			if n.Kind == "Text" && n.Label == "移到废纸篓" {
+				labelW = n.Bounds.W
+				labelRight = n.Bounds.X + n.Bounds.W
+			}
+			if n.Kind == "Text" && n.Label == "Ctrl+Backspace" {
+				shortcutX = n.Bounds.X
+			}
+		}
+		return
+	}
+	panelW, naturalW, _, _ := findMetrics()
+	if naturalW <= 0 || panelW < 180 {
+		t.Fatalf("unexpected natural menu metrics: panelW=%.2f labelW=%.2f", panelW, naturalW)
+	}
+
+	// Simulate Windows 125% DPI integer pixel rounding shrinking the flyout by 0.5 DIPs.
+	widthState.Set(float32(panelW - 0.5))
+	tv.StepFrame(0)
+
+	_, afterW, labelRight, shortcutX := findMetrics()
+	if afterW < naturalW-0.01 {
+		t.Fatalf("label 移到废纸篓 shrank from %.2f to %.2f (would ellipsize)", naturalW, afterW)
+	}
+	if labelRight > shortcutX-12 {
+		t.Fatalf("label right %.2f crowds shortcut %.2f", labelRight, shortcutX)
 	}
 }
