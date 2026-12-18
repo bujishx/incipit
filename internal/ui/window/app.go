@@ -200,6 +200,7 @@ func openApp(root, userData string) (*AppState, error) {
 	if userData != "" {
 		app.useThemes(openThemes(filepath.Join(userData, "themes")))
 	}
+	app.useUpdater(userData)
 	return app, nil
 }
 
@@ -217,6 +218,9 @@ func (a *AppState) start() {
 		a.finder.SetWake(a.wake)
 	}
 	a.showMain()
+	if a.updater != nil {
+		a.updater.Start()
+	}
 	sysshell.OnSecondInstance(func([]string, string) { a.showMain() })
 	// On macOS Incipit keeps running with its window closed, as Mac
 	// apps do, and opens it again from the Dock; elsewhere closing it

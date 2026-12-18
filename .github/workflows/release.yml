@@ -76,7 +76,7 @@ jobs:
             artifact: dist-windows
     env:
       CGO_ENABLED: "0"
-      ETCH_UPDATER_PRIVATE_KEY: ${{ secrets.ETCH_UPDATER_PRIVATE_KEY }}
+      ETCH_UPDATER_PRIVATE_KEY: ${{ secrets.ETCH_UPDATER_PRIVATE_KEY || secrets.MYGO_UPDATER_PRIVATE_KEY }}
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -172,16 +172,16 @@ jobs:
           ' changelogs/en.md; then
             printf '\n### %s\n\n- Manual test build.\n' "$ver" >> changelogs/en.md
           fi
-          args=(-platform "${{ matrix.target }}" -version "$ver")
+          args=(--release --platform "${{ matrix.target }}" --version "$ver")
           if [ "${{ matrix.name }}" = "macos" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
-            args+=(-sign "$APPLE_SIGNING_IDENTITY")
+            args+=(--sign "$APPLE_SIGNING_IDENTITY")
             if [ "${{ steps.macos_creds.outputs.notarize }}" != "true" ]; then
-              args+=(-skip-notarize)
+              args+=(--skip-notarize)
             fi
           else
-            args+=(-skip-notarize)
+            args+=(--skip-notarize)
           fi
-          go run github.com/ekesti/etch/cmd/etch build "${args[@]}"
+          go tool etch build "${args[@]}"
           if [ "${{ matrix.name }}" = "macos" ]; then
             find dist -maxdepth 3 -type d -name '*.app' -exec rm -rf {} +
           fi

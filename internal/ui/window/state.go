@@ -12,6 +12,7 @@ import (
 	"github.com/caelyreth/incipit/internal/app/library"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/app/storage"
+	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/internal/app/workspace"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/engine"
@@ -40,12 +41,13 @@ type AppState struct {
 	// Notices tells the user what happened apart from what they did, as
 	// toasts at the window's foot.
 	Notices *NoticeCenter
+	updater *appupdater.Service
 	// sessionsRev moves on whenever a session comes, goes or is summed up
 	// anew, and as the shell is refreshed; projected keeps the shell's view
 	// of the library while it and the library are unchanged. Sessions come
 	// and go through putSession and dropSession.
-	sessionsRev uint64
-	projected   *projections
+	sessionsRev    uint64
+	projected      *projections
 	mainView       *ui.View
 	mainWindow     *etch.Window
 	mainImageStore page.ImageStore
@@ -149,13 +151,13 @@ type AppState struct {
 	seeking bool
 	// shortcutMap caches globalShortcut resolution while Product.Keymap, scene,
 	// recording state, and menu visibility are unchanged.
-	shortcutMap       *keymap.Keymap
-	shortcutOS        string
-	shortcutMenu      *menu.Menu
-	shortcutDesk      bool
-	shortcutRecording bool
-	shortcutVis       uint64
-	shortcuts         []globalShortcut
+	shortcutMap        *keymap.Keymap
+	shortcutOS         string
+	shortcutMenu       *menu.Menu
+	shortcutDesk       bool
+	shortcutRecording  bool
+	shortcutVis        uint64
+	shortcuts          []globalShortcut
 	menuOS             string
 	quitFn             func()
 	closeWindowFn      func()
@@ -200,6 +202,7 @@ func newAppState(store *storage.Store) (*AppState, error) {
 	app.Settings = *settings.New()
 	app.Shell = shell.New()
 	app.Shell.Colors = &app.colors
+	app.updater = app.newUpdaterService("")
 	if err := app.loadSettings(store); err != nil {
 		return nil, err
 	}
@@ -554,6 +557,7 @@ func (a *AppState) refreshSettingsData() {
 	a.Settings.SystemFonts = a.fonts.cachedFamilies()
 	a.bindThemeSettings()
 	a.bindNotebookSettings()
+	a.bindUpdaterSettings()
 	a.Settings.Apply = func(change appsettings.Change) {
 		outcome, err := a.Product.Apply(change)
 		if err != nil {

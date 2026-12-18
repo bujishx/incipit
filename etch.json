@@ -15,6 +15,19 @@
   },
   "macos": {
     "icon": "assets/profile.icon",
-    "minVersion": "13.0"
+    "minVersion": "13.0",
+    "notarize": {
+      "keychainProfile": "incipit-notarize"
+    }
+  },
+  "updates": {
+    "publicKey": "e4/9vEg7YHXubs0aHgZYBZ2zv+SiAXIcWgbzNg3N29g=",
+    "feedUrl": "https://incipit.updates.elm.fm",
+    "url": "https://incipit.data.elm.fm",
+    "artifactsUrl": "https://incipit.data.elm.fm/releases/v{version}",
+    "mirrors": [
+      "https://github.com/caelyreth/incipit/releases/download/v{version}"
+    ],
+    "changelog": "changelogs"
   }
 }

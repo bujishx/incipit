@@ -106,9 +106,13 @@ func (a *AppState) mainMenuFor(goos string) *menu.Menu {
 	)
 	editItems = append(editItems, a.spellingMenu(command)...)
 
+	helpItems := []*menu.MenuItem{command(keymap.Shortcuts)}
+	if !mac {
+		helpItems = append(helpItems, menu.Separator(), ellipsis(command(keymap.CheckUpdates)))
+	}
 	helpMenu := &menu.MenuItem{
 		Label:   locales.MenuHelp(),
-		Submenu: []*menu.MenuItem{command(keymap.Shortcuts)},
+		Submenu: helpItems,
 	}
 	if mac {
 		helpMenu.Role = menu.RoleHelp
@@ -120,6 +124,8 @@ func (a *AppState) mainMenuFor(goos string) *menu.Menu {
 			Role: menu.RoleAppMenu,
 			Submenu: []*menu.MenuItem{
 				{Role: menu.RoleAbout},
+				menu.Separator(),
+				ellipsis(command(keymap.CheckUpdates)),
 				menu.Separator(),
 				ellipsis(command(keymap.Settings)),
 				menu.Separator(),

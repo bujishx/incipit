@@ -312,6 +312,7 @@ func (a *AppState) Close() error {
 	// The index reads from the store: it stops first, and catches up on
 	// what it missed at the next launch.
 	a.closeFinder()
+	a.closeUpdater()
 	a.backupsWg.Wait()
 	a.cancelFontDownloads()
 	a.fontsWg.Wait()

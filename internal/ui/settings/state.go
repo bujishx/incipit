@@ -9,6 +9,7 @@ import (
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/app/themes"
+	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/ekesti/etch/ui"
@@ -73,6 +74,19 @@ type State struct {
 	RevealNotebook func()
 	ChangeNotebook func()
 	RestoreBackup  func(BackupOption)
+
+	// Updates holds the current updater state and callbacks wired to the
+	// background updater service.
+	Updates                appupdater.Snapshot
+	UpdateCheck            func()
+	UpdateDownload         func()
+	UpdateCancel           func()
+	UpdateSkip             func()
+	UpdateRestart          func()
+	UpdateSetAutoChecks    func(bool)
+	UpdateSetAutoDownloads func(bool)
+	UpdateSetChannel       func(string)
+	UpdateOpenURL          func(string)
 
 	// In any section, the command whose shortcut is being recorded and the
 	// row or sentence it was started from, and a recorded shortcut another

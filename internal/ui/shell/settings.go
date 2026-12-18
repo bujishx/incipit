@@ -291,7 +291,7 @@ func (sc settingsCategoryCard) view(s *State, c *ui.Ctx, semantic theme.Theme, b
 }
 
 func (s *State) settingsCategoryHead(c *ui.Ctx, semantic theme.Theme, sc settingsCategoryCard, fr stageFrame, m blockMetrics, animate bool) {
-	ui.Row(c).H(ui.Px(m.head)).W(ui.Pct(1)).Align(ui.AlignStart, ui.AlignCenter).Gap(4*m.k).Shrink(0).Body(func() {
+	ui.Row(c).H(ui.Px(m.head)).W(ui.Pct(1)).Align(ui.AlignStart, ui.AlignCenter).Gap(4 * m.k).Shrink(0).Body(func() {
 		head := ui.Row(c).W(ui.Flex(1)).MinW(ui.Px(0)).H(ui.Pct(1)).PadXY(8*m.k, 0).Gap(8*m.k).
 			Align(ui.AlignStart, ui.AlignCenter).Radius(8*m.k).PreserveFocus().Cursor(input.CursorPointer).
 			Access(ui.Access{Role: input.RoleButton, Label: sc.title, Actions: input.ActionPress}).
@@ -300,7 +300,7 @@ func (s *State) settingsCategoryHead(c *ui.Ctx, semantic theme.Theme, sc setting
 			Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
 		head.Body(func() {
 			components.Icon(c, settingsCategoryIcon(sc.category).SVG(), 15*m.k, semantic.Icon.Muted).Shrink(0)
-			components.BaselineRow(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(8*m.k).Body(func() {
+			components.BaselineRow(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(8 * m.k).Body(func() {
 				components.Label(c, sc.title, theme.TextDefault, semantic.Text.Heading).W(ui.Flex(1)).MinW(ui.Px(0)).MaxLines(1)
 				components.TabularLabel(c, thousands(len(sc.sections)), theme.TextXSmall, semantic.Text.Muted).
 					MaxLines(1).Shrink(0)
@@ -420,6 +420,12 @@ func abs32(x float32) float32 { return max(x, -x) }
 func (s *State) ShowShortcuts() {
 	s.FindSettings("")
 	s.intoSettings(appsettings.Keymap.Key(), "", stageRect{})
+}
+
+// ShowUpdates brings the field up directly on the updates settings section.
+func (s *State) ShowUpdates() {
+	s.FindSettings("")
+	s.intoSettings(appsettings.Updates.Key(), "", stageRect{})
 }
 
 // sectionLine is what a section's row says of it under its title: its

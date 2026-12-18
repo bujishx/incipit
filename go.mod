@@ -44,13 +44,18 @@ require (
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/go-typeset/bidi v0.3.1 // indirect
 	github.com/godbus/dbus/v5 v5.2.4 // indirect
+	github.com/gogpu/naga v0.22.8 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
+	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/json-iterator/go v0.0.0-20171115153421-f7279a603ede // indirect
+	github.com/klauspost/compress v1.18.6 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	github.com/spf13/cobra v1.10.2 // indirect
+	github.com/spf13/pflag v1.0.9 // indirect
 	go.etcd.io/bbolt v1.4.0 // indirect
 	google.golang.org/protobuf v1.36.6 // indirect
 	modernc.org/libc v1.79.0 // indirect
@@ -64,6 +69,7 @@ tool (
 	github.com/caelyreth/incipit/tools/fonts
 	github.com/caelyreth/incipit/tools/icon
 	github.com/caelyreth/incipit/tools/release
+	github.com/ekesti/etch/cmd/etch
 )
 
 replace github.com/ekesti/etch => /Users/caelyreth/Craftbench/TideBook/etch

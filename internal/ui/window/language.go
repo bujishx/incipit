@@ -21,6 +21,9 @@ func (a *AppState) localeChanged() {
 	menu.SetAppMenu(a.MainMenu())
 	a.syncMenu()
 	a.Settings.Languages = locales.Languages()
+	if a.updater != nil {
+		a.updater.RefreshLocale()
+	}
 	a.refreshSettingsData()
 	a.refreshShell()
 	a.redraw()

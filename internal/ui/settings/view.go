@@ -85,6 +85,8 @@ func (s *State) appendSections(out []Section, category appsettings.Category, que
 		}
 	case appsettings.Notebook:
 		s.notebookSections(add, only, query)
+	case appsettings.Updates:
+		s.updatesSections(add, only, query)
 	case appsettings.Keymap:
 		if len(s.customized()) > 0 && s.Key == "" {
 			add(changedKey, locales.ResetKeys(), locales.ResetKeysDescription(), func() bool {
@@ -125,6 +127,8 @@ func (s *State) SectionView(c *ui.Ctx, semantic theme.Theme, id, words string) {
 						s.editorSection(c, semantic, sec.Key, query)
 					case appsettings.Notebook:
 						s.notebookSection(c, semantic, sec)
+					case appsettings.Updates:
+						s.updatesSection(c, semantic, sec)
 					case appsettings.Keymap:
 						s.keymapSection(c, semantic, sec, query)
 					}
