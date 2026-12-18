@@ -328,22 +328,20 @@ func (a *AppState) previewPages(c *ui.Ctx, semantic theme.Theme, m exportMetrics
 		pane.ScrollArea(c, scroll, func(c *ui.Ctx) {
 			ui.Scope(c, func(c *ui.Ctx) {
 				_ = scrollRev.Get(c)
-				_, scrollY := scroll.Offset()
-				_, vpH := scroll.ViewportSize()
 				ui.Col(c).W(ui.Pct(1)).PadAll(gap).Gap(gap).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
 					for i := range f.Pages {
 						i := i
 						ui.Key(c, i, func() {
-							boxPos := ui.Use(c, func() *[2]float32 { return &[2]float32{} })
+							visible := ui.Use(c, func() *bool { v := true; return &v })
 							ui.Box(c).W(ui.Pct(1)).MaxW(ui.Px(exportPageWidth * m.k)).Aspect(paper.Width / paper.Height).Shrink(0).
 								Bg(ground).Radius(radius).
 								Shadow(ui.Shadow{OffsetY: 1 * m.k, Blur: 6 * m.k, Color: ui.RGBA(0, 0, 0, 0.16)}).
 								Access(ui.Access{Role: input.RoleImage, Label: locales.ExportPage(components.Thousands(i+1), components.Thousands(f.Pages))}).
-								OnLayout(func(_, local geom.RectF) {
-									boxPos[0], boxPos[1] = float32(local.Y), float32(local.H)
+								OnLayout(func(_, vis geom.RectF) {
+									*visible = vis.W > 0 && vis.H > 0
 								}).
 								Draw(func(p *ui.Canvas, r geom.RectF) {
-									if vpH > 0 && boxPos[1] > 0 && (boxPos[0] > scrollY+vpH || boxPos[0]+boxPos[1] < scrollY) {
+									if !*visible {
 										return
 									}
 									if b := pages.page(i, int(float32(r.W)*p.Scale()+0.5)); b != nil {

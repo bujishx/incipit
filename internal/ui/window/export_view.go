@@ -218,7 +218,9 @@ func (a *AppState) exportFiles(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 		panelHead(c, semantic, m, func() {
 			components.Label(c, locales.ExportFiles(), theme.TextSmall, semantic.Text.Muted).
 				W(ui.Flex(1)).MinW(ui.Px(0)).MaxLines(1)
-			a.exportPlace(c, semantic, m, job, animate)
+			ui.Box(c).Shrink(1).MinW(ui.Px(0)).Body(func() {
+				a.exportPlace(c, semantic, m, job, animate)
+			})
 		})
 		ui.Key(c, "export-tree", func() {
 			pane.ScrollArea(c, nil, func(c *ui.Ctx) {
@@ -248,6 +250,7 @@ func (a *AppState) exportPlace(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 	}, func(c *ui.Ctx, h ui.Handle, opened bool, toggle func()) {
 		focused := ui.Use(c, func() *ui.State[bool] { return ui.NewState(false) })
 		button := h.
+			Row().
 			PreserveFocus().
 			Disabled(job.writing).
 			H(ui.Px(controls.InlineHeight)).
@@ -256,7 +259,8 @@ func (a *AppState) exportPlace(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 			Radius(m.inner).
 			Align(ui.AlignStart, ui.AlignCenter).
 			Shrink(1).
-			MinW(ui.Px(0))
+			MinW(ui.Px(0)).
+			MaxW(ui.Pct(1))
 		if job.writing {
 			button = button.Opacity(components.DisabledOpacity)
 		} else {
@@ -276,7 +280,7 @@ func (a *AppState) exportPlace(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 		button = components.Hint(c, semantic, button, shownPath(job.dir), "", components.HintBelow)
 		button.Body(func() {
 			components.Icon(c, components.IconFolder.SVG(), m.inline, semantic.Icon.Muted).Shrink(0)
-			components.CenteredLabel(c, filepath.Base(job.dir), theme.RowNote, semantic.Text.Default).MinW(ui.Px(0)).Shrink(1)
+			components.CenteredLabel(c, filepath.Base(job.dir), theme.RowNote, semantic.Text.Default).Truncate(ui.TruncateEnd).MinW(ui.Px(0)).Shrink(1)
 			components.Icon(c, components.IconChevronDown.SVG(), 12*m.k, semantic.Icon.Muted).Shrink(0)
 		})
 	})
