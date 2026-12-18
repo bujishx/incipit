@@ -18,7 +18,9 @@ import (
 	"github.com/ekesti/etch/gfx/gpu"
 	"github.com/ekesti/etch/gfx/text"
 	"github.com/ekesti/etch/sys/input"
+	"github.com/ekesti/etch/sys/transfer"
 	"github.com/ekesti/etch/ui"
+	"github.com/ekesti/etch/ui/uitest"
 )
 
 // figurePage is "above", a figure of a 400×300 picture, and "below", in
@@ -555,5 +557,52 @@ func TestEditorMarksGIFPreview(t *testing.T) {
 	printCorner := image.Rect(int(printBox.X)+5, int(printBox.Y)+5, int(printBox.X)+65, int(printBox.Y)+35)
 	if differs(gifPrint, pngPrint, printCorner) {
 		t.Fatal("GIF badge should not appear in print mode")
+	}
+}
+
+func TestDropImageFilesOntoEditorPlacesFigure(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	var kept []Incoming
+	el.Editor.Keep = func(pictures []Incoming, then func([]profile.Picture)) {
+		kept = append(kept, pictures...)
+		out := make([]profile.Picture, len(pictures))
+		for i, p := range pictures {
+			out[i] = profile.Picture{Media: p.Name, Width: 64, Height: 48}
+		}
+		then(out)
+	}
+	tt := newTester(t, el.View, 900, 600)
+	tt.Frame()
+
+	// FileDragOver + FileDrop (used by Wayland and Windows legacy link fallback).
+	if out := tt.SendEvent(uitest.Event{Kind: uitest.FileDragOver, X: 200, Y: 120}); !out.Consumed() {
+		t.Fatalf("FileDragOver outcome = %v, want consumed", out)
+	}
+	if !el.drop.showing {
+		t.Fatal("expected drop indicator while dragging image over editor")
+	}
+	if out := tt.SendEvent(uitest.Event{Kind: uitest.FileDrop, X: 200, Y: 120, Files: []string{"/tmp/photo.png"}}); !out.Consumed() {
+		t.Fatalf("FileDrop outcome = %v, want consumed", out)
+	}
+	if el.drop.showing {
+		t.Fatal("expected drop indicator cleared after drop")
+	}
+	if len(kept) != 1 || kept[0].Path != "/tmp/photo.png" {
+		t.Fatalf("kept = %+v, want [/tmp/photo.png]", kept)
+	}
+
+	// picturesOf must also decode transfer.Data FileList/URIList (used by macOS/Windows DataDrop) and PNG bytes.
+	fd, err := transfer.FileData("/tmp/second.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := picturesOf(fd, fd.Formats())
+	if len(got) != 1 || got[0].Path != "/tmp/second.jpg" {
+		t.Fatalf("picturesOf(FileData) = %+v, want [/tmp/second.jpg]", got)
+	}
+	pngData := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, []byte{0x89, 'P', 'N', 'G'})))
+	if got := picturesOf(pngData, pngData.Formats()); len(got) != 1 || len(got[0].Data) != 4 {
+		t.Fatalf("picturesOf(PNG) = %+v, want 4-byte PNG", got)
 	}
 }
