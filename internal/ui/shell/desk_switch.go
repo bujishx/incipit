@@ -338,11 +338,11 @@ func (s *State) switcherView(c *ui.Ctx, semantic theme.Theme, width, list float3
 	scale := s.Settings.UIFontSize
 	metrics := theme.DefaultControls.Scaled(scale)
 	inset := theme.Space04.DIPs(scale)
-	body := ui.Col(c).W(ui.Px(width)).Shrink(0).Gap(theme.Space06.DIPs(scale)).
+	body := ui.Col(c).W(ui.Px(width)).Shrink(0).Align(ui.AlignStart, ui.AlignStretch).Gap(theme.Space06.DIPs(scale)).
 		Pad(ui.Edge{Top: inset})
 	body.Body(func() {
 		var inputRef *ui.Ref
-		ui.Box(c).PadXY(inset, 0).Shrink(0).Body(func() {
+		ui.Box(c).W(ui.Pct(1)).PadXY(inset, 0).Shrink(0).Body(func() {
 			inputRef = queryField{
 				Key: "desk-switch", Label: locales.GoToSheet(), Placeholder: locales.GoToASheet(),
 				Value: &sw.query, In: &sw.input, Scope: query.InNotebook,
@@ -367,7 +367,7 @@ func (s *State) switcherView(c *ui.Ctx, semantic theme.Theme, width, list float3
 		rows := s.switchRows()
 		sw.at = max(0, min(sw.at, len(rows)-1))
 		pane.ScrollArea(c, nil, func(c *ui.Ctx) {
-			ui.Col(c).Access(ui.Access{Role: input.RoleList, Label: locales.Sheets()}).Body(func() {
+			ui.Col(c).W(ui.Pct(1)).Align(ui.AlignStart, ui.AlignStretch).Access(ui.Access{Role: input.RoleList, Label: locales.Sheets()}).Body(func() {
 				section := ""
 				for i, row := range rows {
 					if row.section != section {
@@ -384,7 +384,7 @@ func (s *State) switcherView(c *ui.Ctx, semantic theme.Theme, width, list float3
 		}, pane.ScrollAreaOpts{
 			Axes:      ui.ScrollVertical,
 			Scrollbar: themedScrollbar(semantic),
-		}).H(ui.Px(list)).Shrink(0).PadXY(inset, 0)
+		}).W(ui.Pct(1)).H(ui.Px(list)).Shrink(0).PadXY(inset, 0)
 		sw.reveal = false
 		ui.Box(c).W(ui.Pct(1)).H(ui.Px(1)).Shrink(0).Bg(semantic.Border.Variant)
 	})
@@ -443,7 +443,7 @@ func (s *State) switchSection(c *ui.Ctx, semantic theme.Theme, name string) {
 		note = fmt.Sprint(s.desk.switcher.total)
 	}
 	ui.Key(c, "section-"+name, func() {
-		ui.Row(c).H(ui.Px(metrics.InlineHeight)).Align(ui.AlignStart, ui.AlignCenter).
+		ui.Row(c).W(ui.Pct(1)).H(ui.Px(metrics.InlineHeight)).Align(ui.AlignStart, ui.AlignCenter).
 			PadXY(theme.Space08.DIPs(scale), 0).Gap(theme.Space08.DIPs(scale)).Body(func() {
 			components.CenteredLabel(c, name, theme.RowNote, semantic.Text.Muted).W(ui.Flex(1)).MinW(ui.Px(0))
 			if note != "" {
@@ -474,7 +474,7 @@ func (s *State) switchRowView(c *ui.Ctx, semantic theme.Theme, i int, row switch
 	}
 	ui.Key(c, key, func() {
 		itemRef := ui.UseRef(c)
-		item := ui.Row(c).Ref(itemRef).
+		item := ui.Row(c).Ref(itemRef).W(ui.Pct(1)).
 			Access(ui.Access{Role: input.RoleListItem, Label: sheetTitle(row.sheet), States: states, Actions: input.ActionPress}).
 			PreserveFocus().Cursor(input.CursorPointer).
 			H(ui.Px(metrics.Height*1.5)).PadXY(theme.Space08.DIPs(scale), 0).
@@ -515,12 +515,12 @@ func (s *State) switchRowView(c *ui.Ctx, semantic theme.Theme, i int, row switch
 			if at {
 				title = semantic.Text.Heading
 			}
-			ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
-				components.Label(c, sheetTitle(row.sheet), theme.RowTitle, title).MaxLines(1).W(ui.Pct(1))
-				components.Label(c, switchMeta(row, s.frameNow(c)), theme.RowNote, semantic.Text.Muted).MaxLines(1).W(ui.Pct(1))
+			ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignStretch).Gap(theme.Space02.DIPs(scale)).Body(func() {
+				components.Label(c, sheetTitle(row.sheet), theme.RowTitle, title).NoWrap().MaxLines(1).Truncate(ui.TruncateEnd).W(ui.Pct(1))
+				components.Label(c, switchMeta(row, s.frameNow(c)), theme.RowNote, semantic.Text.Muted).NoWrap().MaxLines(1).Truncate(ui.TruncateEnd).W(ui.Pct(1))
 			})
 			if row.front {
-				components.BadgeFrame(ui.Row(c), scale).
+				components.BadgeFrame(ui.Row(c), scale).Shrink(0).
 					Bg(semantic.Element.Hover).Body(func() {
 					components.CenteredLabel(c, locales.InFront(), theme.TextXSmall, semantic.Text.Muted)
 				})

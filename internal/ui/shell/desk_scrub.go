@@ -133,7 +133,7 @@ func (s *State) deskFoot(c *ui.Ctx, semantic theme.Theme, gutter float32, animat
 	// what it lists then, and stays while words are written: what they
 	// find scrolls in it.
 	closedW, closedH := components.Around(max(track, scrubHeight*k*2), pad), components.Around(scrubHeight*k, pad)
-	if grown > 0.001 && sw.height == 0 {
+	if (open || grown > 0.001) && sw.height == 0 {
 		sw.list = s.switchListHeight(most)
 		sw.height = 2*components.Rim + pad + s.switchBodyHeight(sw.list) + gap + scrubHeight*k + inner
 	}
@@ -198,7 +198,7 @@ func (s *State) deskFoot(c *ui.Ctx, semantic theme.Theme, gutter float32, animat
 	bar.Body(func() {
 		// Both stand from the foot, so the scrubber's edge, growing,
 		// uncovers the body from the top.
-		if grown > 0.001 {
+		if open || grown > 0.001 {
 			s.switcherView(c, semantic, components.Within(width, pad), sw.list, animate).Opacity(seen).
 				Float().InsetLeft(components.Rim + pad).InsetBottom(components.Rim + foot + scrubHeight*k + gap)
 		}

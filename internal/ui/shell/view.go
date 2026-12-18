@@ -1,6 +1,8 @@
 package shell
 
 import (
+	"runtime"
+
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/ekesti/etch/kit/focus"
@@ -20,7 +22,7 @@ func (s *State) FocusWithin(c *ui.Ctx) bool {
 // to take the focus as it opens: a sheet's find, the pill on the field, or
 // a group's name being written.
 func (s *State) Typing() bool {
-	return s.FindRequested || s.finder.open || !s.OnDesk() || s.field.renaming != ""
+	return s.FindRequested || s.finder.open || s.desk.switcher.open || !s.OnDesk() || s.field.renaming != ""
 }
 
 // View draws the field and the desk where the window looks (scene.go),
@@ -62,10 +64,36 @@ func (s *State) View(c *ui.Ctx) {
 		}).
 		OnKeyDown(func(ev *ui.InputEvent) {
 			s.markDirty()
-			if matchesShortcut(ev, 0, input.KeyEscape) {
-				if s.deskEscape(s.frameNow(c)) {
-					ev.StopPropagation()
+			if s.OnDesk() {
+				if matchesShortcut(ev, 0, input.KeyEscape) {
+					if s.deskEscape(s.frameNow(c)) {
+						ev.StopPropagation()
+					}
 				}
+				return
+			}
+			if c.FocusTakesText() {
+				return
+			}
+			switch {
+			case matchesShortcut(ev, 0, input.KeyEscape):
+				s.escapeField()
+				ev.StopPropagation()
+			case !s.InSettings() && matchesShortcut(ev, primaryMod(), input.KeyZ):
+				s.Undo()
+				ev.StopPropagation()
+			case !s.InSettings() && (matchesShortcut(ev, primaryMod()|input.ModShift, input.KeyZ) || (runtime.GOOS != "darwin" && matchesShortcut(ev, primaryMod(), input.KeyY))):
+				s.Redo()
+				ev.StopPropagation()
+			case s.field.acting && matchesShortcut(ev, 0, input.KeyUp):
+				s.actionKey(input.KeyUp)
+				ev.StopPropagation()
+			case s.field.acting && matchesShortcut(ev, 0, input.KeyDown):
+				s.actionKey(input.KeyDown)
+				ev.StopPropagation()
+			case s.field.acting && matchesShortcut(ev, 0, input.KeyEnter):
+				s.actionKey(input.KeyEnter)
+				ev.StopPropagation()
 			}
 		})
 	s.rootRef = rootRef

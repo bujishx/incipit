@@ -2,7 +2,6 @@ package shell
 
 import (
 	"fmt"
-	"runtime"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
@@ -44,31 +43,6 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			view := ui.Box(c).Ref(viewRef).Fill().Focusable().TabIndex(-1).Input(ui.Input{
 				OnScroll: func(ev *ui.InputEvent) {
 					s.fieldScroll(c, ev)
-				},
-				OnKeyDown: func(ev *ui.InputEvent) {
-					if s.OnDesk() || c.FocusTakesText() {
-						return
-					}
-					switch {
-					case matchesShortcut(ev, 0, input.KeyEscape):
-						s.escapeField()
-						ev.StopPropagation()
-					case !s.InSettings() && matchesShortcut(ev, primaryMod(), input.KeyZ):
-						s.Undo()
-						ev.StopPropagation()
-					case !s.InSettings() && (matchesShortcut(ev, primaryMod()|input.ModShift, input.KeyZ) || (runtime.GOOS != "darwin" && matchesShortcut(ev, primaryMod(), input.KeyY))):
-						s.Redo()
-						ev.StopPropagation()
-					case s.field.acting && matchesShortcut(ev, 0, input.KeyUp):
-						s.actionKey(input.KeyUp)
-						ev.StopPropagation()
-					case s.field.acting && matchesShortcut(ev, 0, input.KeyDown):
-						s.actionKey(input.KeyDown)
-						ev.StopPropagation()
-					case s.field.acting && matchesShortcut(ev, 0, input.KeyEnter):
-						s.actionKey(input.KeyEnter)
-						ev.StopPropagation()
-					}
 				},
 			})
 		if s.field.quiet && !hidden {

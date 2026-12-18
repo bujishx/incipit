@@ -213,3 +213,92 @@ func TestQueryInputReplacementClampsOutOfBoundsSpanAndGuardsStaleCompletion(t *t
 		t.Fatal("in.completing should be false when text != in.query")
 	}
 }
+
+func TestSwitcherAndFindBarLayoutAndImmediateFocus(t *testing.T) {
+	t.Parallel()
+	state, _, tester := onDesk(t)
+	var editorLeaked string
+	state.Sheet = func(c *ui.Ctx, page Page, frame SheetFrame) {
+		ref := ui.UseRef(c)
+		box := ui.Box(c).Ref(ref).Fill().Focusable().
+			Access(ui.Access{Role: input.RoleTextField, Label: "Editor-" + page.ID}).
+			Input(ui.Input{
+				OnTextInput: func(ev *ui.InputEvent) {
+					editorLeaked += ev.Text
+				},
+			})
+		if frame.Claim {
+			ref.Focus(ui.FocusOpts{PreventScroll: true})
+		}
+		box.Body(func() {
+			ui.Text(c, "Body of "+page.ID, ui.TextStyle{})
+		})
+	}
+	joining(state, tester, sheetPages("7", "8")...)
+	settle(tester)
+
+	// 1. Find-in-Sheet (Ctrl+F) queryField must not collapse to 0x30.
+	state.StartFind("")
+	tester.Frame()
+	settle(tester)
+	findField, ok := tester.tv.FindByRole(input.RoleTextField, locales.FindInSheet())
+	if !ok {
+		t.Fatal("Find-in-Sheet text field not found")
+	}
+	if findField.Bounds.W < 100 || findField.Bounds.H < 20 {
+		t.Fatalf("Find-in-Sheet text field collapsed: bounds=%+v, want W>=100 H>=20", findField.Bounds)
+	}
+	state.endFind()
+	tester.Frame()
+	settle(tester)
+
+	// Focus the Desk editor before opening Ctrl+P switcher.
+	edNode, ok := tester.tv.FindByRole(input.RoleTextField, "Editor-7")
+	if !ok {
+		t.Fatal("Desk editor node not found")
+	}
+	tester.tv.Focus(edNode.Key)
+	tester.Frame()
+
+	// 2. Open Ctrl+P switcher: typing on the very first frame must go to the switcher, never leak to the editor.
+	if !state.OpenSwitcher() {
+		t.Fatal("OpenSwitcher failed")
+	}
+	tester.Frame()
+	tester.Type("T")
+	tester.Frame()
+	if editorLeaked != "" {
+		t.Fatalf("first typed key after OpenSwitcher leaked into Desk editor: %q", editorLeaked)
+	}
+	if state.desk.switcher.query != "T" {
+		t.Fatalf("switcher query after immediate typing = %q, want %q", state.desk.switcher.query, "T")
+	}
+
+	// Clear query and settle to verify full-width search field and switcher rows.
+	state.desk.switcher.query = ""
+	state.desk.switcher.applied = ""
+	tester.Frame()
+	settle(tester)
+
+	switchField, ok := tester.tv.FindByRole(input.RoleTextField, locales.GoToSheet())
+	if !ok {
+		t.Fatal("Switcher text field not found")
+	}
+	if switchField.Bounds.W < 250 || switchField.Bounds.H < 20 {
+		t.Fatalf("Switcher text field collapsed: bounds=%+v, want W>=250 H>=20", switchField.Bounds)
+	}
+
+	snap := tester.tv.View().Dev().TreeSnapshot()
+	var rows int
+	for _, n := range snap {
+		if n.Role == input.RoleListItem && n.Bounds.H > 0 {
+			rows++
+			if n.Bounds.W < 300 {
+				t.Fatalf("Switcher row %q crushed to W=%.1f, want >=300", n.Label, n.Bounds.W)
+			}
+		}
+	}
+	if rows == 0 {
+		t.Fatal("no switcher rows found")
+	}
+}

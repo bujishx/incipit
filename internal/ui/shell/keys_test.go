@@ -210,3 +210,65 @@ func TestRowRectsUpdatePerCardAndOnTranslationWithoutResize(t *testing.T) {
 		t.Fatalf("expected rowRect for sheet:7 to update after card translation without resize, before=%+v after=%+v ok=%v", before, after, ok)
 	}
 }
+
+func TestFieldShortcutsWorkWhenLaneHasFocus(t *testing.T) {
+	t.Parallel()
+	state, library, tester := onField(t, 1260, 850)
+	settle(tester)
+
+	// Trash a sheet so Undo/Redo are available on the field.
+	state.trashSheets([]string{"7"})
+	settle(tester)
+	if !slices.Contains(library.calls, "trash 7") {
+		t.Fatalf("expected trash 7 call, got %v", library.calls)
+	}
+
+	// Click empty space in the left lane so focus leaves the search pill and fieldView entirely.
+	tester.ClickAt(8, 400)
+	settle(tester)
+	if state.textFocused {
+		t.Fatal("expected focus to leave text input after clicking left lane")
+	}
+
+	// Escape should still dismiss active field selection while lane has focus.
+	state.pickToggle("sheet:8")
+	settle(tester)
+	if len(state.field.picked) != 1 {
+		t.Fatalf("picked = %v, want 1", state.field.picked)
+	}
+	tester.Key(0, input.KeyEscape)
+	settle(tester)
+	if len(state.field.picked) != 0 {
+		t.Fatalf("Escape with lane focus did not clear selection: %v", state.field.picked)
+	}
+
+	// Undo / Redo shortcuts should still work while lane has focus.
+	tester.Key(primaryMod(), input.KeyZ)
+	settle(tester)
+	if !slices.Contains(library.calls, "restore 7") {
+		t.Fatalf("Undo with lane focus did not restore sheet: %v", library.calls)
+	}
+	beforeRedo := len(library.calls)
+	tester.Key(primaryMod()|input.ModShift, input.KeyZ)
+	settle(tester)
+	if !slices.Contains(library.calls[beforeRedo:], "trash 7") {
+		t.Fatalf("Redo with lane focus did not re-trash sheet: %v", library.calls[beforeRedo:])
+	}
+
+	// Action-mode Down / Up / Enter should still work while lane has focus.
+	state.toggleActions()
+	settle(tester)
+	if !state.field.acting || state.field.actionAt != -1 {
+		t.Fatalf("expected action mode open with actionAt=-1, got acting=%v at=%d", state.field.acting, state.field.actionAt)
+	}
+	tester.Key(0, input.KeyDown)
+	settle(tester)
+	if state.field.actionAt != 0 {
+		t.Fatalf("Down in action mode with lane focus: actionAt=%d, want 0", state.field.actionAt)
+	}
+	tester.Key(0, input.KeyEscape)
+	settle(tester)
+	if state.field.acting {
+		t.Fatal("Escape with lane focus did not close action mode")
+	}
+}

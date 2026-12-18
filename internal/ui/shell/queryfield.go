@@ -126,7 +126,7 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 
 	s.suggestions(c, semantic, in, slot, curVal, f.Value, f.Animate,
 		func(c *ui.Ctx, field ui.Handle, _ bool) {
-			field.H(ui.Px(metrics.Height)).MinW(ui.Px(0)).
+			field.W(ui.Pct(1)).H(ui.Px(metrics.Height)).MinW(ui.Px(0)).
 				Radius(metrics.Radius).
 				Bg(semantic.Surface.Inset).Cursor(input.CursorText).
 				OnLayout(func(b, _ geom.RectF) {
@@ -157,10 +157,11 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 							})
 						}
 						edit.TextInput(c, slot.val, edit.TextInputOpts{
-							Buffer:      slot.buf,
-							Placeholder: f.Placeholder,
-							Label:       f.Label,
-							Style:       style,
+							Buffer:            slot.buf,
+							Placeholder:       f.Placeholder,
+							Label:             f.Label,
+							Style:             style,
+							RenderContextMenu: components.RenderEditContextMenu(semantic),
 							OnChange: func(v string) {
 								if f.Value != nil {
 									*f.Value = v
