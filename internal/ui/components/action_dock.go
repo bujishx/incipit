@@ -174,7 +174,7 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 						}
 						if d.Animate && pg.enterFrom < 1 {
 							p := ui.Spring(c, 1, Settle(MotionScene), pg.enterFrom)
-							op := ui.Clamp(c, p, 0, 1)
+							op := p.Clamp(c, 0, 1)
 							row = row.BindOpacity(op).BindScale(ui.Lerp(c, 0.8, 1.0, op))
 						}
 						row.Body(func() {
