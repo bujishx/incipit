@@ -4,6 +4,8 @@
 package statistics
 
 import (
+	"sync/atomic"
+
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
@@ -16,17 +18,16 @@ type Counts struct {
 	CJK        int
 }
 
-// Summary is the page summary the compiled policy exposes. It is assigned
-// when the policy is built.
-var Summary *policy.SummaryKind[Counts]
+// summary holds the page summary handle stored by the compiled policy.
+var summary atomic.Pointer[policy.SummaryKind[Counts]]
 
 // Policy is the statistics policy.
 var Policy = policy.Define("statistics", func(p *policy.P) {
-	Summary = policy.Summarize(p, "page", policy.Summary[Counts]{
+	summary.Store(policy.Summarize(p, "page", policy.Summary[Counts]{
 		Leaf:     leaf,
 		Combine:  combine,
 		Identity: Counts{},
-	})
+	}))
 }, policy.Label("policies.statistics"), policy.Description("policies.statistics.description"))
 
 func combine(a, b Counts) Counts {
@@ -70,8 +71,8 @@ func CountsOf(n *doc.Node) Counts {
 // Page counts a page, using the policy's memoised summary once the
 // statistics policy is part of the compiled program.
 func Page(store *policy.Store, root *doc.Node) Counts {
-	if store != nil && Summary != nil {
-		return policy.SummaryOf(store, Summary, root)
+	if s := summary.Load(); store != nil && s != nil {
+		return policy.SummaryOf(store, s, root)
 	}
 	return CountsOf(root)
 }

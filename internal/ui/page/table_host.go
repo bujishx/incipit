@@ -11,7 +11,9 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/page/table"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // tableKind adapts internal/ui/page/table to internal/ui/page's objectKind contract.
@@ -63,15 +65,15 @@ func (tableKind) lay(lc *layoutCache, u *unitLayout, p *present.Presentation, co
 	u.h = y
 }
 
-func (tableKind) paint(el *Element, p *ui.Painter, u *unitLayout, ux, uy float32) float32 {
+func (tableKind) paint(el *Element, p components.VectorPainter, u *unitLayout, ux, uy float32) float32 {
 	return table.Kind{}.Paint(el.tableHost(), p, el.tableUnit(u), ux, uy)
 }
 
-func (tableKind) over(el *Element, p *ui.Painter, u *unitLayout, ux, uy float32) {
+func (tableKind) over(el *Element, p components.VectorPainter, u *unitLayout, ux, uy float32) {
 	table.Kind{}.Over(el.tableHost(), p, el.tableUnit(u), ux, uy)
 }
 
-func (tableKind) cover(u *unitLayout, s *surfaceLayout) (ui.Rect, bool) {
+func (tableKind) cover(u *unitLayout, s *surfaceLayout) (text.Rect, bool) {
 	sv := surfaceTableView(nil, s)
 	return table.Kind{}.Cover(unitTableView(nil, u), &sv)
 }
@@ -88,9 +90,9 @@ func (tableKind) settle(el *Element, u *unitLayout, frame bool) bool {
 	return moving
 }
 
-func (tableKind) wheel(el *Element, u *unitLayout, x, y float32, ev ui.InputEvent, dx float32) bool {
+func (tableKind) wheel(el *Element, u *unitLayout, x, y float32, ev ui.InputEvent, dx float32, at time.Time) bool {
 	var k table.Kind
-	if !k.Wheel(el.tableHost(), el.tableUnit(u), x, y, ev, dx) {
+	if !k.Wheel(el.tableHost(), el.tableUnit(u), x, y, ev, dx, at) {
 		return false
 	}
 	el.acrossDirty = true
@@ -149,7 +151,7 @@ func (tableKind) controls(el *Element, u *unitLayout) []control {
 	return out
 }
 
-func (tableKind) reach(el *Element, u *unitLayout) ui.Rect {
+func (tableKind) reach(el *Element, u *unitLayout) text.Rect {
 	return table.Kind{}.Reach(el.tableHost(), el.tableUnit(u))
 }
 
@@ -165,7 +167,7 @@ func (tableKind) anchor(el *Element, was *unitLayout, wasY float32, u *unitLayou
 	return table.Kind{}.Anchor(el.tableHost(), el.tableUnit(was), wasY, el.tableUnit(u))
 }
 
-func (tableKind) chrome(el *Element, p *ui.Painter, u *unitLayout, ox, oy float32) bool {
+func (tableKind) chrome(el *Element, p components.VectorPainter, u *unitLayout, ox, oy float32) bool {
 	return table.Kind{}.Chrome(el.tableHost(), p, el.tableUnit(u), ox, oy)
 }
 
@@ -185,9 +187,9 @@ func (h tableHost) Near() doc.ID            { return h.el.near }
 func (h tableHost) HotKey() table.ControlKey {
 	return toTableControlKey(h.el.hotKey)
 }
-func (h tableHost) Pointer() ui.Point { return h.el.pointer }
-func (h tableHost) PointerIn() bool   { return h.el.pointerIn }
-func (h tableHost) Viewport() ui.Rect { return h.el.viewport }
+func (h tableHost) Pointer() components.PtF { return h.el.pointer }
+func (h tableHost) PointerIn() bool         { return h.el.pointerIn }
+func (h tableHost) Viewport() text.Rect     { return h.el.viewport }
 func (h tableHost) ToPage(x, y float32) (float32, float32) {
 	return h.el.toPage(x, y)
 }
@@ -253,10 +255,11 @@ func (h tableHost) ControlMetrics() table.ControlMetrics {
 func (h tableHost) ObjectRadius(m table.Metrics) float32 {
 	return objectRadius(Metrics{Body: m.Body, Spacing: m.Spacing, Width: m.Width, Reach: m.Reach})
 }
-func (h tableHost) PaintChip(p *ui.Painter, text string, place func(ui.Rect) (ui.Rect, bool)) {
+func (h tableHost) TextSystem() *text.System { return h.el.textSys() }
+func (h tableHost) PaintChip(p components.VectorPainter, text string, place func(text.Rect) (text.Rect, bool)) {
 	h.el.paintChip(p, text, place)
 }
-func (h tableHost) CursorAt(x, y float32) (ui.Cursor, bool) {
+func (h tableHost) CursorAt(x, y float32) (input.Cursor, bool) {
 	return h.el.cursorAt(x, y)
 }
 func (h tableHost) PlaceForMenu(x, y float32, at time.Time) {
@@ -328,12 +331,12 @@ func surfaceTableView(el *Element, s *surfaceLayout) table.Surface {
 		SetPos: func(x, y float32) {
 			s.x, s.y = x, y
 		},
-		CaretRect: func(u int) ui.Rect {
+		CaretRect: func(u int) text.Rect {
 			return s.caretRect(u)
 		},
 	}
 	if el != nil {
-		ts.Paint = func(p *ui.Painter, sx, sy float32) {
+		ts.Paint = func(p components.VectorPainter, sx, sy float32) {
 			el.paintSurface(p, s, sx, sy, false, 1)
 		}
 	}
@@ -347,7 +350,7 @@ type tableLayouter struct {
 	m  Metrics
 }
 
-func (tl *tableLayouter) LayCell(index int, s present.Surface, p *present.Presentation, comp *policy.Composition, th present.Theme, _ table.Metrics, shape ui.TextShape, keep, shown bool) (table.Surface, table.CellLayout) {
+func (tl *tableLayouter) LayCell(index int, s present.Surface, p *present.Presentation, comp *policy.Composition, th present.Theme, _ table.Metrics, shape table.TextShape, keep, shown bool) (table.Surface, table.CellLayout) {
 	var formulaNode *doc.Node
 	if keep && s.Card {
 		w := shape.Width - 2*cardPad(tl.m)
@@ -355,7 +358,7 @@ func (tl *tableLayouter) LayCell(index int, s present.Surface, p *present.Presen
 		if formulaNode != nil {
 			w = max(w-cardPillRoom(tl.m), tl.m.Body*4)
 		}
-		shape = ui.TextShape{Width: w}
+		shape = table.TextShape{Width: w}
 	}
 	sl := tl.lc.laySurface(index, s, p, comp, th, tl.m, shape)
 	if keep {
@@ -366,7 +369,11 @@ func (tl *tableLayouter) LayCell(index int, s present.Surface, p *present.Presen
 		}
 		tl.u.surfaces = append(tl.u.surfaces, sl)
 	}
-	return surfaceTableView(nil, sl), table.CellLayout{W: sl.w, H: sl.h, Layout: sl.layout}
+	var lines []text.Line
+	if sl.layout != nil {
+		lines = sl.layout.ensure().Lines
+	}
+	return surfaceTableView(nil, sl), table.CellLayout{W: sl.w, H: sl.h, Lines: lines}
 }
 
 func (tl *tableLayouter) ObjectRadius(m table.Metrics) float32 {
@@ -379,7 +386,7 @@ type tableDragAdapter struct{ d table.Drag }
 func (a tableDragAdapter) key() controlKey                    { return fromTableControlKey(a.d.Key()) }
 func (a tableDragAdapter) move(x, y float32, at time.Time)    { a.d.Move(x, y, at) }
 func (a tableDragAdapter) finish(canceled bool, at time.Time) { a.d.Finish(canceled, at) }
-func (a tableDragAdapter) cursor() ui.Cursor                  { return a.d.Cursor() }
+func (a tableDragAdapter) cursor() input.Cursor               { return a.d.Cursor() }
 func (a tableDragAdapter) ask(asks map[doc.ID]objectIn) {
 	if id, tin, ok := a.d.Ask(); ok {
 		in := askOf(asks, id)

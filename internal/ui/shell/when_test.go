@@ -3,11 +3,10 @@ package shell
 import (
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/i18n"
 )
 
 func TestWhenFormatsAllTiersAcrossLocales(t *testing.T) {
+	t.Parallel()
 	// Saturday, Dec 12, 2026 at 15:00 local time.
 	now := time.Date(2026, 12, 12, 15, 0, 0, 0, time.Local)
 	cases := []struct {
@@ -35,7 +34,7 @@ func TestWhenFormatsAllTiersAcrossLocales(t *testing.T) {
 			at:   time.Date(2026, 12, 12, 9, 5, 0, 0, time.Local),
 			want: map[string]string{
 				"en":      "09:05",
-				"ja":      "9:05",
+				"ja":      "09:05",
 				"zh-Hans": "09:05",
 				"zh-Hant": "09:05",
 			},
@@ -55,7 +54,7 @@ func TestWhenFormatsAllTiersAcrossLocales(t *testing.T) {
 			at:   time.Date(2026, 12, 11, 8, 30, 0, 0, time.Local),
 			want: map[string]string{
 				"en":      "Yesterday 08:30",
-				"ja":      "昨日 8:30",
+				"ja":      "昨日 08:30",
 				"zh-Hans": "昨天 08:30",
 				"zh-Hant": "昨天 08:30",
 			},
@@ -75,7 +74,7 @@ func TestWhenFormatsAllTiersAcrossLocales(t *testing.T) {
 			at:   time.Date(2026, 12, 6, 9, 15, 0, 0, time.Local),
 			want: map[string]string{
 				"en":      "Sun 09:15",
-				"ja":      "日曜 9:15",
+				"ja":      "日曜 09:15",
 				"zh-Hans": "周日 09:15",
 				"zh-Hant": "週日 09:15",
 			},
@@ -124,11 +123,9 @@ func TestWhenFormatsAllTiersAcrossLocales(t *testing.T) {
 
 	for _, lang := range []string{"en", "ja", "zh-Hans", "zh-Hant"} {
 		t.Run(lang, func(t *testing.T) {
-			i18n.SetLocaleFunc(func() string { return lang })
-			t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
 			for _, tc := range cases {
-				if got := when(tc.at, now); got != tc.want[lang] {
-					t.Errorf("%s: when(%v, %v) = %q, want %q", tc.name, tc.at, now, got, tc.want[lang])
+				if got := whenIn(lang, tc.at, now); got != tc.want[lang] {
+					t.Errorf("%s: whenIn(%q, %v, %v) = %q, want %q", tc.name, lang, tc.at, now, got, tc.want[lang])
 				}
 			}
 		})
@@ -136,11 +133,10 @@ func TestWhenFormatsAllTiersAcrossLocales(t *testing.T) {
 }
 
 func TestWhenDistinguishesTimesOnTheSameDay(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 12, 18, 0, 0, 0, time.Local)
 	for _, lang := range []string{"en", "ja", "zh-Hans", "zh-Hant"} {
 		t.Run(lang, func(t *testing.T) {
-			i18n.SetLocaleFunc(func() string { return lang })
-			t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
 			for _, day := range []struct {
 				name string
 				a, b time.Time
@@ -161,8 +157,8 @@ func TestWhenDistinguishesTimesOnTheSameDay(t *testing.T) {
 					b:    time.Date(2026, 12, 6, 20, 40, 0, 0, time.Local),
 				},
 			} {
-				if ga, gb := when(day.a, now), when(day.b, now); ga == gb {
-					t.Errorf("%s: when(%v) == when(%v) == %q, want distinct times", day.name, day.a, day.b, ga)
+				if ga, gb := whenIn(lang, day.a, now), whenIn(lang, day.b, now); ga == gb {
+					t.Errorf("%s: whenIn(%q, %v) == whenIn(%q, %v) == %q, want distinct times", day.name, lang, day.a, lang, day.b, ga)
 				}
 			}
 		})
@@ -170,6 +166,7 @@ func TestWhenDistinguishesTimesOnTheSameDay(t *testing.T) {
 }
 
 func TestWhenYearAndMidnightBoundaries(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		at   time.Time
@@ -224,11 +221,9 @@ func TestWhenYearAndMidnightBoundaries(t *testing.T) {
 
 	for _, lang := range []string{"en", "ja", "zh-Hans", "zh-Hant"} {
 		t.Run(lang, func(t *testing.T) {
-			i18n.SetLocaleFunc(func() string { return lang })
-			t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
 			for _, tc := range cases {
-				if got := when(tc.at, tc.now); got != tc.want[lang] {
-					t.Errorf("%s: when(%v, %v) = %q, want %q", tc.name, tc.at, tc.now, got, tc.want[lang])
+				if got := whenIn(lang, tc.at, tc.now); got != tc.want[lang] {
+					t.Errorf("%s: whenIn(%q, %v, %v) = %q, want %q", tc.name, lang, tc.at, tc.now, got, tc.want[lang])
 				}
 			}
 		})

@@ -14,8 +14,10 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/present"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	sysclip "ekesti.dev/etch/sys/clipboard"
+	"ekesti.dev/etch/sys/transfer"
+	"ekesti.dev/etch/ui"
 )
 
 // Editor is one page's view of an engine: it runs intents, keeps the
@@ -45,6 +47,12 @@ type Editor struct {
 	// Predict requests inline text prediction candidates asynchronously at
 	// byte offset at of text, calling cb with the predicted suffix or "".
 	Predict func(text string, at int, cb func(string))
+	// Clipboard hooks default to sys/clipboard when nil; tests inject fakes here.
+	WriteClipboard   func(transfer.Data) error
+	ReadClipboard    func(formats ...transfer.Format) transfer.Data
+	ClipboardFormats func() []transfer.Format
+	// OnClipboardError is called when writing to the OS clipboard fails.
+	OnClipboardError func(error)
 
 	theme   present.Theme
 	themeOf any
@@ -87,6 +95,7 @@ type Editor struct {
 	// closed is an editor whose view is closed: what still shows it, as a
 	// page fading out, draws nothing more.
 	closed bool
+	inView int
 
 	mu          sync.Mutex
 	timer       *time.Timer
@@ -120,6 +129,14 @@ func (ed *Editor) Close() {
 	ed.Engine.CloseView(ed.View)
 	ed.closed = true
 }
+
+func (ed *Editor) SetTextSystem(sys *text.System) {
+	if ed != nil && ed.cache != nil && sys != nil {
+		ed.cache.textSystem = sys
+	}
+}
+
+var _ = ui.AlignStart
 
 // SetStyle sets the theme and the measures the next layout uses.
 func (ed *Editor) SetStyle(key any, th present.Theme, m Metrics) {
@@ -205,7 +222,7 @@ func (ed *Editor) Do(in vocab.Intent, at time.Time) bool {
 // DoInput runs an input.
 func (ed *Editor) DoInput(in vocab.Input) bool {
 	if in.At.IsZero() {
-		in.At = time.Now()
+		in.At = ed.now()
 	}
 	switch in.Intent.(type) {
 	case vocab.Timer, profile.SetSuggestion:
@@ -252,6 +269,11 @@ func (ed *Editor) DoInput(in vocab.Input) bool {
 		ed.Changed(pub.Snapshot)
 	}
 	ed.schedule(pub.Deadlines)
+	if _, timer := in.Intent.(vocab.Timer); !timer && ed.inView == 0 {
+		if wake := ed.wake(); wake != nil {
+			wake()
+		}
+	}
 	return true
 }
 
@@ -457,10 +479,35 @@ func (ed *Editor) copy() (vocab.Slice, string) {
 	return ed.Engine.Copy(ed.View)
 }
 
+func (ed *Editor) writeClipboardData(d transfer.Data) error {
+	if ed.WriteClipboard != nil {
+		return ed.WriteClipboard(d)
+	}
+	return sysclip.Write(d)
+}
+
+func (ed *Editor) readClipboardData(formats ...transfer.Format) transfer.Data {
+	if ed.ReadClipboard != nil {
+		return ed.ReadClipboard(formats...)
+	}
+	d, err := sysclip.Read(formats...)
+	if err != nil {
+		return transfer.Data{}
+	}
+	return d
+}
+
+func (ed *Editor) clipboardFormats() []transfer.Format {
+	if ed.ClipboardFormats != nil {
+		return ed.ClipboardFormats()
+	}
+	return sysclip.Formats()
+}
+
 // writeClipboard puts the engine's copy on the system clipboard as a
 // structured slice and as Markdown (or TSV for a table cell range) in plain
 // text for other applications.
-func (ed *Editor) writeClipboard(services ui.Services) bool {
+func (ed *Editor) writeClipboard() bool {
 	slice, text := ed.copy()
 	if slice.Empty() && text == "" {
 		return false
@@ -482,17 +529,22 @@ func (ed *Editor) writeClipboard(services ui.Services) bool {
 	if len(reps) == 0 {
 		return false
 	}
-	services.WriteClipboardData(transfer.New(transfer.NewItem(reps...)))
+	if err := ed.writeClipboardData(transfer.New(transfer.NewItem(reps...))); err != nil {
+		if ed.OnClipboardError != nil {
+			ed.OnClipboardError(err)
+		}
+		return false
+	}
 	return true
 }
 
 // pasted reads a paste from the clipboard (clipboard.Read).
-func (ed *Editor) pasted(services ui.Services) clipboard.Clip {
+func (ed *Editor) pasted() clipboard.Clip {
 	formats := make([]transfer.Format, len(clipboard.PasteFormats))
 	for i, f := range clipboard.PasteFormats {
 		formats[i] = transfer.Format(f)
 	}
-	return ed.clipOf(services.ReadClipboardData(formats...))
+	return ed.clipOf(ed.readClipboardData(formats...))
 }
 
 // clipOf reads a paste from data: local pictures its Markdown names are

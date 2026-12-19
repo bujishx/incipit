@@ -8,8 +8,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/i18n"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/ui"
 )
 
 // Last places a sheet or a group after all the others.
@@ -266,7 +266,7 @@ func tintInk(semantic theme.Theme, color int) ui.Color {
 }
 
 // moveMenu adds a Move To submenu of where things can be moved.
-func (s *State) moveMenu(m *ui.Menu, move func(group string), exclude ...string) {
+func (s *State) moveMenu(m *components.Menu, move func(group string), exclude ...string) {
 	components.MenuItem(m.Submenu(locales.MoveTo(), s.moveTargets(move, exclude...)), components.IconFolder)
 }
 
@@ -274,13 +274,13 @@ func (s *State) moveMenu(m *ui.Menu, move func(group string), exclude ...string)
 // groups are moved, leaving out the groups exclude and what is in them.
 // A group holding groups opens a submenu of its own, the group first, then
 // those it holds, each in its icon and tint.
-func (s *State) moveTargets(move func(group string), exclude ...string) func(*ui.Menu) {
-	return func(m *ui.Menu) {
+func (s *State) moveTargets(move func(group string), exclude ...string) func(*components.Menu) {
+	return func(m *components.Menu) {
 		if s.Library == nil {
 			return
 		}
-		if len(exclude) > 0 && m.Item(locales.TopLevel()).Chosen() {
-			move("")
+		if len(exclude) > 0 {
+			m.Item(locales.TopLevel(), func() { move("") })
 		}
 		var targets []MoveTarget
 		skipDepth := -1
@@ -302,7 +302,7 @@ func (s *State) moveTargets(move func(group string), exclude ...string) func(*ui
 // moveLevel adds targets, the groups of one level and those under them,
 // to m: each group the level holds, as an item, or as a submenu of the
 // group and what it holds.
-func (s *State) moveLevel(m *ui.Menu, targets []MoveTarget, move func(group string)) {
+func (s *State) moveLevel(m *components.Menu, targets []MoveTarget, move func(group string)) {
 	semantic := s.Settings.Semantic()
 	for i := 0; i < len(targets); {
 		target := targets[i]
@@ -312,16 +312,13 @@ func (s *State) moveLevel(m *ui.Menu, targets []MoveTarget, move func(group stri
 		}
 		icon := s.moveIcon(semantic, target.Group)
 		title := target.Group.Title()
+		targetID := target.ID
 		if end == i+1 {
-			if m.Item(title).ID(target.ID).Icon(icon).Chosen() {
-				move(target.ID)
-			}
+			m.Item(title, func() { move(targetID) }).ID(targetID).Icon(icon)
 		} else {
 			inside := targets[i+1 : end]
-			m.Submenu(title, func(m *ui.Menu) {
-				if m.Item(title).ID(target.ID).Icon(icon).Chosen() {
-					move(target.ID)
-				}
+			m.Submenu(title, func(m *components.Menu) {
+				m.Item(title, func() { move(targetID) }).ID(targetID).Icon(icon)
 				m.Separator()
 				s.moveLevel(m, inside, move)
 			}).Icon(icon)
@@ -332,7 +329,7 @@ func (s *State) moveLevel(m *ui.Menu, targets []MoveTarget, move func(group stri
 
 // moveIcon is a group's icon as a menu shows it: in its tint, unless it
 // has none of its own, as the Inbox and Moonveil, which follow the words.
-func (s *State) moveIcon(semantic theme.Theme, group GroupItem) ui.MenuIcon {
+func (s *State) moveIcon(semantic theme.Theme, group GroupItem) *components.MenuIcon {
 	name := groupIcon(group)
 	if group.Inbox || group.Color < TintHalo {
 		return name.MenuIcon()
@@ -358,22 +355,26 @@ func deleteGroupLabel(group GroupItem) string {
 // the time today, yesterday with its time, the weekday and time within the
 // week, and the date before that.
 func when(at, now time.Time) string {
+	return whenIn(i18n.Locale(), at, now)
+}
+
+func whenIn(loc string, at, now time.Time) string {
 	if at.IsZero() {
 		return ""
 	}
 	at, now = at.Local(), now.Local()
-	loc := i18n.Locale()
 	format := func(skeleton string) string {
 		return i18n.FormatDate(loc, at, i18n.DateOptions{Skeleton: skeleton})
 	}
+	msgs := locales.In(loc)
 	days := daysBetween(at, now)
 	switch {
 	case days <= 0:
 		return format("Hm")
 	case days == 1:
-		return locales.YesterdayAt(format("Hm"))
+		return msgs.YesterdayAt(format("Hm"))
 	case days < 7:
-		return locales.WeekdayAt(format("E"), format("Hm"))
+		return msgs.WeekdayAt(format("E"), format("Hm"))
 	case at.Year() == now.Year():
 		return format("MMMd")
 	default:

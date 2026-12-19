@@ -157,6 +157,7 @@ var (
 
 // Motion passes through an object's own slot: in at its start, out after.
 func TestMotionPassesThroughEveryObject(t *testing.T) {
+	t.Parallel()
 	eachObject(t, func(o *objectPage) {
 		o.at(o.beside(vocab.Backward))
 		var path []doc.Caret
@@ -178,6 +179,7 @@ func TestMotionPassesThroughEveryObject(t *testing.T) {
 // Deleting toward an object, by any unit, either way, holds it whole; the
 // next delete removes it.
 func TestDeletingTowardAnObjectHoldsIt(t *testing.T) {
+	t.Parallel()
 	for _, in := range []vocab.Delete{back, fwd, {Unit: vocab.ByWord, Dir: vocab.Backward}} {
 		eachObject(t, func(o *objectPage) {
 			// From the text beside it: a block with text beside it has
@@ -205,6 +207,7 @@ func (o *objectPage) kindOf() doc.Kind {
 // Backspace at the start of an object's own slot, or in an empty one,
 // holds the object, as a pair is held from inside.
 func TestBackspaceAtAnObjectsStartHoldsIt(t *testing.T) {
+	t.Parallel()
 	eachObject(t, func(o *objectPage) {
 		o.at(o.own(true))
 		o.do(back)
@@ -221,6 +224,7 @@ func TestBackspaceAtAnObjectsStartHoldsIt(t *testing.T) {
 // Escape in an object's own slot selects it; on the selected object it
 // writes in its own slot again, at its end.
 func TestEscapeTogglesAnObjectAndItsSlot(t *testing.T) {
+	t.Parallel()
 	eachObject(t, func(o *objectPage) {
 		o.at(o.own(true))
 		o.do(vocab.Dismiss{})
@@ -232,6 +236,7 @@ func TestEscapeTogglesAnObjectAndItsSlot(t *testing.T) {
 
 // Select All grows from an object's own slot to the object, then on.
 func TestSelectAllGrowsThroughAnObject(t *testing.T) {
+	t.Parallel()
 	eachObject(t, func(o *objectPage) {
 		o.at(o.own(true))
 		o.do(vocab.SelectScope{})
@@ -250,6 +255,7 @@ func TestSelectAllGrowsThroughAnObject(t *testing.T) {
 // Leave goes after the object; Return from there comes back to its own
 // slot's end.
 func TestLeaveAndReturnThroughAnObject(t *testing.T) {
+	t.Parallel()
 	eachObject(t, func(o *objectPage) {
 		o.at(o.own(true))
 		o.do(vocab.Leave{})
@@ -263,6 +269,7 @@ func TestLeaveAndReturnThroughAnObject(t *testing.T) {
 // its slot's edge or next to another object: with text there, its place
 // is that text's.
 func TestAGapStandsOnlyWhereNoTextDoes(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a")
 	p.do(vocab.Break{})

@@ -73,12 +73,16 @@ func saveSettings(dir string, s Settings) error {
 		tmp.Close()
 		return err
 	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpPath, filepath.Join(dir, stateFileName)); err != nil {
+	if err := replaceFile(tmpPath, filepath.Join(dir, stateFileName)); err != nil {
 		return err
 	}
 	cleanup = false
-	return nil
+	return syncDir(dir)
 }

@@ -2,7 +2,10 @@ package page
 
 import (
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
 )
 
 // client is the page's text-input client: the system's input methods see
@@ -23,28 +26,28 @@ func (c *client) surface() (*surfaceLayout, *unitLayout, *stopAt) {
 	return pc.surface, pc.unit, pc.stop
 }
 
-func clampRange(r ui.TextInputRange, n int) ui.TextInputRange {
+func clampRange(r input.TextRange, n int) input.TextRange {
 	r.Start = min(max(r.Start, 0), n)
 	r.End = min(max(r.End, r.Start), n)
 	return r
 }
 
-func (c *client) TextForRange(r ui.TextInputRange) (string, ui.TextInputRange) {
+func (c *client) TextForRange(r input.TextRange) (string, input.TextRange) {
 	s, _, _ := c.surface()
 	if s == nil {
-		return "", ui.TextInputRange{}
+		return "", input.TextRange{}
 	}
 	r = clampRange(r, utf16Len(s.text))
 	return s.text[byteIndex(s.text, r.Start):byteIndex(s.text, r.End)], r
 }
 
-func (c *client) Selection() ui.TextInputSelection {
+func (c *client) Selection() input.TextSelection {
 	s, _, head := c.surface()
 	if s == nil {
-		return ui.TextInputSelection{}
+		return input.TextSelection{}
 	}
 	if s.hasMarked {
-		return ui.TextInputSelection{Range: ui.TextInputRange{Start: s.compSel, End: s.compSel}}
+		return input.TextSelection{Range: input.TextRange{Start: s.compSel, End: s.compSel}}
 	}
 	ed := c.el.Editor
 	sel := ed.Selection()
@@ -53,22 +56,22 @@ func (c *client) Selection() ui.TextInputSelection {
 		anchor = pc.stop.u
 	}
 	if anchor > head.u {
-		return ui.TextInputSelection{Range: ui.TextInputRange{Start: head.u, End: anchor}, Reversed: true}
+		return input.TextSelection{Range: input.TextRange{Start: head.u, End: anchor}, Reversed: true}
 	}
-	return ui.TextInputSelection{Range: ui.TextInputRange{Start: anchor, End: head.u}}
+	return input.TextSelection{Range: input.TextRange{Start: anchor, End: head.u}}
 }
 
-func (c *client) MarkedRange() (ui.TextInputRange, bool) {
+func (c *client) MarkedRange() (input.TextRange, bool) {
 	s, _, _ := c.surface()
 	if s == nil || !s.hasMarked {
-		return ui.TextInputRange{}, false
+		return input.TextRange{}, false
 	}
 	return s.marked, true
 }
 
 // selectRange selects a range of the caret's surface, as an input method
 // replacing text other than the selection asks.
-func (c *client) selectRange(r ui.TextInputRange) {
+func (c *client) selectRange(r input.TextRange) {
 	s, _, _ := c.surface()
 	if s == nil {
 		return
@@ -88,7 +91,7 @@ func (c *client) selectRange(r ui.TextInputRange) {
 	}
 }
 
-func (c *client) ReplaceText(r *ui.TextInputRange, text string) {
+func (c *client) ReplaceText(r *input.TextRange, text string) {
 	ed := c.el.Editor
 	composing := ed.deco.Composition != nil
 	if r != nil && !composing {
@@ -109,7 +112,7 @@ func (c *client) ReplaceText(r *ui.TextInputRange, text string) {
 	ed.Relayout()
 }
 
-func (c *client) SetMarkedText(r *ui.TextInputRange, text string, sel ui.TextInputRange) {
+func (c *client) SetMarkedText(r *input.TextRange, text string, sel input.TextRange) {
 	ed := c.el.Editor
 	if text == "" {
 		if ed.deco.Composition != nil {
@@ -136,10 +139,10 @@ func (c *client) UnmarkText() {
 	}
 }
 
-func (c *client) BoundsForRange(r ui.TextInputRange) (ui.Rect, ui.TextInputRange, bool) {
+func (c *client) BoundsForRange(r input.TextRange) (geom.RectF, input.TextRange, bool) {
 	s, u, _ := c.surface()
 	if s == nil {
-		return ui.Rect{}, r, false
+		return geom.RectF{}, r, false
 	}
 	r = clampRange(r, utf16Len(s.text))
 	cr := s.caretRect(r.Start)
@@ -151,18 +154,20 @@ func (c *client) BoundsForRange(r ui.TextInputRange) (ui.Rect, ui.TextInputRange
 	x, y := u.origin(s)
 	cr.X += x
 	cr.Y += y
-	return c.el.fromPage(cr), r, true
+	return rectF(c.el.fromPage(cr)), r, true
 }
 
-func (c *client) IndexForPoint(pt ui.Point) (int, bool) {
+func (c *client) IndexForPoint(x, y float64) (int, bool) {
 	s, u, _ := c.surface()
 	if s == nil {
 		return 0, false
 	}
-	px, py := c.el.toPage(pt.X, pt.Y)
-	x, y := u.origin(s)
-	if py < y || py >= y+s.h {
+	px, py := c.el.toPage(float32(x), float32(y))
+	sx, sy := u.origin(s)
+	if py < sy || py >= sy+s.h {
 		return 0, false
 	}
-	return s.layout.IndexAt(ui.Point{X: px - x, Y: py - y}), true
+	return s.layout.IndexAt(components.PtF{X: px - sx, Y: py - sy}), true
 }
+
+var _ = text.Start

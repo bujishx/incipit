@@ -12,6 +12,7 @@ import (
 // would leave it: the launch leaves the sheet closed, forgets where it
 // stood, and says so. A frame drawn, or a whole quit, lets the mark go.
 func TestASheetThatTookTheAppDownIsLeftClosed(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
 	nameActivePage(t, app, "Tides")

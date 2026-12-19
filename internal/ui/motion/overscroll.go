@@ -1,10 +1,28 @@
 package motion
 
 import (
+	"sync/atomic"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
+
+// ScrollState mirrors a scrollable host container's mutable offsets and bounds
+// for edge-physics calculation.
+type ScrollState struct {
+	X, Y       float32
+	MaxX, MaxY float32
+}
+
+// EventTime converts a SurfaceEvent monotonic Timestamp duration into a time.Time,
+// preserving zero when Timestamp is zero.
+func EventTime(ts time.Duration) time.Time {
+	if ts == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, 0).Add(ts)
+}
 
 // Axis says which ways a surface scrolls.
 type Axis uint8
@@ -16,8 +34,29 @@ const (
 
 // Overscroll holds the physical displacement of one scroll surface.
 type Overscroll struct {
-	x Elastic
-	y Elastic
+	x   Elastic
+	y   Elastic
+	rev atomic.Pointer[ui.State[uint64]]
+}
+
+func (o *Overscroll) state() *ui.State[uint64] {
+	if st := o.rev.Load(); st != nil {
+		return st
+	}
+	st := ui.NewState(uint64(0))
+	if o.rev.CompareAndSwap(nil, st) {
+		return st
+	}
+	return o.rev.Load()
+}
+
+func (o *Overscroll) bump() {
+	if o == nil {
+		return
+	}
+	if st := o.rev.Load(); st != nil {
+		st.Set(st.Peek() + 1)
+	}
 }
 
 // Handle takes scroll input the surface cannot use at an edge, and a
@@ -26,41 +65,49 @@ type Overscroll struct {
 // content whatever passes through the edge.
 func (o *Overscroll) Handle(
 	event ui.InputEvent,
-	state *ui.ScrollState,
+	state *ScrollState,
 	axis Axis,
 	limit float32,
 	profile Profile,
 ) bool {
-	if o == nil || state == nil || event.Kind != ui.InputScroll {
+	if o == nil || state == nil || event.Kind != ui.EventPointerScroll {
 		return false
 	}
-	dx, dy := event.DX, event.DY
-	if event.Mods&ui.Shift != 0 && dx == 0 {
+	dx, dy := float32(event.DX), float32(event.DY)
+	if event.Mods&input.ModShift != 0 && dx == 0 {
 		dx, dy = dy, 0
 	}
-	input := Phase(event.Precise, event.Momentum)
-	if input == Direct && dx == 0 && dy == 0 {
+	in := Phase(event.Precise, event.Momentum)
+	if in == Direct && dx == 0 && dy == 0 {
 		// An empty direct event: the fingers lifted.
+		wasPulled := o.x.Offset() != 0 || o.y.Offset() != 0
 		o.x.Lift()
 		o.y.Lift()
+		if wasPulled {
+			o.bump()
+		}
 		return false
 	}
+	evTime := EventTime(event.Timestamp)
 	handled := false
 	if axis&Horizontal != 0 && dx != 0 {
-		if position, ok := pull(&o.x, dx, state.X, state.MaxX, input, event.Time, limit, profile); ok {
+		if position, ok := pull(&o.x, dx, state.X, state.MaxX, in, evTime, limit, profile); ok {
 			state.X = position
 			handled = true
 		}
 	} else {
-		o.x.Observe(0, input, event.Time)
+		o.x.Observe(0, in, evTime)
 	}
 	if axis&Vertical != 0 && dy != 0 {
-		if position, ok := pull(&o.y, dy, state.Y, state.MaxY, input, event.Time, limit, profile); ok {
+		if position, ok := pull(&o.y, dy, state.Y, state.MaxY, in, evTime, limit, profile); ok {
 			state.Y = position
 			handled = true
 		}
 	} else {
-		o.y.Observe(0, input, event.Time)
+		o.y.Observe(0, in, evTime)
+	}
+	if handled {
+		o.bump()
 	}
 	return handled
 }
@@ -84,17 +131,20 @@ func (o *Overscroll) Offset() (x, y float32) {
 }
 
 // Apply moves content by the current physical edge displacement.
-func (o *Overscroll) Apply(c *ui.Context, content ui.Element, animate bool) {
+func (o *Overscroll) Apply(c *ui.Ctx, content ui.Handle, animate bool) ui.Handle {
 	if o == nil || c == nil {
-		return
+		return content
 	}
-	x, y, moving := o.Step(c.Now(), animate)
+	st := o.state()
+	st.Get(c)
+	x, y, moving := o.Step(time.Unix(0, 0).Add(c.Now()), animate)
 	if moving {
-		c.AnimationFrame()
+		c.RequestFrame()
 	}
 	if x != 0 || y != 0 {
-		content.Translate(x, y)
+		content = content.Translate(x, y)
 	}
+	return content
 }
 
 // Reset returns the surface to rest at its edge.
@@ -102,8 +152,12 @@ func (o *Overscroll) Reset() {
 	if o == nil {
 		return
 	}
+	wasPulled := o.x.Offset() != 0 || o.y.Offset() != 0
 	o.x.Reset()
 	o.y.Reset()
+	if wasPulled {
+		o.bump()
+	}
 }
 
 // pull gives an axis the part of a scroll by delta that goes past an edge
@@ -127,7 +181,7 @@ func pull(
 }
 
 // AxisPolicy distinguishes a view that owns its scroll position from one
-// where MyGo owns ordinary scrolling and only edge input is intercepted.
+// where Etch owns ordinary scrolling and only edge input is intercepted.
 type AxisPolicy struct {
 	EdgeTolerance float32
 	Container     bool
@@ -142,7 +196,7 @@ type AxisResult struct {
 
 // AxisScroll applies one axis of input of delta at at, allowing arbitrary
 // content bounds. A container leaves notches and ordinary in-bounds input
-// to MyGo; an owning viewport handles all phases and exact bounds itself.
+// to Etch; an owning viewport handles all phases and exact bounds itself.
 // Input past an edge carries the elastic: a touchpad's fingers by what
 // goes past, anything else by the speed it brought (Elastic.Observe).
 // Input going back from a carried edge takes the edge back first when the

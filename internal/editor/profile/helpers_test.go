@@ -64,6 +64,7 @@ func outline(n *doc.Node) string {
 func nth(s doc.Reader, i int) doc.ID { return s.Root().Slot(0).Child(i).ID() }
 
 func TestSplitAndJoin(t *testing.T) {
+	t.Parallel()
 	s := page(t, para("hello world"))
 	id := nth(s, 0)
 	split := edit(t, s, vocab.Split(doc.Pos{Node: id, Offset: 5}, Paragraph, doc.Attrs{}))
@@ -77,6 +78,7 @@ func TestSplitAndJoin(t *testing.T) {
 }
 
 func TestDeleteRangeAcrossContainers(t *testing.T) {
+	t.Parallel()
 	quote := vocab.NewBlock(Schema(), Quote, doc.Attrs{})
 	s := page(t, para("one"), quote, para("four"))
 	s = edit(t, s, vocab.Ops(doc.Insert{Parent: nth(s, 1), Nodes: []*doc.Node{para("two"), para("three")}}))
@@ -91,6 +93,7 @@ func TestDeleteRangeAcrossContainers(t *testing.T) {
 }
 
 func TestWrapLiftAndSink(t *testing.T) {
+	t.Parallel()
 	s := page(t, para("a"), para("b"))
 	wrapped := edit(t, s, vocab.Wrap([]doc.ID{nth(s, 0), nth(s, 1)}, Quote, doc.Attrs{}))
 	if got := outline(wrapped.Root()); got != "page(quote(paragraph(a) paragraph(b)))" {
@@ -112,6 +115,7 @@ func TestWrapLiftAndSink(t *testing.T) {
 }
 
 func TestPasteBlocksJoinsOpenEdges(t *testing.T) {
+	t.Parallel()
 	src := page(t, para("alpha"), para("beta"))
 	slice := vocab.Copy(src, doc.Pos{Node: nth(src, 0), Offset: 2}, doc.Pos{Node: nth(src, 1), Offset: 2})
 	dst := page(t, para("[]"))
@@ -127,6 +131,7 @@ func TestPasteBlocksJoinsOpenEdges(t *testing.T) {
 }
 
 func TestEmptyPageIsDeterministic(t *testing.T) {
+	t.Parallel()
 	a, err := EmptyPage(1, 42, doc.NewInterner())
 	if err != nil {
 		t.Fatal(err)
@@ -138,6 +143,7 @@ func TestEmptyPageIsDeterministic(t *testing.T) {
 }
 
 func TestRetypeFitsTextToTheNewSlot(t *testing.T) {
+	t.Parallel()
 	s := page(t, vocab.NewBlock(Schema(), Code, doc.Attrs{}))
 	id := nth(s, 0)
 	s = edit(t, s, vocab.Ops(doc.EditText{At: doc.SlotRef{Node: id}, Items: []doc.Item{doc.TextItem("one\ntwo", nil)}}))
@@ -171,6 +177,7 @@ func TestRetypeFitsTextToTheNewSlot(t *testing.T) {
 }
 
 func TestWrapRunLiftsToWhatTheContainerHolds(t *testing.T) {
+	t.Parallel()
 	list := vocab.NewBlock(Schema(), List, doc.Attrs{})
 	s := page(t, para("a"), list, para("z"))
 	items := []*doc.Node{vocab.NewBlock(Schema(), Item, doc.Attrs{}), vocab.NewBlock(Schema(), Item, doc.Attrs{})}
@@ -194,6 +201,7 @@ func TestWrapRunLiftsToWhatTheContainerHolds(t *testing.T) {
 }
 
 func TestMarksThatExcludeEachOtherNeverShareASet(t *testing.T) {
+	t.Parallel()
 	s := page(t, para("x"))
 	set := s.Marks().Empty().With(doc.Mark{Kind: Strong}).With(doc.Mark{Kind: Emphasis})
 	code := vocab.WithMark(Schema(), set, doc.Mark{Kind: CodeMark})
@@ -241,6 +249,7 @@ func inOrder(s *doc.Snapshot, n int) *doc.Node {
 }
 
 func TestUnlistSplitsTheListAroundTheItem(t *testing.T) {
+	t.Parallel()
 	s := page(t, list(item("a"), item("b", para("in")), item("c")))
 	s = edit(t, s, vocab.Unlist(inOrder(s, 3).ID()))
 	if got, want := outline(s.Root()), "page(list(item(a|)) paragraph(b) paragraph(in) list(item(c|)))"; got != want {
@@ -249,6 +258,7 @@ func TestUnlistSplitsTheListAroundTheItem(t *testing.T) {
 }
 
 func TestOutdentFollowsTheHoldingItem(t *testing.T) {
+	t.Parallel()
 	s := page(t, list(item("a", list(item("b"), item("c")))))
 	s = edit(t, s, vocab.Outdent(inOrder(s, 4).ID()))
 	if got, want := outline(s.Root()), "page(list(item(a|) item(b|list(item(c|)))))"; got != want {
@@ -257,6 +267,7 @@ func TestOutdentFollowsTheHoldingItem(t *testing.T) {
 }
 
 func TestARangeFromAGapUnmarksTheItemItEndsIn(t *testing.T) {
+	t.Parallel()
 	s := page(t, list(item("a"), item("bc"), item("d", list(item("e")))))
 	l := inOrder(s, 1)
 	b := inOrder(s, 3)
@@ -267,6 +278,7 @@ func TestARangeFromAGapUnmarksTheItemItEndsIn(t *testing.T) {
 }
 
 func TestARangeIntoANestedItemTakesTheItemsItOpens(t *testing.T) {
+	t.Parallel()
 	s := page(t, para("xy"), list(item("a"), item("d", list(item("ef"), item("g")))))
 	x := inOrder(s, 1)
 	e := inOrder(s, 6)
@@ -288,6 +300,7 @@ func TestARangeIntoANestedItemTakesTheItemsItOpens(t *testing.T) {
 // the item holding the nested list, which leaves its list; no list is
 // left empty (seed 280 of TestRandomShapesKeepTheInvariants).
 func TestARangeBetweenGapsOpensTheItemsAroundItsEnd(t *testing.T) {
+	t.Parallel()
 	s := page(t, list(item("a")), list(item("b", list(item("c")))))
 	first, nested := inOrder(s, 1), inOrder(s, 5)
 	s = edit(t, s, vocab.DeleteRange(doc.Pos{Node: first.ID()}, doc.Pos{Node: nested.ID()}))
@@ -306,6 +319,7 @@ func TestARangeBetweenGapsOpensTheItemsAroundItsEnd(t *testing.T) {
 // A copy keeps the containers its range passes through, and a paste puts
 // blocks where a slot takes them.
 func TestACopyIntoAnItemKeepsItsList(t *testing.T) {
+	t.Parallel()
 	src := page(t, para("xy"), list(item("ab"), item("c")))
 	x, a := inOrder(src, 1), inOrder(src, 3)
 	slice := vocab.Copy(src, doc.At(doc.SlotRef{Node: x.ID()}, 1), doc.At(doc.SlotRef{Node: a.ID()}, 1))
@@ -324,6 +338,7 @@ func TestACopyIntoAnItemKeepsItsList(t *testing.T) {
 }
 
 func TestPastedBlocksLandWhereASlotTakesThem(t *testing.T) {
+	t.Parallel()
 	src := page(t, para("p"), para("q"))
 	slice := vocab.Copy(src, doc.Pos{Node: 1, Offset: 0}, doc.Pos{Node: 1, Offset: 2})
 	dst := page(t, list(item("ab")))

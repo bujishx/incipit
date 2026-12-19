@@ -1,25 +1,27 @@
-// Brandicon draws the app's icon as a PNG from its Icon Composer document,
+// Icon renders the app's icon as a PNG from its Icon Composer document,
 // for the platforms that take a PNG (Windows and Linux, and the
 // development app on macOS): the document's artwork on its fill, as Icon
 // Composer places it, on a tile with macOS's continuous corners inside
 // macOS's icon grid. The document is the source; the PNG is built, as Git
 // stores no binaries.
 //
-//	go tool icon assets/profile.icon assets/icon.png
+//	go run ./tools/icon assets/profile.icon assets/icon.png
 package main
 
 import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"image"
 	"image/png"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/ui"
+	"ekesti.dev/etch/ui/uitest"
 )
 
 const (
@@ -52,7 +54,7 @@ type paint struct {
 	Solid    string `json:"solid"`
 }
 
-// color is a paint's color, "srgb:r,g,b,a".
+// color parses a paint's color, "srgb:r,g,b,a".
 func (p paint) color() (ui.Color, error) {
 	s := p.Solid
 	if s == "" {
@@ -62,15 +64,15 @@ func (p paint) color() (ui.Color, error) {
 	if len(parts) != 4 {
 		return ui.Color{}, fmt.Errorf("unreadable color %q", s)
 	}
-	var c [4]uint8
+	var c [4]float32
 	for i, part := range parts {
 		f, err := strconv.ParseFloat(part, 32)
 		if err != nil {
 			return ui.Color{}, err
 		}
-		c[i] = uint8(f*255 + 0.5)
+		c[i] = float32(f)
 	}
-	return ui.Color{R: c[0], G: c[1], B: c[2], A: c[3]}, nil
+	return ui.RGBA(c[0], c[1], c[2], c[3]), nil
 }
 
 func main() {
@@ -84,26 +86,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, "icon:", err)
 		os.Exit(1)
 	}
-}
-
-// clear is a drawing with what lies outside it transparent: the renderer
-// draws on a ground, so it is drawn on black and on white, and each pixel's
-// coverage is how little the ground shows through it.
-func clear(on func(under ui.Color) *image.RGBA) *image.NRGBA {
-	black, white := on(ui.Color{A: 255}), on(ui.Color{R: 255, G: 255, B: 255, A: 255})
-	out := image.NewNRGBA(black.Rect)
-	for i := 0; i < len(black.Pix); i += 4 {
-		a := 255 - (int(white.Pix[i+1]) - int(black.Pix[i+1]))
-		a = min(max(a, 0), 255)
-		out.Pix[i+3] = uint8(a)
-		if a == 0 {
-			continue
-		}
-		for k := range 3 {
-			out.Pix[i+k] = uint8(min(int(black.Pix[i+k])*255/a, 255))
-		}
-	}
-	return out
 }
 
 func run(src, dst string, full bool) error {
@@ -131,11 +113,11 @@ func run(src, dst string, full bool) error {
 	if err != nil {
 		return err
 	}
-	svg, err := ui.ParseSVG(art)
+	parsed, err := svg.Parse(art)
 	if err != nil {
 		return err
 	}
-	w, h := svg.Size()
+	w, h := parsed.Size()
 	scale := layer.Position.Scale
 	if scale == 0 {
 		scale = 1
@@ -148,20 +130,37 @@ func run(src, dst string, full bool) error {
 	}
 	k := side / canvas
 	aw, ah := w*scale*k, h*scale*k
-	box := ui.Rect{
-		X: at + side/2 - aw/2 + layer.Position.Translation[0]*k,
-		Y: at + side/2 - ah/2 + layer.Position.Translation[1]*k,
-		W: aw, H: ah,
-	}
-	draw := func(p *ui.Painter, _ ui.Rect) {
-		p.Fill(ui.Rect{X: at, Y: at, W: side, H: side}, ground, r)
-		p.Icon(svg, box, ink)
-	}
-	img := clear(func(under ui.Color) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
-			ui.Box(c).Fill().Background(under).Draw(draw)
-		}, canvas, canvas, 1)
+	x := at + side/2 - aw/2 + layer.Position.Translation[0]*k
+	y := at + side/2 - ah/2 + layer.Position.Translation[1]*k
+
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		ui.Box(c).Fill().Body(func() {
+			ui.Box(c).Float().Pos(at, at).Size(ui.Px(side), ui.Px(side)).Radius(r).Bg(ground)
+			ui.Box(c).Float().Pos(x, y).Size(ui.Px(aw), ui.Px(ah)).Body(func() {
+				ui.SVG(c, parsed, ui.SVGOpts{
+					Width:        aw,
+					Height:       ah,
+					CurrentColor: ink,
+					Tint:         ink,
+				})
+			})
+		})
+	}, uitest.TestViewOptions{
+		Width:   canvas,
+		Height:  canvas,
+		Scale:   1,
+		Backend: "software",
 	})
+	if err != nil {
+		return err
+	}
+	defer tv.Close()
+	tv.StepFrame(16 * time.Millisecond)
+	img := tv.Screenshot()
+	if img == nil {
+		return fmt.Errorf("render returned empty snapshot")
+	}
+
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}

@@ -3,7 +3,8 @@ package window
 import (
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
+	sysshell "ekesti.dev/etch/sys/shell"
+	sysupdater "ekesti.dev/etch/sys/updater"
 )
 
 const updateNoticeID = "app.updates"
@@ -20,7 +21,7 @@ func (a *AppState) newUpdaterService(dir string) *appupdater.Service {
 
 func (a *AppState) useUpdater(dir string) {
 	a.setUpdater(a.newUpdaterService(dir))
-	a.reportLastInstallError(mygo.Updater.TakeLastInstallError())
+	a.reportLastInstallError(sysupdater.Default().TakeLastInstallError())
 }
 
 func (a *AppState) reportLastInstallError(err error) {
@@ -54,6 +55,7 @@ func (a *AppState) closeUpdater() {
 
 func (a *AppState) syncUpdaterSnapshot(snap appupdater.Snapshot) {
 	a.Settings.Updates = snap
+	a.Settings.Bump()
 }
 
 func (a *AppState) bindUpdaterSettings() {
@@ -76,35 +78,57 @@ func (a *AppState) bindUpdaterSettings() {
 		}
 	}
 	a.Settings.UpdateSkip = func() {
-		if a.updater != nil {
-			_ = a.updater.SkipAvailable()
+		if a.updater == nil {
+			return
+		}
+		if err := a.updater.SkipAvailable(); err != nil {
+			a.fail(locales.UpdatesErrorTitle(), err)
+			a.syncUpdaterSnapshot(a.updater.Snapshot())
 		}
 	}
 	a.Settings.UpdateRestart = func() {
-		if a.updater != nil {
-			_ = a.updater.Restart()
+		if a.updater == nil {
+			return
+		}
+		if err := a.updater.Restart(); err != nil {
+			a.fail(locales.UpdatesInstallErrorTitle(), err)
 		}
 	}
 	a.Settings.UpdateSetAutoChecks = func(on bool) {
-		if a.updater != nil {
-			_ = a.updater.SetAutomaticChecks(on)
+		if a.updater == nil {
+			return
+		}
+		if err := a.updater.SetAutomaticChecks(on); err != nil {
+			a.fail(locales.CouldntChangeSetting(), err)
+			a.syncUpdaterSnapshot(a.updater.Snapshot())
 		}
 	}
 	a.Settings.UpdateSetAutoDownloads = func(on bool) {
-		if a.updater != nil {
-			_ = a.updater.SetAutomaticDownloads(on)
+		if a.updater == nil {
+			return
+		}
+		if err := a.updater.SetAutomaticDownloads(on); err != nil {
+			a.fail(locales.CouldntChangeSetting(), err)
+			a.syncUpdaterSnapshot(a.updater.Snapshot())
 		}
 	}
 	a.Settings.UpdateSetChannel = func(ch string) {
-		if a.updater != nil {
-			if err := a.updater.SetChannel(ch); err == nil {
-				a.updater.CheckNow()
-			}
+		if a.updater == nil {
+			return
 		}
+		if err := a.updater.SetChannel(ch); err != nil {
+			a.fail(locales.CouldntChangeSetting(), err)
+			a.syncUpdaterSnapshot(a.updater.Snapshot())
+			return
+		}
+		a.updater.CheckNow()
 	}
 	a.Settings.UpdateOpenURL = func(u string) {
-		if u != "" {
-			_ = mygo.Shell.OpenExternal(u)
+		if u == "" {
+			return
+		}
+		if err := sysshell.OpenExternal(u); err != nil {
+			a.fail(locales.UpdatesErrorTitle(), err)
 		}
 	}
 }
@@ -127,16 +151,17 @@ func (a *AppState) checkForUpdates() {
 }
 
 func (a *AppState) viewingUpdates() bool {
-	return a.Shell != nil && a.Shell.InSettings() && !a.Shell.OnDesk()
+	return a.Shell != nil && a.Shell.InUpdates()
 }
 
 func (a *AppState) postUpdaterNotice(kind appupdater.NoticeKind, snap appupdater.Snapshot) {
 	a.Settings.Updates = snap
+	a.Settings.Bump()
 	if a.Notices == nil {
 		return
 	}
-	// When the user is actively viewing Settings, status and errors render
-	// inline inside the Updates card so we avoid redundant toasts.
+	// When the user is actively viewing the Updates section, status and errors
+	// render inline inside the Updates card so we avoid redundant toasts.
 	if a.viewingUpdates() {
 		return
 	}
@@ -163,8 +188,11 @@ func (a *AppState) postUpdaterNotice(kind appupdater.NoticeKind, snap appupdater
 			Description: locales.UpdatesReadyDescription(),
 			Action:      locales.UpdatesButtonRestart(),
 			OnAction: func() {
-				if a.updater != nil {
-					_ = a.updater.Restart()
+				if a.updater == nil {
+					return
+				}
+				if err := a.updater.Restart(); err != nil {
+					a.fail(locales.UpdatesInstallErrorTitle(), err)
 				}
 			},
 		})

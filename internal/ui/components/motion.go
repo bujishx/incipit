@@ -1,10 +1,11 @@
 package components
 
 import (
+	"math"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	rtmotion "ekesti.dev/etch/motion"
+	"ekesti.dev/etch/ui"
 )
 
 // Motion takes one of four durations, by how much moves: a press, a tint
@@ -21,12 +22,34 @@ const (
 	settleBounce = 0.25
 )
 
+var reducedMotionCtx = ui.NewContext(false)
+
+// ProvideReducedMotion provides the window's effective reduced-motion override
+// (e.g. from Product.Presentation.Motion) to body and any flyout portals opened
+// within it.
+func ProvideReducedMotion(c *ui.Ctx, reduced bool, body func()) {
+	ui.Provide(c, reducedMotionCtx, reduced, body)
+}
+
+// ReducedMotion reports whether motion should be reduced for c's View,
+// honoring both OS Reduce Motion and any per-View override set via
+// ProvideReducedMotion.
+func ReducedMotion(c *ui.Ctx) bool {
+	if c == nil {
+		return false
+	}
+	return c.Env().Preferences.ReduceMotion || reducedMotionCtx.Get(c)
+}
+
 // MotionEnabled is the app's effective motion policy for a window: visible
 // windows keep animating even when unfocused or inactive so blur-driven
-// transitions run smoothly; only disabled motion, a hidden window, or OS
+// transitions run smoothly; only disabled motion, an occluded window, or OS/app
 // Reduce Motion suppresses animations.
-func MotionEnabled(c *ui.Context, enabled bool) bool {
-	return c != nil && enabled && !c.WindowHidden() && !c.Preferences().ReduceMotion
+func MotionEnabled(c *ui.Ctx, enabled bool) bool {
+	if c == nil || !enabled {
+		return false
+	}
+	return !c.Env().Occluded && !ReducedMotion(c)
 }
 
 // Smoothstep is Incipit's bounded chrome interpolation:
@@ -48,14 +71,70 @@ const (
 // that leaves at once and comes to its place with a small, magnetic
 // overshoot, about settle long. A new target on the way takes over at the
 // value's speed, so what is interrupted carries on from where it is.
-func Settle(settle time.Duration) ui.Animation {
-	return ui.Animation{Spring: ui.SpringOptions{Duration: settle, Bounce: settleBounce}}
+func Settle(settle time.Duration) rtmotion.SpringSpec {
+	sec := max(settle.Seconds(), 0.001)
+	omega := 2 * math.Pi / sec
+	zeta := 1 - float64(settleBounce)
+	eps := 0.001
+	return rtmotion.SpringSpec{
+		Stiffness:    omega * omega,
+		Damping:      2 * zeta * omega,
+		Mass:         1,
+		RetargetMode: rtmotion.RetargetPreserveVelocity,
+		SettleEps:    eps,
+		VelocityEps:  eps * omega,
+	}
 }
 
 // Glide is how what fades, tints or grows in place moves: a spring that
 // never overshoots, as a color or an opacity past its end means nothing.
-func Glide(settle time.Duration) ui.Animation {
-	return ui.Animation{Spring: ui.SpringOptions{Duration: settle}}
+func Glide(settle time.Duration) rtmotion.SpringSpec {
+	sec := max(settle.Seconds(), 0.001)
+	omega := 2 * math.Pi / sec
+	eps := 0.001
+	return rtmotion.SpringSpec{
+		Stiffness:    omega * omega,
+		Damping:      2 * omega,
+		Mass:         1,
+		RetargetMode: rtmotion.RetargetPreserveVelocity,
+		SettleEps:    eps,
+		VelocityEps:  eps * omega,
+	}
+}
+
+// HoverInSpring returns an L1 SpringSpec for hover enter (90ms glide).
+func HoverInSpring(animate bool) ui.SpringSpec {
+	if !animate {
+		return ui.SpringSpec{Instant: true}
+	}
+	return Glide(HoverIn)
+}
+
+// HoverOutSpring returns an L1 SpringSpec for hover exit (200ms glide).
+func HoverOutSpring(animate bool) ui.SpringSpec {
+	if !animate {
+		return ui.SpringSpec{Instant: true}
+	}
+	return Glide(HoverOut)
+}
+
+const rowSink = float32(3)
+
+// PressSink sinks an element while pressed, eased with MotionQuick when animate is true.
+// A row sinks by at most rowSink DIPs total (capped at 1.2% of width) so wide rows do
+// not scale past the drag threshold.
+func PressSink(c *ui.Ctx, el ui.Handle, pressed bool, width float32, animate bool) ui.Handle {
+	target := float32(0)
+	if pressed {
+		target = 1
+	}
+	press := Follow(c, "press", target, MotionQuick, animate)
+	if press > 0.001 {
+		w := max(width, 1)
+		sink := 1 - min(0.012, rowSink/w)*press
+		el = el.Scale(sink)
+	}
+	return el
 }
 
 // SettleEase is t of the way along a Settle as a curve, for what arrives
@@ -77,62 +156,108 @@ func GlideEase(t float32) float32 {
 	return 1 - u*u*u
 }
 
-// Follow returns element's value under key gliding to target.
-func Follow(element ui.Element, key any, target float32, settle time.Duration) float32 {
-	return element.AnimateTo(key, target, Glide(settle))
-}
-
-// HoverAmount is element's hover tint from 0 to 1, eased in quickly and
-// out gently when animate is set.
-func HoverAmount(element ui.Element, hovered, animate bool) float32 {
-	target := float32(0)
-	if hovered {
-		target = 1
-	}
-	if !animate {
+// Follow returns a reactive scope-bound float gliding to target.
+func Follow[K comparable](c *ui.Ctx, key K, target float32, settle time.Duration, animate bool) float32 {
+	if c == nil {
 		return target
 	}
-	duration := HoverOut
-	if hovered {
-		duration = HoverIn
-	}
-	return Follow(element, "hover", target, duration)
+	var out float32
+	ui.Key(c, key, func() {
+		sp := Glide(settle)
+		if !animate {
+			sp.Instant = true
+		}
+		out = ui.AnimateFloat(c, target, sp)
+	})
+	return out
 }
 
-// rowSink is the most a row pressed narrows by, in DIPs, half of it each
-// side: well within the press a drag starts past.
-const rowSink = 3
+// FollowSpec returns a reactive scope-bound float animated with spec to target.
+func FollowSpec[K comparable](c *ui.Ctx, key K, target float32, spec rtmotion.SpringSpec, animate bool) float32 {
+	if c == nil {
+		return target
+	}
+	var out float32
+	ui.Key(c, key, func() {
+		sp := spec
+		if !animate {
+			sp.Instant = true
+		}
+		out = ui.AnimateFloat(c, target, sp)
+	})
+	return out
+}
 
-// PressSink sinks a row while it is pressed, eased when animate is set, as
-// the field's rows and the settings' choices give under the pointer. A
-// row sinks as far whatever its width: a ratio would sink a list's divider,
-// as wide as the list, past where the press is taken for a drag, and its
-// click would be lost.
-func PressSink(el ui.Element, animate bool) {
-	press := float32(0)
-	if el.Pressed() {
-		press = 1
+// FollowFrom returns a reactive scope-bound float seeded at initial when mounted.
+func FollowFrom[K comparable](c *ui.Ctx, key K, initial, target float32, settle time.Duration, animate bool) float32 {
+	if c == nil {
+		return target
 	}
-	if animate {
-		press = Follow(el, "press", press, MotionQuick)
+	var out float32
+	ui.Key(c, key, func() {
+		if !animate {
+			sp := Glide(settle)
+			sp.Instant = true
+			out = ui.AnimateFloat(c, target, sp)
+			return
+		}
+		out = ui.AnimateFloat(c, target, Glide(settle), initial)
+	})
+	return out
+}
+
+// Jump snaps a scope-bound spring track immediately to value.
+func Jump[K comparable](c *ui.Ctx, key K, value float32) {
+	if c == nil {
+		return
 	}
-	if press > 0.001 {
-		w := max(el.LayoutBounds().W, 1)
-		sink := 1 - min(0.012, rowSink/w)*press
-		el.Scale(sink, sink)
+	ui.Key(c, key, func() {
+		sp := Glide(MotionNormal)
+		sp.Instant = true
+		ui.AnimateFloat(c, value, sp)
+	})
+}
+
+// Blend composites overlay over base at amount [0..1] in straight-alpha sRGB,
+// matching Incipit's hover/press color layer blends.
+func Blend(base, overlay ui.Color, amount float32) ui.Color {
+	amount = max(0, min(amount, 1))
+	br, bg, bb, ba := base.RGBA()
+	or, og, ob, oa := overlay.RGBA()
+	overlayAlpha := oa * amount
+	outAlpha := overlayAlpha + ba*(1-overlayAlpha)
+	if outAlpha <= 0 {
+		return ui.Transparent()
+	}
+	mix := func(a, b float32) float32 {
+		return max(0, min(1, (b*overlayAlpha+a*ba*(1-overlayAlpha))/outAlpha))
+	}
+	return ui.RGBA(mix(br, or), mix(bg, og), mix(bb, ob), outAlpha)
+}
+
+// PopoverPresence returns the L1 PresenceSpec for anchored popovers and tooltips.
+func PopoverPresence(_ float32, animate bool) ui.PresenceSpec {
+	if !animate {
+		snap := ui.SpringSpec{Instant: true}
+		return ui.PresenceSpec{Enter: snap, Exit: snap}
+	}
+	enter := rtmotion.TransitionSpec{Duration: MotionNormal, Curve: SettleEase}
+	exit := rtmotion.TransitionSpec{Duration: MotionQuick, Curve: GlideEase}
+	return ui.PresenceSpec{
+		Enter:           Settle(MotionNormal),
+		Exit:            Glide(MotionQuick),
+		EnterTransition: &enter,
+		ExitTransition:  &exit,
 	}
 }
 
-// PopoverTransition is the enter and exit transition of an attached popover
-// panel: it travels outward from its trigger and tucks back toward it on exit,
-// mirroring automatically when AttachTo flips the panel across its trigger.
-func PopoverTransition(scale float32) ui.ElementTransition {
-	spring := Settle(MotionNormal)
-	rise := -theme.Space04.DIPs(scale)
-	return ui.ElementTransition{
-		Animation:    &spring,
-		Enter:        &ui.Motion{Y: rise, Opacity: 0, Flip: true},
-		Exit:         &ui.Motion{Y: rise / 2, Opacity: 0, Flip: true},
-		ExitDuration: MotionQuick,
+// PopoverTransition returns the enter/exit TransitionSpec for anchored menus and popovers.
+func PopoverTransition(_ float32, animate bool) rtmotion.TransitionSpec {
+	if !animate {
+		return rtmotion.TransitionSpec{Instant: true}
+	}
+	return rtmotion.TransitionSpec{
+		Duration: MotionNormal,
+		Curve:    SettleEase,
 	}
 }

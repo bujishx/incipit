@@ -3,6 +3,7 @@ package locales
 import "testing"
 
 func TestRevealInFileManagerByPlatform(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		goos string
 		want string

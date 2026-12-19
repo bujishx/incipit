@@ -1,14 +1,15 @@
 // Package theme maps Incipit's semantic materials and independent prose
-// metrics into values MyGo paints. It is the only package that translates the
-// product palette into MyGo's control theme.
+// metrics into values Etch paints. It is the only package that translates the
+// product palette into Etch UI theme context values.
 package theme
 
 import (
+	"math"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/app/themes"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 type Appearance uint8
@@ -189,8 +190,8 @@ type CodeColors struct {
 	Error       ui.Color
 }
 
-// Theme is the complete semantic product theme, independent of the subset of
-// fields MyGo exposes in ui.Theme. Every color field is a fixed ui.Color field
+// Theme is the complete semantic product theme, independent of any framework
+// theme subset. Every color field is a fixed ui.Color field
 // or array so Transition animates all theme and syntax colors smoothly.
 type Theme struct {
 	Dark         bool
@@ -290,7 +291,19 @@ func (s Settings) resolvedPalette() themes.ResolvedPalette {
 }
 
 func uiColor(c themes.Color) ui.Color {
-	return ui.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+	return ui.RGBA(float32(c.R)/255, float32(c.G)/255, float32(c.B)/255, float32(c.A)/255)
+}
+
+// Over composites premultiplied src over premultiplied dst.
+func Over(src, dst ui.Color) ui.Color {
+	s, d := src.Premul(), dst.Premul()
+	invA := 1 - s[3]
+	return ui.PremulRGBA(
+		s[0]+d[0]*invA,
+		s[1]+d[1]*invA,
+		s[2]+d[2]*invA,
+		s[3]+d[3]*invA,
+	)
 }
 
 func (s Settings) Semantic() Theme {
@@ -336,7 +349,7 @@ func (s Settings) Semantic() Theme {
 			Panel:      bg,
 			Page:       page,
 			Inset:      inset,
-			Chosen:     ink.Alpha(StateChosen),
+			Chosen:     ink.WithAlpha(StateChosen),
 			Backdrop:   uiColor(p.Backdrop),
 			Elevated:   raised,
 			Inverse:    emphasis,
@@ -360,20 +373,20 @@ func (s Settings) Semantic() Theme {
 		},
 		Element: ElementColors{
 			Background: inset,
-			Hover:      ink.Alpha(StateHover).Over(inset),
-			Selected:   ink.Alpha(StatePressed).Over(inset),
+			Hover:      Over(ink.WithAlpha(StateHover), inset),
+			Selected:   Over(ink.WithAlpha(StatePressed), inset),
 		},
 		GhostElement: ElementColors{
-			Background: ui.Transparent,
-			Hover:      ink.Alpha(StateHover),
-			Selected:   ink.Alpha(StatePressed),
+			Background: ui.Transparent(),
+			Hover:      ink.WithAlpha(StateHover),
+			Selected:   ink.WithAlpha(StatePressed),
 		},
 		Accent: AccentColors{
 			Foreground: accent.Foreground,
-			Hint:       accent.Foreground.Alpha(TintHint),
-			Tint:       accent.Foreground.Alpha(TintFill),
+			Hint:       accent.Foreground.WithAlpha(TintHint),
+			Tint:       accent.Foreground.WithAlpha(TintFill),
 			Muted:      accent.Surface,
-			Strong:     accent.Foreground.Alpha(TintStrong),
+			Strong:     accent.Foreground.WithAlpha(TintStrong),
 			OnAccent:   uiColor(p.OnAccent(accentRaw.Foreground)),
 		},
 		Status: StatusColors{
@@ -389,7 +402,7 @@ func (s Settings) Semantic() Theme {
 		Tag: TagColors{
 			// Between a hover and a press, laid over its ground: a tag
 			// stays a step off the row it stands in, hovered or not.
-			Background: ink.Alpha((StateHover + StatePressed) / 2),
+			Background: ink.WithAlpha((StateHover + StatePressed) / 2),
 			Foreground: muted,
 		},
 		Prose: ProseColors{
@@ -425,48 +438,51 @@ func (s Settings) Semantic() Theme {
 	}
 }
 
-// MyGoTheme overlays the Incipit semantic colors onto MyGo's control theme.
-func (s Settings) MyGoTheme() *ui.Theme {
-	return s.MyGoThemeFor(s.Normalized().Semantic())
+// TooltipDelay waits for the pointer to rest, so reading the field with the
+// pointer anywhere sets none off.
+const TooltipDelay = 800 * time.Millisecond
+
+var (
+	// ThemeKey carries the active semantic Theme down the Etch UI tree.
+	ThemeKey = ui.NewContext(DefaultSettings().Semantic())
+	// SettingsKey carries the active normalized Settings down the Etch UI tree.
+	SettingsKey = ui.NewContext(DefaultSettings())
+)
+
+// UseTheme reads the nearest Theme provided on c, falling back to DefaultSettings().Semantic().
+func UseTheme(c *ui.Ctx) Theme {
+	return ThemeKey.Get(c)
 }
 
-// MyGoThemeFor is MyGoTheme painted in semantic, such as a theme partway
-// through a Transition, at these settings' scale. Every color is
-// semantic's, so the controls blend as it does; it is dark while its
-// background's relative luminance is below perceptual mid-gray, turning over
-// halfway through a blend between dark and light schemes.
-func (s Settings) MyGoThemeFor(semantic Theme) *ui.Theme {
-	normalized := s.Normalized()
-	result := ui.LightTheme()
-	bg := semantic.Surface.Background
-	result.Dark = themes.RGB(bg.R, bg.G, bg.B).RelativeLuminance() < 0.184
-	result.Background = semantic.Surface.Background
-	result.Surface = semantic.Element.Background
-	result.SurfaceHover = semantic.Element.Hover
-	result.SurfacePressed = semantic.Element.Selected
-	result.Border = semantic.Border.Default
-	result.Text = semantic.Text.Default
-	result.TextMuted = semantic.Text.Muted
-	result.Accent = semantic.Accent.Foreground
-	result.AccentHover = semantic.Accent.Foreground
-	result.AccentPressed = semantic.Accent.Foreground
-	result.AccentText = semantic.Accent.OnAccent
-	result.Danger = semantic.Status.Danger.Foreground
-	result.Warning = semantic.Status.Warning.Foreground
-	result.Success = semantic.Status.Success.Foreground
-	result.Selection = semantic.Prose.Selection
-	result.Focus = semantic.Border.Focused
-	result.Scrollbar = semantic.Scrollbar.Thumb
-	scale := normalized.UIFontSize / DefaultUIFontSize
-	result.ScrollbarWidth = 6 * scale
-	result.Radius = 8 * scale
-	result.Spacing = 4 * scale
-	result.FontSize = normalized.UIFontSize
-	result.Font = UIFontFamily
-	// A hint waits for the pointer to rest, so reading the field with the
-	// pointer anywhere sets none off.
-	result.TooltipDelay = 800 * time.Millisecond
-	return result
+// UseSettings reads the nearest Settings provided on c, falling back to DefaultSettings().
+func UseSettings(c *ui.Ctx) Settings {
+	return SettingsKey.Get(c)
+}
+
+// Provide binds settings and semantic theme onto c, together with cascading UI text
+// defaults (family, size, default foreground color), for the duration of body.
+func Provide(c *ui.Ctx, settings Settings, semantic Theme, body func()) {
+	norm := settings.Normalized()
+	ui.Provide(c, SettingsKey, norm, func() {
+		ui.Provide(c, ThemeKey, semantic, func() {
+			ui.WithTextStyle(c, ui.TextStyle{
+				Family: UIFontFamily,
+				Size:   norm.UIFontSize,
+			}, func() {
+				ui.Provide(c, ui.EnvFg(), semantic.Text.Default, body)
+			})
+		})
+	})
+}
+
+// DarkFor reports whether a possibly-interpolated semantic theme's background
+// relative luminance is below perceptual mid-gray.
+func DarkFor(semantic Theme) bool {
+	pr, pg, pb, _ := semantic.Surface.Background.RGBA()
+	r := uint8(math.Round(float64(clamp(pr, 0, 1) * 255)))
+	g := uint8(math.Round(float64(clamp(pg, 0, 1) * 255)))
+	b := uint8(math.Round(float64(clamp(pb, 0, 1) * 255)))
+	return themes.RGB(r, g, b).RelativeLuminance() < 0.184
 }
 
 func clamp(value, low, high float32) float32 {

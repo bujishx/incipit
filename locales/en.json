@@ -678,9 +678,9 @@
   "@pressAnotherKey": {
     "description": "While recording, after keys the app menu keeps."
   },
-  "escCancelsBackspaceClears": "Esc cancels · ⌫ clears",
+  "escCancelsBackspaceClears": "Esc cancels · {key} clears",
   "@escCancelsBackspaceClears": {
-    "description": "While recording: what Esc and Backspace do."
+    "description": "While recording: what Esc and Backspace do; key is the Backspace label."
   },
   "escToCancel": "Esc to cancel",
   "@escToCancel": {
@@ -868,6 +868,22 @@
   "menuHelp": "Help",
   "@menuHelp": {
     "description": "The menu bar's menu."
+  },
+  "menuCut": "Cut",
+  "@menuCut": {
+    "description": "The Edit menu's item."
+  },
+  "menuCopy": "Copy",
+  "@menuCopy": {
+    "description": "The Edit menu's item."
+  },
+  "menuPaste": "Paste",
+  "@menuPaste": {
+    "description": "The Edit menu's item."
+  },
+  "menuSelectAll": "Select All",
+  "@menuSelectAll": {
+    "description": "The Edit menu's item."
   },
   "undo": "Undo",
   "@undo": {
@@ -2699,9 +2715,9 @@
   "@queryKeyIs": {
     "description": "A filter of the settings, said whole; value is a shortcut, as ⌘K."
   },
-  "queryKeyHelp": "Actions by their shortcut, as $key:⌘K",
+  "queryKeyHelp": "Actions by their shortcut, as $key:{key}",
   "@queryKeyHelp": {
-    "description": "What the filter $key finds, in the search's suggestions; keep $key:⌘K as written."
+    "description": "What the filter $key finds, in the search's suggestions; keep $key:{key} as written."
   },
   "resetKeys": "Changed Keys",
   "@resetKeys": {
@@ -2719,9 +2735,9 @@
   "@querySheet": {
     "description": "A filter of the search: $sheet, finding in the sheet in front."
   },
-  "querySheetHelp": "Find in the sheet in front, as ⌘F does",
+  "querySheetHelp": "Find in the sheet in front, as {key} does",
   "@querySheetHelp": {
-    "description": "What the filter $sheet finds, in the search's suggestions."
+    "description": "What the filter $sheet finds, in the search's suggestions; key is the Find shortcut."
   },
   "querySort": "Sorted by",
   "@querySort": {
@@ -3375,7 +3391,7 @@
   "@policiesSpelling": {
     "description": "The name of a group of editor settings, in Settings."
   },
-  "policiesSpellingDescription": "The system's checker marks words it doesn't know with a wave, in the languages your Mac is set to. Right-click a word to learn or ignore it. Code, formulas and tags aren't checked.",
+  "policiesSpellingDescription": "The system's checker marks words it doesn't know with a wave, in the languages your system is set to. Right-click a word to learn or ignore it. Code, formulas and tags aren't checked.",
   "@policiesSpellingDescription": {
     "description": "What a group of editor settings does, under its name in Settings."
   },

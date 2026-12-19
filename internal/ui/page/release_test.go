@@ -11,6 +11,7 @@ import (
 // TestFarUnitsLetTheirShapingGo keeps the text near the view shaped and
 // lets the rest go, sizes kept; a unit read while it is far is held.
 func TestFarUnitsLetTheirShapingGo(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	el.Editor.Do(vocab.Paste{Text: strings.Repeat("Plain words here, enough of them to wrap a line or two.\n\n", 200)}, time.Unix(100, 0))
 	el.relayout()

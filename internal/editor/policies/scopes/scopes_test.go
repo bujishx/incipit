@@ -80,6 +80,7 @@ func (p *page) painted(group vocab.Group) int {
 }
 
 func TestSelectScopeGrowsFromTheInnermostScope(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a (b")
 	p.do(vocab.SelectScope{})
@@ -107,6 +108,7 @@ func TestSelectScopeGrowsFromTheInnermostScope(t *testing.T) {
 }
 
 func TestSelectScopeReachesAMarkFillingItsParagraph(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("**bold**")
 	for range 2 {
@@ -125,6 +127,7 @@ func TestSelectScopeReachesAMarkFillingItsParagraph(t *testing.T) {
 }
 
 func TestSelectScopeGrowsThroughAContainer(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("> a")
 	p.do(vocab.Break{})
@@ -142,6 +145,7 @@ func TestSelectScopeGrowsThroughAContainer(t *testing.T) {
 }
 
 func TestDismissCollapsesASelectionAtItsHead(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a (b")
 	p.do(vocab.SelectScope{})
@@ -157,6 +161,7 @@ func TestDismissCollapsesASelectionAtItsHead(t *testing.T) {
 // selected, over the wider scope it would take; at a caret, which it would
 // turn into a range, it shows nowhere.
 func TestSelectScopeHasAGuide(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a (b")
 	selectAll := func() (present.Guide, bool) {
@@ -180,6 +185,7 @@ func TestSelectScopeHasAGuide(t *testing.T) {
 // The innermost textual scope is underlined while a collapsed caret is
 // inside it, and the decoration follows the caret out.
 func TestTheActiveScopeIsHighlighted(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a *b")
 	if p.painted(vocab.GroupScope) != 1 {
@@ -194,6 +200,7 @@ func TestTheActiveScopeIsHighlighted(t *testing.T) {
 // A delimiter that only names a possible block prefix or an empty open
 // run is not a textual scope yet.
 func TestAnUnopenedDelimiterIsNotAScope(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{"*", "**"} {
 		p := open(t)
 		p.typeText(input)
@@ -208,6 +215,7 @@ func TestAnUnopenedDelimiterIsNotAScope(t *testing.T) {
 // no scope, so a row is no step, however many the table has, and an empty
 // cell steps to the table at once.
 func TestSelectScopeInACellSelectsTheTableNext(t *testing.T) {
+	t.Parallel()
 	for _, rows := range []int{1, 3} {
 		for _, typed := range []string{"cell", ""} {
 			p := open(t)
@@ -236,6 +244,7 @@ func TestSelectScopeInACellSelectsTheTableNext(t *testing.T) {
 // A table's text is in its cells: Escape there selects the table, as it
 // selects any object from its text, and again enters it.
 func TestDismissInACellSelectsTheTable(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("above")
 	p.do(vocab.Break{})
@@ -269,6 +278,7 @@ func (p *page) wantSpan(step string, from, to int) {
 // Expand climbs from the word at the caret through its sentence to the
 // block, and Shrink comes back down the same rungs to the caret.
 func TestExpandClimbsTheLadderAndShrinkRetracesIt(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("Ab cd. Ef gh")
 	p.do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward})
@@ -298,6 +308,7 @@ func TestExpandClimbsTheLadderAndShrinkRetracesIt(t *testing.T) {
 // A caret at a word's end takes that word; one in the space between words
 // has none, and climbs to its sentence.
 func TestExpandTakesTheWordEndingAtTheCaret(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("ab cd")
 	p.do(vocab.ExpandSelection{})
@@ -315,6 +326,7 @@ func TestExpandTakesTheWordEndingAtTheCaret(t *testing.T) {
 // Shrink only comes back from where a climb left the selection: once
 // anything else selects, there is nothing to come back to.
 func TestShrinkForgetsAClimbMovedAwayFrom(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("ab cd")
 	p.do(vocab.ExpandSelection{})
@@ -329,6 +341,7 @@ func TestShrinkForgetsAClimbMovedAwayFrom(t *testing.T) {
 // Select All still grows from the block, past the word and the sentence,
 // and Shrink comes back from it as well.
 func TestSelectScopeSkipsTheTextRungsAndShrinksBack(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("Ab cd. Ef")
 	caret := p.selection()

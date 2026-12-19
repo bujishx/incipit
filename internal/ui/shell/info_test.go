@@ -4,12 +4,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 // Pressing the counts at the desk's foot shows the sheet's information,
 // and Escape puts it away, leaving the desk as it was.
 func TestTheCountsShowTheSheetsInformation(t *testing.T) {
+	t.Parallel()
 	state, library := libraryState()
 	state.Statistics = "3 words"
 	now := time.Now()
@@ -17,7 +18,7 @@ func TestTheCountsShowTheSheetsInformation(t *testing.T) {
 		SheetItem: SheetItem{ID: "1", Title: "Chapter", Created: now.AddDate(-2, 0, 0), Updated: now, Words: 1204},
 		Place:     "Novel", Characters: 6021,
 	}
-	tester := ui.NewTester(state.View, 1260, 850)
+	tester := newShellTester(t, state.View, 1260, 850)
 	settle(tester)
 	tester.Click("3 words")
 	settle(tester)
@@ -35,7 +36,7 @@ func TestTheCountsShowTheSheetsInformation(t *testing.T) {
 	if tester.HasText("CJK characters") || tester.HasText("Tasks") {
 		t.Fatal("What a sheet has none of should not be told.")
 	}
-	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, input.KeyEscape)
 	settle(tester)
 	if state.InfoShown() || tester.HasText("No record yet") {
 		t.Fatal("Escape should put the information away.")
@@ -48,6 +49,7 @@ func TestTheCountsShowTheSheetsInformation(t *testing.T) {
 // The command shows the information of the one sheet selected in the
 // field, and puts it away again.
 func TestTheInformationIsOfTheSheetSelected(t *testing.T) {
+	t.Parallel()
 	state, library, _ := onField(t, 1260, 850)
 	library.info = SheetInfo{SheetItem: SheetItem{ID: "2", Title: "Notes"}}
 	if _, ok := state.InfoSubject(); ok {
@@ -69,6 +71,7 @@ func TestTheInformationIsOfTheSheetSelected(t *testing.T) {
 }
 
 func TestAgoTellsTheLargestUnit(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.Local)
 	for _, tc := range []struct {
 		at   time.Time

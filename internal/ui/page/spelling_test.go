@@ -14,7 +14,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // misspells is a checker that knows every word but tdie.
@@ -42,7 +43,7 @@ func TestTheMenuOverAMisspelledWordOffersItsCorrections(t *testing.T) {
 		return []string{"tide", "tie"}
 	}
 	typeText(el, "Low tdie turns")
-	tester := ui.NewTester(func(c *ui.Context) { el.View(c) }, 900, 600)
+	tester := newTester(t, func(c *ui.Ctx) { el.View(c) }, 900, 600)
 	tester.Frame()
 	ref, _ := vocab.FirstTextSlot(el.Editor.Engine.Snapshot().Root())
 	at, size, _ := el.lookUpPlace(profile.LookUpAsk{Slot: ref, From: 4, To: 8})
@@ -104,7 +105,7 @@ func TestMisspelledWaveWaitsUntilCaretLeavesTypedWord(t *testing.T) {
 	spelling.Use(misspells{})
 	t.Cleanup(func() { spelling.Use(nil) })
 	el := newElement(t)
-	tester := ui.NewTester(func(c *ui.Context) { el.View(c) }, 900, 600)
+	tester := newTester(t, func(c *ui.Ctx) { el.View(c) }, 900, 600)
 
 	typeText(el, "ok tdie")
 	tester.Frame()
@@ -131,7 +132,7 @@ func TestClickingAutocorrectedWordRestoresOriginal(t *testing.T) {
 		t.Fatal(err)
 	}
 	el := NewElement(NewEditor(engine.New(snap, prog, engine.Options{}), 1))
-	tester := ui.NewTester(func(c *ui.Context) { el.View(c) }, 900, 600)
+	tester := newTester(t, func(c *ui.Ctx) { el.View(c) }, 900, 600)
 	tester.Frame()
 
 	now := tester.Now()
@@ -151,7 +152,7 @@ func TestClickingAutocorrectedWordRestoresOriginal(t *testing.T) {
 		t.Fatal("missing corrected word box")
 	}
 	px, py := el.toPage(at.X+size/2, at.Y-size/3)
-	if cur, has := el.cursorAt(px, py); !has || cur != ui.CursorPointer {
+	if cur, has := el.cursorAt(px, py); !has || cur != input.CursorPointer {
 		t.Fatalf("cursor = (%v, %v), want pointer", cur, has)
 	}
 	tester.ClickAt(at.X+size/2, at.Y-size/3)
@@ -185,7 +186,7 @@ func TestInlinePredictionGhostTextAndTabAccept(t *testing.T) {
 		}()
 	}
 	el := NewElement(ed)
-	tester := ui.NewTester(func(c *ui.Context) { el.View(c) }, 900, 600)
+	tester := newTester(t, func(c *ui.Ctx) { el.View(c) }, 900, 600)
 	el.Focus()
 	tester.Frame()
 
@@ -211,7 +212,7 @@ func TestInlinePredictionGhostTextAndTabAccept(t *testing.T) {
 	}
 
 	// Tab key accepts the inline prediction.
-	if !el.handle(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyTab, Time: tester.Now()}, ui.Services{}) {
+	if !sendKey(el, 0, input.KeyTab, tester.Now()) {
 		t.Fatal("expected Tab to accept inline prediction")
 	}
 	tester.Frame()
@@ -238,7 +239,7 @@ func TestInlinePredictionAnimatesInChangeAndOut(t *testing.T) {
 	}
 	ed := NewEditor(engine.New(snap, prog, engine.Options{}), 1)
 	el := NewElement(ed)
-	tester := ui.NewTester(func(c *ui.Context) { el.View(c) }, 900, 600)
+	tester := newTester(t, func(c *ui.Ctx) { el.View(c) }, 900, 600)
 	el.Focus()
 	tester.Frame()
 
@@ -281,7 +282,7 @@ func TestInlinePredictionAnimatesInChangeAndOut(t *testing.T) {
 	}
 
 	// Dismissing fades out cleanly without leaving the scope.
-	el.handle(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEscape, Time: tester.Now()}, ui.Services{})
+	sendKey(el, 0, input.KeyEscape, tester.Now())
 	tester.Frame()
 	if el.sugg.leaving == nil || el.sugg.leaving.alpha <= 0 {
 		t.Fatalf("expected fade-out leaving ghost on dismiss, got %+v", el.sugg.leaving)
@@ -299,7 +300,7 @@ func TestInlinePredictionAnimatesInChangeAndOut(t *testing.T) {
 	// Accepting via Tab commits the text directly with no leaving ghost.
 	ed.Do(profile.SetSuggestion{At: ed.Selection().Head.Pos, Text: "omising"}, tester.Now())
 	tester.Advance(suggEnterDuration)
-	el.handle(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyTab, Time: tester.Now()}, ui.Services{})
+	sendKey(el, 0, input.KeyTab, tester.Now())
 	tester.Frame()
 	if el.sugg.leaving != nil {
 		t.Fatalf("did not expect leaving ghost after Tab accept, got %+v", el.sugg.leaving)
@@ -309,6 +310,7 @@ func TestInlinePredictionAnimatesInChangeAndOut(t *testing.T) {
 // The hint beside a suggestion shows the key that takes it, as the keymap
 // holds it: a rebound key shows, and an unbound one shows none.
 func TestTheSuggestionsHintShowsTheKeyThatTakesIt(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	tab := keymap.Keycaps(keymap.NewChord("tab", 0), keymap.PlatformCurrent)
 	if got := el.acceptKeys(); !slices.Equal(got, tab) {

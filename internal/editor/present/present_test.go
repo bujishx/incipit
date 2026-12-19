@@ -15,6 +15,7 @@ import (
 // The stop map is total and monotonic, and a presentation is reused while
 // its unit is unchanged.
 func TestStopsAreOrderedAndUnitsMemoised(t *testing.T) {
+	t.Parallel()
 	prog, err := manifest.Compile(nil, true)
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +60,7 @@ func TestStopsAreOrderedAndUnitsMemoised(t *testing.T) {
 // Accessibility names each unit by its semantic text and maps every stop
 // to a UTF-16 place in that text. Projected notation adds none.
 func TestAccessibilityTextAndStops(t *testing.T) {
+	t.Parallel()
 	prog, err := manifest.Compile(nil, true)
 	if err != nil {
 		t.Fatal(err)
@@ -125,6 +127,7 @@ func TestAccessibilityTextAndStops(t *testing.T) {
 // An object's accessibility name comes from its role, not the renderer's
 // empty-box placeholder.
 func TestObjectAccessibilityUsesItsRole(t *testing.T) {
+	t.Parallel()
 	prog, err := manifest.Compile(nil, true)
 	if err != nil {
 		t.Fatal(err)
@@ -163,6 +166,7 @@ func TestObjectAccessibilityUsesItsRole(t *testing.T) {
 // scanning every part: through marks shown as ghosts, inline formulas and
 // their open cards, code, CJK and text past the BMP.
 func TestAccessibleOffsetsIndexMatchesScan(t *testing.T) {
+	t.Parallel()
 	prog, err := manifest.Compile(nil, true)
 	if err != nil {
 		t.Fatal(err)
@@ -208,6 +212,7 @@ func TestAccessibleOffsetsIndexMatchesScan(t *testing.T) {
 // The list of units depends only on the page's blocks: typing keeps it,
 // and a new block lists the units again.
 func TestTypingKeepsTheUnits(t *testing.T) {
+	t.Parallel()
 	prog, err := manifest.Compile(nil, true)
 	if err != nil {
 		t.Fatal(err)
@@ -243,6 +248,7 @@ func TestTypingKeepsTheUnits(t *testing.T) {
 // no text, the same pointer while it is unchanged; a presentation no
 // renderer asks for any more is let go.
 func TestASketchStandsInWithoutTextAndPresentationsNotAskedForGo(t *testing.T) {
+	t.Parallel()
 	prog, err := manifest.Compile(nil, true)
 	if err != nil {
 		t.Fatal(err)

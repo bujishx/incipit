@@ -11,11 +11,12 @@ import (
 // outline policy summary -> window chrome -> shell page rail -> click glides
 // the page and updates the active heading.
 func TestOutlineRailReflectsHeadingsAndScrollsOnClick(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	el := app.pageElement()
 	if el == nil {
 		t.Fatal("expected active page element")

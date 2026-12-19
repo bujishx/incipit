@@ -3,8 +3,6 @@ package shell
 import (
 	"slices"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func foundOf(query string, ids ...string) found {
@@ -20,6 +18,7 @@ func foundOf(query string, ids ...string) found {
 // in its column; the cards changing choose anew, so one come and gone
 // leaves the field as it stood.
 func TestTheFieldHoldsTheColumnsItChoseForItsQuery(t *testing.T) {
+	t.Parallel()
 	s := &State{}
 	z := stageHorizon{Cols: 3, Col: 100, Gap: 10, Above: 20, Below: 20, RoomBelow: 280, RoomAbove: 280}
 	short := []float32{200, 40, 60, 80}
@@ -50,6 +49,7 @@ func TestTheFieldHoldsTheColumnsItChoseForItsQuery(t *testing.T) {
 // Short blocks under the pill take the next block under them, where it
 // fits, rather than the field standing one alone over the pill.
 func TestTheFieldFillsTheRoomUnderThePillFirst(t *testing.T) {
+	t.Parallel()
 	state, library := libraryState()
 	library.desk = state
 	library.groupTree = map[string][]GroupItem{"": {
@@ -57,7 +57,7 @@ func TestTheFieldFillsTheRoomUnderThePillFirst(t *testing.T) {
 		{ID: "3", Name: "Notes"}, {ID: "4", Name: "Poems"}, {ID: "6", Name: "Plays"},
 	}}
 	state.ShowField()
-	tester := ui.NewTester(state.View, 1260, 850)
+	tester := newShellTester(t, state.View, 1260, 850)
 	settle(tester)
 	cols := map[float32]bool{}
 	for _, fr := range state.field.rest {

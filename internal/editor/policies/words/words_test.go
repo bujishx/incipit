@@ -107,6 +107,7 @@ func (h *harness) wantHead(off int) {
 }
 
 func TestWordMotionUsesTailoredBoundaries(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.typeText("one two 3.14")
 	h.place(0)
@@ -121,6 +122,7 @@ func TestWordMotionUsesTailoredBoundaries(t *testing.T) {
 }
 
 func TestWordMotionSelectsAndDeletesTheSameUnit(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.typeText("one two")
 	h.place(0)
@@ -149,6 +151,7 @@ func TestWordMotionSelectsAndDeletesTheSameUnit(t *testing.T) {
 }
 
 func TestSentenceMotionAndDeletion(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.typeText("One. Two! Three.")
 	h.place(0)
@@ -169,6 +172,7 @@ func TestSentenceMotionAndDeletion(t *testing.T) {
 }
 
 func TestParagraphBoundariesInsideASlot(t *testing.T) {
+	t.Parallel()
 	const text = "one\ntwo\nfour"
 	for _, test := range []struct {
 		from int
@@ -189,6 +193,7 @@ func TestParagraphBoundariesInsideASlot(t *testing.T) {
 }
 
 func TestInlineNodeIsOneWordUnit(t *testing.T) {
+	t.Parallel()
 	formula := doc.NewNode(profile.Formula, doc.Attrs{}, doc.InlineSlot(doc.TextItem("x", nil)))
 	in := doc.NewInline(doc.TextItem("a", nil), doc.NodeItem(formula), doc.TextItem("b", nil))
 	flat := in.Flat()
@@ -212,6 +217,7 @@ func TestInlineNodeIsOneWordUnit(t *testing.T) {
 }
 
 func TestDoubleClickSelectsAWord(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.typeText("one two")
 	h.do(vocab.Place{Stop: h.caret(1), Clicks: 2})
@@ -223,6 +229,7 @@ func TestDoubleClickSelectsAWord(t *testing.T) {
 }
 
 func TestTripleClickSelectsASentence(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.typeText("First sentence. Second sentence.")
 	for _, tc := range []struct {
@@ -245,6 +252,7 @@ func TestTripleClickSelectsASentence(t *testing.T) {
 // a word just double clicked, which comes as the run's third and fourth
 // presses, selects the block and then the word again.
 func TestADoubleClickAfterAnotherSelectsTheWordAgain(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.typeText("one two")
 	for clicks, want := range map[int][2]int{1: {5, 5}, 2: {4, 7}, 3: {0, 7}, 4: {4, 7}, 5: {0, 7}, 6: {4, 7}} {
@@ -260,6 +268,7 @@ func TestADoubleClickAfterAnotherSelectsTheWordAgain(t *testing.T) {
 // A range does the same first thing whatever unit acts on it: a move
 // collapses it, a delete deletes it.
 func TestARangeActsAloneWhateverTheUnit(t *testing.T) {
+	t.Parallel()
 	for _, unit := range []vocab.Unit{vocab.ByGrapheme, vocab.ByWord, vocab.BySentence} {
 		h := newHarness(t)
 		h.typeText("one two three")
@@ -289,6 +298,7 @@ func lookedUp(pub *engine.Published) (profile.LookUpAsk, bool) {
 // Look Up asks for the word at the caret, the text selected, or the word
 // a force click is on, leaving the selection as it is; never a space.
 func TestLookUpAsksForTheWordOrTheTextSelected(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.typeText("low tide turns")
 	h.place(6)

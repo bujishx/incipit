@@ -10,6 +10,7 @@ import (
 )
 
 func TestDoubleClickSpacePolicy(test *testing.T) {
+	test.Parallel()
 	for _, testCase := range []struct {
 		name   string
 		values policy.Values
@@ -53,6 +54,7 @@ func TestDoubleClickSpacePolicy(test *testing.T) {
 }
 
 func TestNearbyContentSelection(test *testing.T) {
+	test.Parallel()
 	for _, testCase := range []struct {
 		name string
 		text string
@@ -96,6 +98,7 @@ func TestNearbyContentSelection(test *testing.T) {
 }
 
 func TestDoubleClickSpacesBesideInlineObjects(test *testing.T) {
+	test.Parallel()
 	formula := doc.NewNode(profile.Formula, doc.Attrs{}, doc.InlineSlot(doc.TextItem("x", nil)))
 	content := doc.NewInline(doc.TextItem("a  ", nil), doc.NodeItem(formula), doc.TextItem("  b", nil))
 	for _, testCase := range []struct {

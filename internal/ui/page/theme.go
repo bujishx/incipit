@@ -11,7 +11,9 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
+	"math"
 )
 
 // headingScale is each heading level's size over the body's.
@@ -91,11 +93,11 @@ func Theme(t theme.Theme) present.Theme {
 		// An inline prediction reads as text not yet written.
 		profile.GroupSuggestion: {Set: present.SetColor, Color: pack(t.Text.Muted)},
 
-		vocab.GroupPairMatch: {Set: present.SetBackground, Background: pack(t.Families[t.AccentFamily].Surface.Alpha(0.60))},
+		vocab.GroupPairMatch: {Set: present.SetBackground, Background: pack(t.Families[t.AccentFamily].Surface.ScaleAlpha(0.60))},
 		vocab.GroupScope: {Set: present.SetLine | present.SetLineColor, Line: present.LineUnder,
 			LineColor: pack(t.Families[t.AccentFamily].Muted)},
 		vocab.GroupPulse: {Set: present.SetBackground | present.SetLine | present.SetLineColor | present.SetOutline,
-			Background: pack(t.Families[theme.Life].Surface.Alpha(0.65)), Line: present.LineUnder,
+			Background: pack(t.Families[theme.Life].Surface.ScaleAlpha(0.65)), Line: present.LineUnder,
 			LineColor: pack(t.Families[theme.Life].Foreground), Outline: pack(t.Families[theme.Life].Foreground)},
 	}
 	// A find's matches are underlined in Regolith, quietly; the one the
@@ -124,19 +126,23 @@ func family(r present.FontRole, m Metrics) string {
 }
 
 func pack(c ui.Color) uint32 {
-	return uint32(c.R)<<24 | uint32(c.G)<<16 | uint32(c.B)<<8 | uint32(c.A)
+	r, g, b, a := c.RGBA()
+	u8 := func(v float32) uint32 { return uint32(math.Round(float64(min(max(v, 0), 1) * 255))) }
+	return u8(r)<<24 | u8(g)<<16 | u8(b)<<8 | u8(a)
 }
 
 func unpack(v uint32) ui.Color {
-	return ui.RGBA(uint8(v>>24), uint8(v>>16), uint8(v>>8), float32(uint8(v))/255)
+	return ui.RGBA(float32(uint8(v>>24))/255, float32(uint8(v>>16))/255, float32(uint8(v>>8))/255, float32(uint8(v))/255)
 }
+
+var _ text.Style
 
 // span is a style's span of text under m, at its body size.
 // Colors are resolved at paint time so theme transitions do not invalidate text shaping.
-func span(text string, s present.Style, m Metrics) ui.Span {
-	return ui.Span{
-		Text:          text,
-		Font:          family(s.Font, m),
+func span(content string, s present.Style, m Metrics) textSpan {
+	return textSpan{
+		Text:          content,
+		Family:        family(s.Font, m),
 		Size:          m.Body * s.Size,
 		Weight:        s.Weight,
 		Italic:        s.Italic,
@@ -150,7 +156,7 @@ func styleColor(s present.Style) ui.Color {
 	}
 	c := unpack(s.Color)
 	if s.Opacity < 1 {
-		c = c.Alpha(float32(c.A) / 255 * s.Opacity)
+		c = c.ScaleAlpha(s.Opacity)
 	}
 	return c
 }

@@ -8,62 +8,49 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/kit/edit"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // The pill is where the field's query is written, and the query's
-// conditions stand around it as ribbons, each saying its condition in
-// words in the color of what it names: the first under the pill, the next
-// over it, and so on, outward on either side as the field's cards go, so
-// what is written always has the pill's whole width. Nothing of the
-// query's language is ever written in the pill for them: a condition
-// comes in by a click on the field, or by a key opened from the ribbons
-// and one of its values taken (completion.go). A ribbon's × takes it away,
-// as Backspace with nothing written takes the last; pressed, a ribbon
-// opens its key to change it, and pressed with Option it turns to its
-// opposite. Return opens the row the keys are on or takes what an open key
-// holds, Tab takes a suggestion, the arrows move along the suggestions or
-// the field's rows, and Escape closes an open key, then puts the
-// suggestions away, then lets go of the pill; on the field, it puts the
-// words away, then the conditions, then goes to the desk. Written after ">", what the pill holds names the app's commands.
-// Beside it on the horizon stands Incipit's name, before it.
-
-// horizonSide is how much room, at the reference type size, the field
-// keeps on either side of the pill: for Incipit's name before it, and as
-// much after it, so the pill stands in the middle.
+// conditions stand around it as ribbons.
 const horizonSide = 140
 
 // horizonView is what stands on the horizon at r: the pill, the ribbons
 // around it as rl lays them out, Incipit's name before it, and the
 // field's live statistics after it, in the room the pill leaves them once
 // it is restW wide, as it is going to be.
-func (s *State) horizonView(c *ui.Context, semantic theme.Theme, r stageRect, restW float32, rl ribbonLayout, w, k float32, animate bool) {
+func (s *State) horizonView(c *ui.Ctx, semantic theme.Theme, r stageRect, restW float32, rl ribbonLayout, w, k float32, animate bool) {
 	gap := 12 * k
 	// Pressed, Incipit's name goes home, as the field lane's Home does.
-	mark := ui.ButtonBase(c.Key("wordmark")).Absolute().Top(0).Right(w-r.X+gap).Height(r.H).
-		Translate(0, r.Y).
-		AlignItems(ui.Center).FocusRing(false).KeepFocus().Label("Incipit")
+	mark := ui.Row(c).Float().InsetTop(0).InsetRight(w - r.X + gap).H(ui.Px(r.H)).
+		TranslateY(r.Y).
+		Align(ui.AlignStart, ui.AlignCenter).PreserveFocus().Cursor(input.CursorPointer).
+		Access(ui.Access{
+			Role:    input.RoleButton,
+			Label:   "Incipit",
+			Actions: input.ActionPress,
+		}).
+		OnClick(func(*ui.InputEvent) { s.goHome() })
 	components.Hint(c, semantic, mark, locales.Home(), s.binding(VerbHome), components.HintAbove)
-	if mark.Clicked() {
-		s.goHome()
-	}
-	mark.Children(func() {
+	mark.Body(func() {
 		components.Wordmark(c, "name", semantic, 22*k)
 	})
 	acts := s.fieldActions()
 	s.noticeView(c, semantic, r, w, gap, k, animate)
 	s.horizonStats(c, semantic, r, (w-restW)/2-2*gap, gap, animate)
-	// The ribbons first, as they were laid out for what the pill held as
-	// the frame began: the pill, taking the keys, may change it.
 	// Carry the pill's vertical offset on an unclipped parent so each
 	// ribbon's Scale transition never scales the horizon translation.
-	ui.Box(c).Key("ribbons").Absolute().Left(0).Top(0).Translate(0, r.Y).Children(func() {
-		for _, p := range rl.places {
-			s.ribbon(c, semantic, p, k, animate)
-		}
+	ui.Box(c).Float().Pos(0, 0).TranslateY(r.Y).Body(func() {
+		s.drawRibbons(c, semantic, rl.places, k, animate)
 	})
 	s.pillView(c, semantic, r, acts, k, animate)
-	s.actionsView(c, semantic, acts, r, w, gap, k, animate)
+	ui.Key(c, "actions-view", func() {
+		s.actionsView(c, semantic, acts, r, w, gap, k, animate)
+	})
 }
 
 type fieldStatsState struct {
@@ -71,13 +58,7 @@ type fieldStatsState struct {
 	lastWords    int
 }
 
-// horizonStats says past the pill at r how much the query finds, with
-// Clear after it (statsClear), in room. What they say is never cut: where
-// there is no room for all of it, the word count goes, whole, and comes
-// back as there is room again, as when the pill is let go of. They go by
-// the room the pill leaves them at rest, not by what it leaves this frame,
-// so the word count goes and comes along with the pill.
-func (s *State) horizonStats(c *ui.Context, semantic theme.Theme, r stageRect, room, gap float32, animate bool) {
+func (s *State) horizonStats(c *ui.Ctx, semantic theme.Theme, r stageRect, room, gap float32, animate bool) {
 	if s.Library == nil || room <= 0 {
 		return
 	}
@@ -85,10 +66,10 @@ func (s *State) horizonStats(c *ui.Context, semantic theme.Theme, r stageRect, r
 	size := theme.TextXSmall.Size(s.Settings.UIFontSize)
 	lineH := theme.TextXSmall.LineHeight(s.Settings.UIFontSize)
 	ink := semantic.Text.Muted
-	spaceGapW, _ := c.MeasureText(0, ui.Span{Text: "0 0", Font: theme.UIFontFamily, Size: size})
-	pairW, _ := c.MeasureText(0, ui.Span{Text: "00", Font: theme.UIFontFamily, Size: size})
+	spaceGapW, _ := measureText(c, 0, "0 0", text.Style{Family: theme.UIFontFamily, Size: size})
+	pairW, _ := measureText(c, 0, "00", text.Style{Family: theme.UIFontFamily, Size: size})
 	spaceW := max(size*0.25, spaceGapW-pairW)
-	sepW, _ := c.MeasureText(0, ui.Span{Text: "·", Font: theme.UIFontFamily, Size: size})
+	sepW, _ := measureText(c, 0, "·", text.Style{Family: theme.UIFontFamily, Size: size})
 
 	var unit string
 	switch st.mode {
@@ -102,181 +83,279 @@ func (s *State) horizonStats(c *ui.Context, semantic theme.Theme, r stageRect, r
 	}
 	wordCount := s.field.stats.lastWords
 	wordUnit := locales.UnitWords(wordCount)
-	measure := func(text, features string) float32 {
-		textW, _ := c.MeasureText(0, ui.Span{Text: text, Font: theme.UIFontFamily, Size: size, Features: features})
-		return textW
+	measure := func(txt, features string) float32 {
+		tw, _ := measureText(c, 0, txt, text.Style{Family: theme.UIFontFamily, Size: size, Features: features})
+		return tw
 	}
-	// What they take, all said: each number, its unit, and the dots between.
 	needed := measure(components.Thousands(st.count), "tnum") + spaceW + measure(unit, "") +
 		4*spaceW + sepW + measure(components.Thousands(wordCount), "tnum") + spaceW + measure(wordUnit, "")
 	if s.queryWritten() {
 		needed += 4*spaceW + sepW + measure(locales.ClearWord(), "")
 	}
-	// Lifted in its layout, and carried along with the pill by a translation.
-	row := ui.Row(c).Key("field-stats").Absolute().Top(-components.UIOpticalLift(s.Settings.UIFontSize)).Left(r.X+r.W+gap).Height(r.H).
-		AlignItems(ui.Center).IgnoreInput(!s.queryWritten()).
-		Translate(0, r.Y)
-	// The place's actions open, they stand where the stats did.
-	acting := map[bool]float32{true: 1}[s.field.acting]
-	standing := map[bool]float32{true: 1}[s.actionsStand()]
-	if animate {
-		acting = components.Follow(row, "acting", acting, components.MotionQuick)
-		standing = components.Follow(row, "standing", standing, components.MotionQuick)
+	lift := components.UIOpticalLift(c, s.Settings.UIFontSize)
+	row := ui.Row(c).Float().
+		InsetLeft(r.X + r.W + gap).H(ui.Px(r.H)).
+		Pad(ui.Edge{Bottom: 2 * lift}).
+		Align(ui.AlignStart, ui.AlignCenter).
+		TranslateY(r.Y)
+	if !s.queryWritten() {
+		row.PassThrough()
 	}
+	acting := followHandle(c, row, "acting", boolFloat(s.field.acting), components.MotionQuick, animate)
+	standing := followHandle(c, row, "standing", boolFloat(s.actionsStand()), components.MotionQuick, animate)
 	s.field.actingShown = acting
-	// A notice stands where they do, as long as it stands, and so do the
-	// actions standing open (actionsStand).
 	away := max(acting, s.field.told, standing)
 	row.Opacity(1 - away)
-	row.Children(func() {
+	row.Body(func() {
 		s.field.stats.count.View(c, "stat-count", st.count, size, lineH, ink, animate)
-		ui.Box(c.Key("stat-unit-gap")).Width(spaceW).Shrink(0)
+		ui.Box(c).W(ui.Px(spaceW)).Shrink(0)
 		components.AnimatedText(c, "stat-unit", unit, size, lineH, ink, animate)
 
 		targetShown := float32(0)
 		if st.mode == statLibrary && needed <= room {
 			targetShown = 1
 		}
-		sec := ui.Row(c).Key("stat-words-group").Height(lineH).Shrink(0).AlignItems(ui.Center).Clip()
-		shown := targetShown
-		if animate {
-			shown = sec.AnimateTo("shown", targetShown, components.Glide(components.MotionPanel))
-		} else {
-			sec.Jump("shown", targetShown)
-		}
+		sec := ui.Row(c).H(ui.Px(lineH)).Shrink(0).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect)
+		shown := followHandle(c, sec, "shown", targetShown, components.MotionPanel, animate)
 		shown = max(0, min(1, shown))
 		sec.Opacity(shown)
 		var wordsW, wordUnitW float32
 		if shown > 0.001 {
-			sec.Children(func() {
-				ui.Text(c, "·").Font(theme.UIFontFamily).FontSize(size).FixedLineHeight(lineH).
-					TextColor(ink).NoWrap().Shrink(0).MarginStart(2 * spaceW).MarginEnd(2 * spaceW)
+			sec.Body(func() {
+				ui.Text(c, "·", text.Style{
+					Family:     theme.UIFontFamily,
+					Size:       size,
+					LineHeight: lineH / max(size, 1),
+				}).Fg(ink).NoWrap().Shrink(0).PadXY(2*spaceW, 0)
 				wordsW = s.field.stats.words.View(c, "stat-words", wordCount, size, lineH, ink, animate)
-				ui.Box(c.Key("stat-word-gap")).Width(spaceW).Shrink(0)
+				ui.Box(c).W(ui.Px(spaceW)).Shrink(0)
 				wordUnitW = components.AnimatedText(c, "stat-word-unit", wordUnit, size, lineH, ink, animate)
 			})
 			if shown < 0.999 {
 				naturalW := 4*spaceW + sepW + wordsW + spaceW + wordUnitW
-				sec.Width(naturalW * shown)
+				sec.W(ui.Px(naturalW * shown))
 			}
 		} else {
-			sec.Width(0)
+			sec.W(ui.Px(0))
 		}
 		s.statsClear(c, semantic, size, lineH, ink, spaceW, sepW, away, animate)
 	})
 }
 
-// pillGap is the room between what stands in the pill, at the reference
-// type size.
-const pillGap = 8
+const (
+	pillGap    = 8
+	pillBorder = 1
+)
 
-func (s *State) pillView(c *ui.Context, semantic theme.Theme, r stageRect, acts []fieldAction, k float32, animate bool) {
-	pill := ui.Row(c).Key("pill").Absolute().Left(r.X).Top(0).Size(r.W, r.H).
-		Translate(0, r.Y).
-		Radius(r.H / 2).Background(semantic.Surface.Page).
-		PaddingStart(r.H * 0.4).Gap(pillGap * k).AlignItems(ui.Center).
-		Cursor(ui.CursorText).Role(ui.RoleSearch).Label(locales.Search())
-	var input ui.Element
-	pill.Children(func() {
-		input = ui.TextInputBase(c.Key("pill-input"), &s.field.words).
-			Grow(1).MinWidth(0).Font(theme.UIFontFamily).
-			FontSize(theme.TextDefault.Size(s.Settings.UIFontSize)).
-			TextColor(semantic.Text.Heading).Placeholder(s.pillPlaceholder()).Label(locales.Search())
-		input.OnTextKey(s.pillKey)
-		if edit := s.field.edit; edit != nil {
-			s.field.edit = nil
-			// The caret goes after what was set, as it would after typing it.
-			input.ReplaceText(0, math.MaxInt, *edit).SetTextSelection(math.MaxInt, math.MaxInt)
-		}
-		if s.field.focus && !s.OnDesk() && !s.field.hidden {
-			s.field.focus = false
-			input.Focus()
-		}
-		s.spaceKey()
-		// A condition written whole, a space after it, becomes a ribbon.
-		if strings.HasSuffix(s.field.words, " ") && strings.TrimSpace(s.field.words) != "" {
-			if s.takeConditions(s.field.words) {
-				s.setWords(s.field.words)
-			}
-		}
-		// What is written or narrowed by is cleared beside the count of
-		// what it finds (statsClear), not in the pill.
-		atEnd := s.actionsAtEnd(acts)
-		if atEnd {
-			s.actionsButton(c, semantic, acts, r.H, k, animate)
+type pillInputSlot struct {
+	buf *edit.TextBuffer
+	val *ui.State[string]
+}
+
+func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fieldAction, k float32, animate bool) {
+	ui.Key(c, "pill-view", func() {
+	slot := ui.Use(c, func() *pillInputSlot {
+		return &pillInputSlot{
+			buf: edit.NewTextBuffer(s.field.words),
+			val: ui.NewState(s.field.words),
 		}
 	})
-	_, caret := input.TextSelection()
-	if s.offer(byteOffset(s.field.words, caret)) {
-		c.AnimationFrame()
+	if e := s.field.edit; e != nil {
+		s.field.edit = nil
+		slot.buf.SelectAll()
+		slot.buf.ReplaceText(nil, *e)
+		slot.buf.SetSelectionRunes(math.MaxInt, math.MaxInt)
+		slot.val.Set(*e)
+		s.field.words = *e
+	} else if slot.val.Peek() != s.field.words {
+		slot.buf.SelectAll()
+		slot.buf.ReplaceText(nil, s.field.words)
+		slot.val.Set(s.field.words)
 	}
-	focused := input.Focused()
-	// The host stands the menu's keys down while the pill takes them.
-	if pressing := focused && s.pressesKeys(); pressing != s.field.pressing && s.AppSettings != nil {
+
+	rightPad := r.H * 0.35
+	if s.actionsAtEnd(acts) {
+		rightPad = 0
+	}
+	pill := ui.Row(c).Float().Pos(r.X, 0).Size(ui.Px(r.W), ui.Px(r.H)).
+		TranslateY(r.Y).
+		Radius(r.H/2).Bg(semantic.Surface.Page).
+		Pad(ui.Edge{Left: r.H * 0.4, Right: rightPad}).Gap(pillGap * k).Align(ui.AlignStart, ui.AlignCenter).
+		Cursor(input.CursorText).
+		Access(ui.Access{Role: input.RoleSearch, Label: locales.Search()})
+
+	var inputRef *ui.Ref
+	textSize := theme.TextDefault.Size(s.Settings.UIFontSize)
+	lineH := theme.TextDefault.LineHeight(s.Settings.UIFontSize)
+	pillStyle := text.Style{
+		Family:     theme.UIFontFamily,
+		Size:       textSize,
+		LineHeight: lineH / max(textSize, 1),
+	}
+	textColor := semantic.Text.Heading
+	placeholderColor := semantic.Text.Muted
+
+	pill.Body(func() {
+		ui.Key(c, "pill-input", func() {
+			inputRef = ui.UseRef(c)
+			edit.TextInput(c, slot.val, edit.TextInputOpts{
+			Buffer:            slot.buf,
+			Placeholder:       s.pillPlaceholder(),
+			Label:             locales.Search(),
+			Style:             pillStyle,
+			TextColor:         textColor,
+			PlaceholderColor:  placeholderColor,
+			RenderContextMenu: components.RenderEditContextMenu(semantic),
+			OnFocus: func(bool) {
+				s.markDirty()
+			},
+			OnBlur: func() {
+				s.markDirty()
+			},
+			OnChange: func(v string) {
+				s.field.words = v
+				if strings.HasSuffix(s.field.words, " ") && strings.TrimSpace(s.field.words) != "" {
+					if s.takeConditions(s.field.words) {
+						s.setWords(s.field.words)
+					}
+				}
+				s.markDirty()
+					},
+					OnTextInput: func(ev *ui.InputEvent) {
+						if ev.Text == " " && s.interceptSpaceKey() {
+							ev.PreventDefault()
+							s.markDirty()
+						}
+			},
+			OnKeyDown: func(ev *ui.InputEvent) {
+				if s.pillKey(ev, slot.buf.Text()) {
+					ev.StopPropagation()
+					s.markDirty()
+				}
+			},
+			Render: func(c *ui.Ctx, st edit.TextInputRenderState) {
+				ui.Box(c).W(ui.Pct(1)).MinW(ui.Px(0)).H(ui.Px(lineH)).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect).Body(func() {
+					for i, sr := range st.SelectionRects {
+						ui.Key(c, i, func() {
+							ui.Box(c).Float().Pos(float32(sr.X), float32(sr.Y)).Size(ui.Px(float32(sr.W)), ui.Px(float32(sr.H))).
+								Bg(semantic.Accent.Muted).PassThrough()
+						})
+					}
+					if st.Empty {
+						ui.Key(c, "empty", func() {
+							ui.Text(c, st.Placeholder, pillStyle).Fg(placeholderColor).NoWrap().
+								OnLayout(func(bounds, _ geom.RectF) {
+									if st.OnTextLayout != nil {
+										st.OnTextLayout(bounds)
+									}
+								})
+						})
+					} else {
+						ui.Key(c, "text", func() {
+							ui.Text(c, st.DisplayText, pillStyle).Fg(textColor).NoWrap().
+								TranslateX(-st.ScrollX).
+								OnLayout(func(bounds, _ geom.RectF) {
+									if st.OnTextLayout != nil {
+										st.OnTextLayout(bounds)
+									}
+								})
+						})
+					}
+					if st.HasMarked {
+						ui.Key(c, "marked", func() {
+							for i, mr := range st.MarkedRects {
+								ui.Key(c, i, func() {
+									ui.Box(c).Float().
+										Pos(float32(mr.X), float32(mr.Y+max(mr.H-1.5, 0))).
+										Size(ui.Px(float32(mr.W)), ui.Px(1.5)).
+										Bg(semantic.Accent.Foreground.ScaleAlpha(0.85)).PassThrough()
+								})
+							}
+						})
+					}
+					if st.Focused && st.CaretRect.H > 0 {
+						ui.Key(c, "caret", func() {
+							ui.Box(c).Float().
+								Pos(float32(st.CaretRect.X), float32(st.CaretRect.Y)).
+								Size(ui.Px(max(1.5, float32(st.CaretRect.W))), ui.Px(float32(st.CaretRect.H))).
+								Bg(semantic.Accent.Foreground).PassThrough()
+						})
+					}
+				})
+			},
+		}).Ref(inputRef).W(ui.Flex(1)).MinW(ui.Px(0)).H(ui.Pct(1)).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect)
+		if s.field.focus && !s.OnDesk() && !s.field.hidden {
+			s.field.focus = false
+			inputRef.Focus(ui.FocusOpts{PreventScroll: true})
+		}
+		})
+		if s.actionsAtEnd(acts) {
+			ui.Key(c, "actions-end", func() {
+				s.actionsButton(c, semantic, acts, r.H, k, animate)
+			})
+		}
+	})
+
+	caret := slot.buf.RuneSelection()[1]
+	needFrame := s.offer(byteOffset(s.field.words, caret))
+	focused := c.Env().Focused && inputRef.IsFocused()
+	if pressing := focused && !s.OnDesk() && !s.field.hidden && s.pressesKeys(); pressing != s.field.pressing && s.AppSettings != nil {
 		s.field.pressing = pressing
 		s.AppSettings.Pressing(pressing)
 	}
-	// Open, the pill shows what it can narrow by around it; let go of, only
-	// what the query holds. Scrolling never opens or closes it, so what
-	// the field makes room for stays as it is under the hand.
 	open := focused
 	if open != s.field.open {
 		s.field.open = open
 		if !open {
 			s.settleQuery()
 		}
-		c.AnimationFrame()
+		needFrame = true
 	}
-	if !focused && pill.Clicked() {
-		s.field.focus = true
-	}
-	// Pressed with the field scrolled away, the pill brings it back.
-	if (pill.Pressed() || input.Pressed()) && !s.field.home {
-		s.homeward()
-	}
-	target := float32(0)
-	if focused {
-		target = 1
-	}
-	active := target
-	if animate {
-		active = components.Follow(pill, "focus", target, components.MotionQuick)
-	}
-	pill.Border(1, components.Blend(semantic.Border.Variant, semantic.Border.Focused, active))
+		if needFrame {
+			c.RequestFrame()
+		}
+	pill.Input(ui.Input{
+		OnPointerDown: func(*ui.InputEvent) {
+			if !s.field.home {
+				s.homeward()
+			}
+		},
+		OnClick: func(*ui.InputEvent) {
+			if !focused {
+				s.field.focus = true
+			}
+		},
+	})
+	active := followHandle(c, pill, "focus", boolFloat(focused), components.MotionQuick, animate)
+	pill.Border(ui.Border{Width: pillBorder, Color: components.Blend(semantic.Border.Variant, semantic.Border.Focused, active)})
+	})
 }
 
-// pressesKeys reports whether the pill takes the keys pressed as the open
-// key's value: $key's, opened among the settings, finds the actions a
-// shortcut runs by pressing it, as the Keymap's rows record one. What is
-// typed still narrows its values.
 func (s *State) pressesKeys() bool {
 	k := s.completing()
 	return k != nil && k == s.field.opened && k.Name == "key" && s.InSettings() && s.AppSettings != nil
 }
 
-// pressedChord reports a key the pill takes as a shortcut pressed: one
-// held with a modifier past Shift, or a function key, which neither types
-// nor moves in the pill.
-func pressedChord(key ui.TextKey) bool {
-	if key.Mods&^ui.Shift != 0 {
+func pressedChord(ev *ui.InputEvent) bool {
+	if ev == nil {
+		return false
+	}
+	if (ev.Mods &^ input.ModShift) != 0 {
 		return true
 	}
-	switch key.Key {
-	case ui.KeyF1, ui.KeyF2, ui.KeyF3, ui.KeyF4, ui.KeyF5, ui.KeyF6,
-		ui.KeyF7, ui.KeyF8, ui.KeyF9, ui.KeyF10, ui.KeyF11, ui.KeyF12:
+	switch ev.Key {
+	case input.KeyF1, input.KeyF2, input.KeyF3, input.KeyF4, input.KeyF5, input.KeyF6,
+		input.KeyF7, input.KeyF8, input.KeyF9, input.KeyF10, input.KeyF11, input.KeyF12:
 		return true
 	}
 	return false
 }
 
-// pillPlaceholder is what the pill says with nothing written: what an
-// open key takes, or where to go.
 func (s *State) pillPlaceholder() string {
 	switch {
 	case s.pressesKeys():
 		return locales.PressKeys()
 	case s.field.opened != nil:
-		// What the key says of its value: "Title has…", "Updated…".
 		return s.field.opened.Prompt()
 	case s.InSettings():
 		return locales.SearchSettings()
@@ -285,42 +364,40 @@ func (s *State) pillPlaceholder() string {
 	case s.inTrash():
 		return locales.SearchTrash()
 	}
-	// It says what it searches: the group the field is in, or everything.
 	if g, ok := s.scopeGroup(); ok {
 		return locales.SearchGroup(g.Title())
 	}
 	return locales.SearchAllSheets()
 }
 
-// ribbonH and ribbonGap are a ribbon's height and the room around it, at
-// the reference type size.
 const ribbonH, ribbonGap = 28, 6
 
-// ribbonKind is what a ribbon is: one of the query's conditions; a key it
-// can be narrowed by, or a value of the key being written, either idle
-// until pressed; or how many more there are than stand.
-func (s *State) pillKey(key ui.TextKey) bool {
-	if s.pressesKeys() && pressedChord(key) {
-		if name, ok := s.AppSettings.KeyName(key.Mods, key.Key); ok {
+func (s *State) pillKey(ev *ui.InputEvent, words string) bool {
+	if ev == nil {
+		return false
+	}
+	if s.pressesKeys() && pressedChord(ev) {
+		if name, ok := s.AppSettings.KeyName(ev.Mods, ev.Key); ok {
 			s.toggleValue(s.field.opened, name)
 		}
 		return true
 	}
-	plain := key.Mods == 0
-	if plain && s.actionKey(key.Key) {
+	mods := ev.Mods & shortcutModMask
+	plain := mods == 0
+	if plain && s.actionKey(ev.Key) {
 		return true
 	}
-	switch key.Key {
-	case ui.KeyEscape:
+	switch ev.Key {
+	case input.KeyEscape:
 		if len(s.field.picked) > 0 || s.field.acting || s.field.opened != nil || s.offered() {
 			s.escapeField()
 		} else {
 			s.field.quiet = true
 		}
 		return true
-	case ui.KeyBackspace:
+	case input.KeyBackspace:
 		switch {
-		case s.field.words != "":
+		case words != "":
 		case s.field.opened != nil:
 			s.closeKey()
 			return true
@@ -328,8 +405,8 @@ func (s *State) pillKey(key ui.TextKey) bool {
 			s.broaden(len(s.field.conditions) - 1)
 			return true
 		}
-	case ui.KeyTab, ui.KeyEnter:
-		if key.Key == ui.KeyTab && !plain {
+	case input.KeyTab, input.KeyEnter:
+		if ev.Key == input.KeyTab && !plain {
 			break
 		}
 		switch {
@@ -340,50 +417,29 @@ func (s *State) pillKey(key ui.TextKey) bool {
 			s.activate("suggest:"+strconv.Itoa(s.suggested()), false)
 			return true
 		}
-		if key.Key == ui.KeyTab {
+		if ev.Key == input.KeyTab {
 			break
 		}
-		aside := key.Mods&(ui.Cmd|ui.Alt) != 0
+		aside := mods&(primaryMod()|input.ModAlt) != 0
 		if s.field.holding {
 			s.field.takeNext, s.field.entered, s.field.enteredAside = true, true, aside
 			return true
 		}
 		s.enter(aside)
 		return true
-	case ui.KeyDown, ui.KeyUp:
+	case input.KeyDown, input.KeyUp:
 		if plain && s.offered() {
-			// While something is being written, the arrows go along what
-			// may stand there.
-			s.stepSuggestion(map[ui.Key]int{ui.KeyUp: -1, ui.KeyDown: 1}[key.Key])
+			step := 1
+			if ev.Key == input.KeyUp {
+				step = -1
+			}
+			s.stepSuggestion(step)
 			return true
 		}
 	}
-	return s.fieldKey(key)
+	return s.fieldKey(ev)
 }
 
-// ribbonTransition brings a ribbon in outward from the pill, moves it as
-// the ribbons around it come and go, and tucks it back toward the pill as
-// it leaves, mirroring the vertical travel between upper and bottom rows.
-func ribbonTransition(animate, above bool, k float32) ui.ElementTransition {
-	if !animate {
-		return ui.ElementTransition{Duration: 1}
-	}
-	spring := components.Settle(components.MotionScene)
-	shift := -8 * k
-	if above {
-		shift = 8 * k
-	}
-	// Stay >= 0.93 so the scale remains in the 1.0 raster bucket across the entire
-	// entrance/exit rather than switching from the 0.917 bucket mid-flight.
-	gone := &ui.Motion{Y: shift, Opacity: 0, Scale: 0.93}
-	return ui.ElementTransition{
-		Animation: &spring, ExitDuration: components.MotionQuick, ExitEase: ui.EaseOut,
-		Position: true, Colors: true, Enter: gone, Exit: gone,
-	}
-}
-
-// enter opens or runs the row the keys are on, or else the first sheet or
-// command the field ranks; aside, beside what is open.
 func (s *State) enter(aside bool) {
 	id := s.field.chosen
 	if id == "" {

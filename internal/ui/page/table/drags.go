@@ -8,7 +8,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
 )
 
 // What a table's controls do as they are held, each the page's Drag until
@@ -106,7 +107,7 @@ func heldTable(h Host) *tablePress {
 type lineDrag struct {
 	tablePress
 	rows  bool
-	start ui.Rect
+	start text.Rect
 	mids  []float32
 	size  float32
 	over  int
@@ -136,19 +137,19 @@ func newLineDrag(h Host, u *Unit, rows bool, p tablePress, at time.Time) *lineDr
 	return d
 }
 
-func (d *lineDrag) Cursor() ui.Cursor {
+func (d *lineDrag) Cursor() input.Cursor {
 	if d.moved {
-		return ui.CursorGrabbing
+		return input.CursorGrabbing
 	}
-	return ui.CursorGrab
+	return input.CursorGrab
 }
 
 // corner is where the carried copy's corner is, in the unit.
-func (d *lineDrag) corner() ui.Point {
+func (d *lineDrag) corner() components.PtF {
 	if d.rows {
-		return ui.Point{X: d.start.X, Y: d.start.Y + d.y - d.y0}
+		return components.PtF{X: d.start.X, Y: d.start.Y + d.y - d.y0}
 	}
-	return ui.Point{X: d.start.X + d.x - d.x0, Y: d.start.Y}
+	return components.PtF{X: d.start.X + d.x - d.x0, Y: d.start.Y}
 }
 
 // moves reports whether landing before line slot moves the carried line:
@@ -249,7 +250,7 @@ type cornerDrag struct {
 	rows, columns int
 }
 
-func (d *cornerDrag) Cursor() ui.Cursor { return ui.CursorResizeNWSE }
+func (d *cornerDrag) Cursor() input.Cursor { return input.CursorResizeNWSE }
 
 func (d *cornerDrag) Move(x, y float32, _ time.Time) {
 	u := d.unit()
@@ -282,7 +283,7 @@ type borderDrag struct {
 	w0 float32
 }
 
-func (d *borderDrag) Cursor() ui.Cursor { return ui.CursorResizeEW }
+func (d *borderDrag) Cursor() input.Cursor { return input.CursorResizeEW }
 
 func (d *borderDrag) Move(x, y float32, _ time.Time) { d.follow(x, y) }
 
@@ -322,7 +323,7 @@ type areaPress struct {
 	tablePress
 }
 
-func (d *areaPress) Cursor() ui.Cursor              { return ui.CursorPointer }
+func (d *areaPress) Cursor() input.Cursor           { return input.CursorPointer }
 func (d *areaPress) Move(x, y float32, _ time.Time) { d.x, d.y = x, y }
 
 func (d *areaPress) Finish(canceled bool, at time.Time) {

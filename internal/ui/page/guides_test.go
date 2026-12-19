@@ -6,19 +6,22 @@ import (
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // A selected scope shows Select All's key over the wider scope it would
 // select, as a bracket in the margin out past the controls' lane, growing
 // out of the rows selected now.
 func TestARangeGuideBracketsWhatItWouldSelect(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "First paragraph.")
 	el.Editor.Do(vocab.Break{}, time.Unix(900, 0))
 	typeText(el, "Then (a pair")
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(el.Theme.Surface.Page).Children(func() { el.View(c) })
+	tt := newTester(t, func(c *ui.Ctx) {
+		ui.Box(c).Fill().Bg(el.Theme.Surface.Page).Body(func() { el.View(c) })
 	}, 900, 360)
 	el.Focus()
 	tt.Frame()
@@ -51,12 +54,13 @@ func TestARangeGuideBracketsWhatItWouldSelect(t *testing.T) {
 }
 
 func TestListIndentAndTableNewRowGuidesRender(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "- one")
 	el.Editor.Do(vocab.Break{}, time.Unix(901, 0))
 	typeText(el, "two")
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(el.Theme.Surface.Page).Children(func() { el.View(c) })
+	tt := newTester(t, func(c *ui.Ctx) {
+		ui.Box(c).Fill().Bg(el.Theme.Surface.Page).Body(func() { el.View(c) })
 	}, 900, 360)
 	el.Focus()
 	tt.Frame()
@@ -76,8 +80,8 @@ func TestListIndentAndTableNewRowGuidesRender(t *testing.T) {
 	}
 
 	elTable, _ := tablePage(t, 2, 2, "a", "b", "c", "d")
-	ttTable := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(elTable.Theme.Surface.Page).Children(func() { elTable.View(c) })
+	ttTable := newTester(t, func(c *ui.Ctx) {
+		ui.Box(c).Fill().Bg(elTable.Theme.Surface.Page).Body(func() { elTable.View(c) })
 	}, 900, 480)
 	elTable.Focus()
 	ttTable.Frame()
@@ -93,12 +97,13 @@ func TestListIndentAndTableNewRowGuidesRender(t *testing.T) {
 // where its number starts; Shift+Tab the level out in the indent, its keys
 // ending there, apart from Tab's.
 func TestIndentGuidesStandAtTheItemsEdge(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "1. one")
 	el.Editor.Do(vocab.Break{}, time.Unix(901, 0))
 	typeText(el, "The tab key hint may need to cover more place like list indent, and so on and on until it wraps onto more lines than one, and then more.")
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(el.Theme.Surface.Page).Children(func() { el.View(c) })
+	tt := newTester(t, func(c *ui.Ctx) {
+		ui.Box(c).Fill().Bg(el.Theme.Surface.Page).Body(func() { el.View(c) })
 	}, 600, 400)
 	el.Focus()
 	tt.Frame()
@@ -120,10 +125,10 @@ func TestIndentGuidesStandAtTheItemsEdge(t *testing.T) {
 		t.Fatalf("guides nest %v, outdent %v", nest, outdent)
 	}
 	onFirst := func(y float32) bool { return y > first.Y-first.H/2 && y < first.Y+first.H/2 }
-	if nest.to.X != u.x || !onFirst(nest.to.Y) || nest.align != ui.Start {
+	if nest.to.X != u.x || !onFirst(nest.to.Y) || nest.align != text.Start {
 		t.Fatalf("Tab's mark at %v (%v), want the item's edge %v on its first line %v", nest.to, nest.align, u.x, first.Y)
 	}
-	if outdent.to.X >= u.x || !onFirst(outdent.to.Y) || outdent.align != ui.End {
+	if outdent.to.X >= u.x || !onFirst(outdent.to.Y) || outdent.align != text.End {
 		t.Fatalf("Shift+Tab's mark at %v (%v), want out in the indent before %v, keys ending at it", outdent.to, outdent.align, u.x)
 	}
 }
@@ -132,6 +137,7 @@ func TestIndentGuidesStandAtTheItemsEdge(t *testing.T) {
 // glyphs, naming the formula it makes; made, Tab's guide is the one out
 // of the formula.
 func TestAMakingGuideStandsAlongTheTextItTakes(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "A line before.")
 	el.Editor.Do(vocab.Break{}, time.Unix(900, 0))
@@ -141,8 +147,8 @@ func TestAMakingGuideStandsAlongTheTextItTakes(t *testing.T) {
 	for range len("A line after.") + 1 {
 		el.Editor.Do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}, time.Unix(902, 0))
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(el.Theme.Surface.Page).Children(func() { el.View(c) })
+	tt := newTester(t, func(c *ui.Ctx) {
+		ui.Box(c).Fill().Bg(el.Theme.Surface.Page).Body(func() { el.View(c) })
 	}, 900, 360)
 	el.Focus()
 	tt.Frame()
@@ -166,12 +172,13 @@ func TestAMakingGuideStandsAlongTheTextItTakes(t *testing.T) {
 // In a code block's opening fence, Tab leaves the info string for the start
 // of the first code line, showing Tab's guide there instead of indenting.
 func TestCodeFenceTabShowsGuideAtFirstLineAndEntersCode(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "```html")
 	el.Editor.Do(vocab.Break{}, time.Unix(900, 0))
 	el.Editor.Do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}, time.Unix(901, 0))
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(el.Theme.Surface.Page).Children(func() { el.View(c) })
+	tt := newTester(t, func(c *ui.Ctx) {
+		ui.Box(c).Fill().Bg(el.Theme.Surface.Page).Body(func() { el.View(c) })
 	}, 900, 360)
 	el.Focus()
 	tt.Frame()
@@ -187,7 +194,7 @@ func TestCodeFenceTabShowsGuideAtFirstLineAndEntersCode(t *testing.T) {
 	if nest := shown["lists.nest"]; nest != nil && nest.offered {
 		t.Fatalf("code fence lists.nest guide should not be offered: %+v", nest)
 	}
-	tabEv := ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyTab, Time: time.Unix(902, 0)}
+	tabEv := &ui.InputEvent{Kind: ui.EventKeyDown, Key: input.KeyTab}
 	in, ok := el.keyIntent(tabEv)
 	if !ok {
 		t.Fatal("Tab produced no intent")
@@ -195,7 +202,7 @@ func TestCodeFenceTabShowsGuideAtFirstLineAndEntersCode(t *testing.T) {
 	if _, isLeave := in.(vocab.Leave); !isLeave {
 		t.Fatalf("Tab in opening fence resolved to %T, want vocab.Leave", in)
 	}
-	el.Editor.Do(in, tabEv.Time)
+	el.Editor.Do(in, time.Unix(902, 0))
 	if h := el.Editor.Selection().Head; h.Pos.Offset != 0 || h.Stop != 0 {
 		t.Fatalf("after Tab, caret = %+v, want start of first code line", h)
 	}
@@ -209,7 +216,7 @@ func TestCodeFenceTabShowsGuideAtFirstLineAndEntersCode(t *testing.T) {
 	}
 
 	// Once on the first code line, Tab indents as usual.
-	in, ok = el.keyIntent(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyTab, Time: time.Unix(903, 0)})
+	in, ok = el.keyIntent(&ui.InputEvent{Kind: ui.EventKeyDown, Key: input.KeyTab})
 	if !ok {
 		t.Fatal("Tab in code produced no intent")
 	}

@@ -1,25 +1,20 @@
 package components
 
 import (
-	_ "embed"
 	"encoding/xml"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/caelyreth/incipit/assets"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/shader"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/gpu"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/ui"
 )
-
-// The brand mark is the profile of the application icon, drawn from its
-// own vector (assets.Profile) rather than a picture of it, so it is crisp
-// at any size and takes any ink. Its shapes are filled once into a kept
-// canvas at about the pixels it is shown at, rather than as paths each
-// frame, which would cost their curves every frame; each frame draws one
-// quad of it, inked by the stamp shader.
 
 // brandShape is one filled path of the mark: its data and its fill rule.
 type brandShape struct {
@@ -34,21 +29,6 @@ type brandArt struct {
 	shapes []brandShape
 }
 
-//go:embed stamp.kage
-var stampSource string
-
-// stamp is the shader the mark is inked and spread with, and its
-// uniforms.
-var stamp = sync.OnceValue(func() *stampShader {
-	s := shader.MustCompile(stampSource)
-	return &stampShader{s: s, ink: s.Uniform("Ink"), drawn: s.Uniform("Drawn")}
-})
-
-type stampShader struct {
-	s          *shader.Shader
-	ink, drawn shader.Uniform
-}
-
 // BrandAspect is the mark's width over its height.
 func BrandAspect() float32 {
 	art, err := brandArtwork()
@@ -58,59 +38,312 @@ func BrandAspect() float32 {
 	return art.w / art.h
 }
 
-// BrandMark is the mark as a view keeps it: a canvas its shapes were
-// filled into, at a pixel width stepped up from the one shown (brandStep),
-// so the stamp scales it a little down between steps and a window being
-// resized fills it again only as it crosses a step.
-type BrandMark struct {
-	canvas *ui.Canvas
-	w      int
-}
-
-// brandStep is the pixel widths the mark's canvas is filled at: multiples
-// of it.
 const brandStep = 64
 
-// Paint draws the mark centered in box in ink. drawn, from 0 to 1, is how
-// far it has spread onto the page, as ink soaks into paper; 1 is the mark
-// as the icon has it.
-func (b *BrandMark) Paint(p *ui.Painter, box ui.Rect, ink ui.Color, drawn float32) {
-	art, err := brandArtwork()
-	if err != nil || art.w == 0 || box.W <= 0 || box.H <= 0 || drawn <= 0 {
-		return
-	}
-	s := min(box.W/art.w, box.H/art.h)
-	at := ui.Rect{X: box.X + (box.W-art.w*s)/2, Y: box.Y + (box.H-art.h*s)/2, W: art.w * s, H: art.h * s}
-	w := brandStep * max(1, int(math.Ceil(float64(at.W*p.Scale())/brandStep)))
-	if b.canvas == nil || b.w != w {
-		b.fill(p, art, w)
-	}
-	st := stamp()
-	v := st.s.NewValues()
-	v.Color(st.ink, ink)
-	v.Float(st.drawn, min(drawn, 1))
-	st.s.Draw(p, at, shader.Options{Values: v, Images: [4]*ui.Bitmap{b.canvas.Bitmap()}})
+func brandFract(x float32) float32 { return x - float32(math.Floor(float64(x))) }
+
+func brandHash2(x, y float32) float32 {
+	px := brandFract(float32(x * 123.34))
+	py := brandFract(float32(y * 456.21))
+	dot := float32(px*(px+45.32)) + float32(py*(py+45.32))
+	px += dot
+	py += dot
+	return brandFract(float32(px * py))
 }
 
-// fill fills the mark's shapes, in white, into a canvas w pixels across,
-// read at its pixels from its corner, with no transform, so the masks lie
-// on its pixel grid; the stamp inks it.
-func (b *BrandMark) fill(p *ui.Painter, art brandArt, w int) {
-	k := float32(w) / art.w
-	h := max(1, int(math.Ceil(float64(art.h*k))))
-	b.canvas, b.w = ui.NewCanvas(w, h), w
-	b.canvas.Draw(p, func(cp *ui.Painter) {
-		for _, shape := range art.shapes {
-			var path ui.Path
-			if walkPathData(shape.data, k, uiPath{&path}) != nil {
-				continue
-			}
-			if shape.evenOdd {
-				path.FillRule(ui.EvenOdd)
-			}
-			cp.FillPath(&path, ui.RGB(255, 255, 255))
+func brandNoise2(x, y float32) float32 {
+	ix := float32(math.Floor(float64(x)))
+	iy := float32(math.Floor(float64(y)))
+	fx, fy := x-ix, y-iy
+	ux := fx * fx * (3 - 2*fx)
+	uy := fy * fy * (3 - 2*fy)
+	a := brandHash2(ix, iy)
+	b := brandHash2(ix+1, iy)
+	c := brandHash2(ix, iy+1)
+	d := brandHash2(ix+1, iy+1)
+	return a + (b-a)*ux + (c-a+(a-b-c+d)*ux)*uy
+}
+
+func brandSmoothstep(edge0, edge1, x float32) float32 {
+	t := max(0, min((x-edge0)/(edge1-edge0), 1))
+	return t * t * (3 - 2*t)
+}
+
+func brandStampSoftwareFrag(in gpu.CustomFragInput) [4]float32 {
+	u, v := in.UV[0], in.UV[1]
+	cover := in.SampleTex0(u, v)[3]
+	drawn := in.U0[0]
+	reached := float32(1)
+	if drawn < 1 {
+		fibre := 0.65*brandNoise2(u*6, v*6) + 0.35*brandNoise2(u*17+3.1, v*17+3.1)
+		front := drawn*1.6 - 0.3 - (0.55*u + 0.45*(1-v) + (fibre-0.5)*0.4)
+		reached = brandSmoothstep(0, 0.07, front)
+	}
+	m := cover * reached
+	return [4]float32{in.Color[0] * m, in.Color[1] * m, in.Color[2] * m, in.Color[3] * m}
+}
+
+// brandStampShader pairs the AOT-compiled BrandStamp shader asset with the CPU
+// reference fragment function for the software backend.
+var brandStampShader = BrandStamp.WithSoftware(brandStampSoftwareFrag)
+
+type brandResources struct {
+	res   ui.Resources
+	texW  int
+	tex   gpu.TextureHandle
+	texOK bool
+}
+
+func (r *brandResources) ensureTexture(c *ui.Ctx, art brandArt, stepW int) (gpu.TextureHandle, bool) {
+	if r == nil || c == nil || c.Resources() == nil || stepW <= 0 || art.w <= 0 {
+		return gpu.TextureHandle{}, false
+	}
+	r.res = c.Resources()
+	if !r.texOK || r.texW != stepW {
+		hPx := max(1, int(math.Ceil(float64(art.h*float32(stepW)/art.w))))
+		pix := rasterizeBrandMask(art, stepW, hPx)
+		tex, err := r.res.RegisterTexture(gpu.ExternalTextureDesc{
+			Kind:      gpu.ExternalHandleSoftwareBuffer,
+			Width:     stepW,
+			Height:    hPx,
+			Format:    gpu.TexFormatRGBA8Premul,
+			CPUPixels: pix,
+			CPUStride: stepW * 4,
+		})
+		if err != nil {
+			return gpu.TextureHandle{}, false
 		}
+		if r.texOK {
+			r.res.DeleteTexture(r.tex)
+		}
+		r.tex, r.texW, r.texOK = tex, stepW, true
+	}
+	return r.tex, true
+}
+
+func (r *brandResources) Dispose() {
+	if r == nil || r.res == nil {
+		return
+	}
+	if r.texOK {
+		r.res.DeleteTexture(r.tex)
+		r.tex, r.texW, r.texOK = gpu.TextureHandle{}, 0, false
+	}
+	r.res = nil
+}
+
+// BrandMark is Incipit's ink-soak brand stamp, backed by the AOT-compiled
+// BrandStamp shader over a stepped alpha coverage mask of assets.Profile.
+type BrandMark struct{}
+
+// View renders the mark at width x height in ink, drawn [0..1] using ui.Shader
+// with the AOT-compiled BrandStamp asset, or the vector Paint fallback outside
+// an active texture runtime.
+func (b *BrandMark) View(c *ui.Ctx, width, height float32, ink ui.Color, drawn float32) ui.Handle {
+	res := ui.Use(c, func() *brandResources { return &brandResources{res: c.Resources()} })
+	art, err := brandArtwork()
+	if err != nil || art.w <= 0 || width <= 0 || height <= 0 || drawn <= 0 {
+		return ui.Box(c).Size(ui.Px(max(0, width)), ui.Px(max(0, height)))
+	}
+	s := min(width/art.w, height/art.h)
+	drawW, drawH := art.w*s, art.h*s
+	scale := float32(1)
+	if c != nil && c.Scale() > 0 {
+		scale = c.Scale()
+	}
+	stepW := brandStep * max(1, int(math.Ceil(float64(drawW*scale)/brandStep)))
+	if tex, ok := res.ensureTexture(c, art, stepW); ok {
+		return ui.Box(c).Size(ui.Px(width), ui.Px(height)).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
+			ui.Shader(c, brandStampShader, ui.ShaderOpts{
+				Width:    drawW,
+				Height:   drawH,
+				Tint:     ink,
+				Uniforms: BrandStampParams{Drawn: min(drawn, 1)}.Uniforms(),
+				Tex0:     tex,
+				Alt:      "Incipit",
+			})
+		})
+	}
+	// Fallback when rendered outside an active texture/shader runtime.
+	return ui.Box(c).Size(ui.Px(width), ui.Px(height)).Draw(func(cv *ui.Canvas, box geom.RectF) {
+		b.Paint(cv, box, ink, drawn)
 	})
+}
+
+// Paint draws the mark directly into box on cv (fallback vector path for Draw callbacks).
+func (b *BrandMark) Paint(cv *ui.Canvas, box geom.RectF, ink ui.Color, drawn float32) {
+	art, err := brandArtwork()
+	if err != nil || cv == nil || art.w == 0 || box.W <= 0 || box.H <= 0 || drawn <= 0 {
+		return
+	}
+	s := float32(min(float32(box.W)/art.w, float32(box.H)/art.h))
+	ox := float32(box.X) + (float32(box.W)-art.w*s)/2
+	oy := float32(box.Y) + (float32(box.H)-art.h*s)/2
+	col := ink.ScaleAlpha(Smoothstep(min(drawn, 1)))
+	cv.PushTranslate(ox, oy)
+	defer cv.PopTransform()
+	for _, shape := range art.shapes {
+		var pb svg.PathBuilder
+		if walkPathData(shape.data, s, svgPathSink{&pb}) != nil {
+			continue
+		}
+		rule := svg.FillNonZero
+		if shape.evenOdd {
+			rule = svg.FillEvenOdd
+		}
+		cv.FillPath(svg.WrapPath(pb.Commands()), rule, col)
+	}
+}
+
+type brandEdge struct {
+	x0, y0, x1, y1 float32
+	dir            int
+}
+
+// rasterizeBrandMask rasterizes art into a w x h premultiplied white RGBA8 mask
+// with 4x4 subpixel supersampling so the ink-soak Shader has crisp edges.
+func rasterizeBrandMask(art brandArt, w, h int) []byte {
+	k := float32(w) / art.w
+	pix := make([]byte, w*h*4)
+	type shapePolys struct {
+		edges   []brandEdge
+		evenOdd bool
+	}
+	var all []shapePolys
+	for _, s := range art.shapes {
+		var pb svg.PathBuilder
+		if walkPathData(s.data, k, svgPathSink{&pb}) != nil {
+			continue
+		}
+		edges := flattenBrandEdges(pb.Commands())
+		if len(edges) > 0 {
+			all = append(all, shapePolys{edges: edges, evenOdd: s.evenOdd})
+		}
+	}
+
+	const sub = 4
+	xs := make([]float32, 0, 16)
+	type hit struct {
+		x   float32
+		dir int
+	}
+	hits := make([]hit, 0, 16)
+	for py := 0; py < h; py++ {
+		for px := 0; px < w; px++ {
+			covered := 0
+			for sy := 0; sy < sub; sy++ {
+				y := float32(py) + (float32(sy)+0.5)/sub
+				for sx := 0; sx < sub; sx++ {
+					x := float32(px) + (float32(sx)+0.5)/sub
+					inside := false
+					for si := range all {
+						sp := &all[si]
+						hits = hits[:0]
+						for ei := range sp.edges {
+							e := sp.edges[ei]
+							if (e.y0 <= y && e.y1 > y) || (e.y1 <= y && e.y0 > y) {
+								t := (y - e.y0) / (e.y1 - e.y0)
+								ix := e.x0 + t*(e.x1-e.x0)
+								hits = append(hits, hit{x: ix, dir: e.dir})
+							}
+						}
+						if len(hits) == 0 {
+							continue
+						}
+						if sp.evenOdd {
+							xs = xs[:0]
+							count := 0
+							for _, ht := range hits {
+								if ht.x > x {
+									count++
+								}
+							}
+							if count%2 == 1 {
+								inside = true
+								break
+							}
+						} else {
+							sort.Slice(hits, func(i, j int) bool { return hits[i].x < hits[j].x })
+							wind := 0
+							for _, ht := range hits {
+								if ht.x <= x {
+									wind += ht.dir
+								} else {
+									break
+								}
+							}
+							if wind != 0 {
+								inside = true
+								break
+							}
+						}
+					}
+					if inside {
+						covered++
+					}
+				}
+			}
+			if covered > 0 {
+				a := uint8(covered * 255 / (sub * sub))
+				off := (py*w + px) * 4
+				pix[off+0], pix[off+1], pix[off+2], pix[off+3] = a, a, a, a
+			}
+		}
+	}
+	return pix
+}
+
+func flattenBrandEdges(cmds []svg.PathCmd) []brandEdge {
+	var edges []brandEdge
+	var sx, sy, cx, cy float32
+	addEdge := func(x0, y0, x1, y1 float32) {
+		if y0 == y1 {
+			return
+		}
+		dir := 1
+		if y1 < y0 {
+			dir = -1
+		}
+		edges = append(edges, brandEdge{x0: x0, y0: y0, x1: x1, y1: y1, dir: dir})
+	}
+	const steps = 16
+	for _, c := range cmds {
+		switch c.Op {
+		case svg.PathMove:
+			sx, sy = c.X0, c.Y0
+			cx, cy = c.X0, c.Y0
+		case svg.PathLine:
+			addEdge(cx, cy, c.X0, c.Y0)
+			cx, cy = c.X0, c.Y0
+		case svg.PathQuad:
+			px, py := cx, cy
+			for i := 1; i <= steps; i++ {
+				t := float32(i) / steps
+				u := 1 - t
+				nx := u*u*cx + 2*u*t*c.X0 + t*t*c.X1
+				ny := u*u*cy + 2*u*t*c.Y0 + t*t*c.Y1
+				addEdge(px, py, nx, ny)
+				px, py = nx, ny
+			}
+			cx, cy = c.X1, c.Y1
+		case svg.PathCubic:
+			px, py := cx, cy
+			for i := 1; i <= steps; i++ {
+				t := float32(i) / steps
+				u := 1 - t
+				u2, t2 := u*u, t*t
+				nx := u2*u*cx + 3*u2*t*c.X0 + 3*u*t2*c.X1 + t2*t*c.X2
+				ny := u2*u*cy + 3*u2*t*c.Y0 + 3*u*t2*c.Y1 + t2*t*c.Y2
+				addEdge(px, py, nx, ny)
+				px, py = nx, ny
+			}
+			cx, cy = c.X2, c.Y2
+		case svg.PathClose:
+			addEdge(cx, cy, sx, sy)
+			cx, cy = sx, sy
+		}
+	}
+	return edges
 }
 
 // parseBrand reads the mark's SVG: its view box and its paths, which use
@@ -142,15 +375,13 @@ func parseBrand(data []byte) (brandArt, error) {
 	return art, nil
 }
 
-// ParsePathData reads an SVG path's data, of moves, lines, horizontal and
-// vertical lines, cubic curves and closes, absolute or relative.
-func ParsePathData(d string) (*ui.Path, error) {
-	var path ui.Path
-	err := walkPathData(d, 1, uiPath{&path})
-	return &path, err
+// ParsePathData reads an SVG path's data into compiled svg PathCmd steps.
+func ParsePathData(d string) ([]svg.PathCmd, error) {
+	var pb svg.PathBuilder
+	err := walkPathData(d, 1, svgPathSink{&pb})
+	return pb.Commands(), err
 }
 
-// pathSink takes the segments of path data as walkPathData reads them.
 type pathSink interface {
 	MoveTo(x, y float32)
 	LineTo(x, y float32)
@@ -158,15 +389,13 @@ type pathSink interface {
 	Close()
 }
 
-// uiPath is a ui.Path as a pathSink.
-type uiPath struct{ p *ui.Path }
+type svgPathSink struct{ p *svg.PathBuilder }
 
-func (u uiPath) MoveTo(x, y float32)             { u.p.MoveTo(x, y) }
-func (u uiPath) LineTo(x, y float32)             { u.p.LineTo(x, y) }
-func (u uiPath) CubeTo(a, b, c, d, x, y float32) { u.p.CubeTo(a, b, c, d, x, y) }
-func (u uiPath) Close()                          { u.p.Close() }
+func (u svgPathSink) MoveTo(x, y float32)             { u.p.MoveTo(x, y) }
+func (u svgPathSink) LineTo(x, y float32)             { u.p.LineTo(x, y) }
+func (u svgPathSink) CubeTo(a, b, c, d, x, y float32) { u.p.CubicTo(a, b, c, d, x, y) }
+func (u svgPathSink) Close()                          { u.p.Close() }
 
-// walkPathData reads path data d into path, every coordinate scaled by k.
 func walkPathData(d string, k float32, path pathSink) error {
 	nums, cmd := []float32{}, byte(0)
 	var cx, cy, sx, sy float32
@@ -235,7 +464,6 @@ func walkPathData(d string, k float32, path pathSink) error {
 			j := i + 1
 			for j < len(d) && (d[j] >= '0' && d[j] <= '9' || d[j] == '.' || d[j] == 'e' || d[j] == 'E' ||
 				(d[j] == '-' && (d[j-1] == 'e' || d[j-1] == 'E'))) {
-				// A second point starts a new number, as "1.5.5".
 				if d[j] == '.' && strings.IndexByte(d[i:j], '.') >= 0 {
 					break
 				}
@@ -255,8 +483,6 @@ func walkPathData(d string, k float32, path pathSink) error {
 	return nil
 }
 
-// pathCommand is whether ch is a command of the path data ParsePathData
-// reads.
 func pathCommand(ch byte) bool {
 	switch ch &^ 0x20 {
 	case 'M', 'L', 'H', 'V', 'C', 'Z':

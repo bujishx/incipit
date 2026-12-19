@@ -4,46 +4,51 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
-// Floating builds fn's elements as what floats over a window's content,
-// as its controls or a dock of actions, placed with Absolute in the
-// window: in the window's overlay, so they stay over the content. Menus
-// and dialogs opened later go over them.
-func Floating(c *ui.Context, fn func()) { ui.Overlay(c, fn) }
+// Floating builds fn's elements inside a high-Z portal layer anchored over window content.
+func Floating(c *ui.Ctx, fn func()) {
+	ui.Box(c).Fill().PassThrough().Portal(ui.PortalOpts{ZOrder: 50}).Body(fn)
+}
 
 // Reveal brings el into view in the scroll containers around it, with
-// margin room around it, as CSS's scroll-margin: what it is revealed in
-// keeps a gap from the container's edge, as it does everywhere else,
-// rather than meeting it. It reveals, unseen, a box margin larger than el
-// on every side, among el's children, which it may be called after.
-func Reveal(c *ui.Context, el ui.Element, margin float32, opts ui.ScrollIntoViewOptions) {
-	el.Children(func() {
-		ui.Box(c).Key("reveal").Absolute().Top(-margin).Left(-margin).Right(-margin).Bottom(-margin).
-			IgnoreInput(true).ScrollIntoView(opts)
-	})
+// margin room around it.
+func Reveal(c *ui.Ctx, el ui.Handle, margin float32, opts ui.ScrollIntoOpts) {
+	if c == nil || el.Key() == 0 {
+		return
+	}
+	if opts.Margin == (ui.Edge{}) && margin > 0 {
+		opts.Margin = ui.PadAll(margin)
+	}
+	ref := ui.NewRef()
+	el.Ref(ref)
+	ref.ScrollIntoView(opts)
 }
 
 // RevealMargin is the room Reveal keeps around a row of a list.
-func RevealMargin(c *ui.Context) float32 { return theme.Space08.DIPs(UIFontSize(c)) }
+func RevealMargin(c *ui.Ctx) float32 { return theme.Space08.DIPs(UIFontSize(c)) }
 
-// Settled is how much room something scrolled keeps, as what it holds
-// takes natural: as much at once, as it grows, and easing back on
-// settle's spring as it shrinks, so the view is not cut back under what is
-// still leaving and closing up, all of it jumping, but follows it.
-func Settled(el ui.Element, key any, natural float32, settle time.Duration, animate bool) float32 {
-	held := ui.Local(el, key, func() float32 { return natural })
-	if !animate {
-		// Kept as it stands, so moving again goes on from here.
-		*held = natural
-		el.Jump(key, natural)
-		return natural
-	}
-	motion := Glide(settle)
-	if natural >= *held {
-		motion = ui.Animation{Duration: 1}
-	}
-	*held = el.AnimateTo(key, natural, motion)
-	return max(*held, natural)
+// Settled holds maximum room briefly when content shrinks so collapsing rows do
+// not abruptly clip shrinking siblings.
+func Settled[K comparable](c *ui.Ctx, key K, natural float32, settle time.Duration, animate bool) float32 {
+	var out float32
+	ui.Key(c, key, func() {
+		held := ui.Use(c, func() *float32 {
+			v := natural
+			return &v
+		})
+		sp := Glide(settle)
+		if !animate || natural >= *held {
+			*held = natural
+			sp.Instant = true
+			ui.AnimateFloat(c, natural, sp)
+			out = natural
+			return
+		}
+		cur := ui.AnimateFloat(c, natural, sp)
+		*held = cur
+		out = max(cur, natural)
+	})
+	return out
 }

@@ -23,6 +23,7 @@ func inCode(t *testing.T, before string) *page {
 // comes of it, at a line's start or within it, the backtick that closes
 // the code aside.
 func TestInlineCodeKeepsTypedSyntaxAsTyped(t *testing.T) {
+	t.Parallel()
 	for _, before := range []string{"", "q "} {
 		for _, typed := range []string{"$x", "$$", "*b*", "**b**", "_b_", "~~s~~", "## ", "- ", "> ", "1. ", "* "} {
 			p := inCode(t, before)
@@ -70,6 +71,7 @@ func holds(p *page, k doc.Kind) bool {
 // curly quote or full-width punctuation is made of them, while the prose
 // beside the code is still refined.
 func TestInlineCodeKeepsItsCharacters(t *testing.T) {
+	t.Parallel()
 	for _, typed := range []string{"a -- b", "w...", "it's", "中,好.", "---"} {
 		p := inCode(t, "q ")
 		p.typeText(typed)
@@ -85,6 +87,7 @@ func TestInlineCodeKeepsItsCharacters(t *testing.T) {
 // are code, as in a code block: in the code's middle, or with code turned
 // on at the caret.
 func TestPastingIntoInlineCodeKeepsTheCode(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("q `abcd`")
 	p.do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward})
@@ -99,6 +102,7 @@ func TestPastingIntoInlineCodeKeepsTheCode(t *testing.T) {
 // Tab's guide names the formula Tab would make over the text it makes it
 // of, and goes once the word is left or made.
 func TestTabsGuideNamesTheFormulaItMakes(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a $x")
 	g, ok := makingGuide(p)

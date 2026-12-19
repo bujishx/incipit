@@ -11,6 +11,7 @@ import (
 // The same conditions come to the same query, whatever order they were
 // taken in and whichever way they came in.
 func TestTheQueryIsItsConditionsInWhateverOrder(t *testing.T) {
+	t.Parallel()
 	one, _ := libraryState()
 	one.toggleValue(mustKey("updated"), "today")
 	one.toggleValue(mustKey("tag"), "work")
@@ -29,6 +30,7 @@ func TestTheQueryIsItsConditionsInWhateverOrder(t *testing.T) {
 // A key holding one value takes the new one in its place; a condition
 // there already, written again, is not taken twice.
 func TestAConditionIsTakenOnceAndOneValueInPlace(t *testing.T) {
+	t.Parallel()
 	state, _ := libraryState()
 	state.toggleValue(mustKey("updated"), "today")
 	state.toggleValue(mustKey("tag"), "work")
@@ -48,6 +50,7 @@ func TestAConditionIsTakenOnceAndOneValueInPlace(t *testing.T) {
 
 // A condition taken moves only the ribbons on its own side of the pill.
 func TestAConditionTakenLeavesTheOtherSideBe(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	state.Search()
 	settle(tester)
@@ -71,6 +74,7 @@ func TestAConditionTakenLeavesTheOtherSideBe(t *testing.T) {
 // A filter being written never reaches the field, whether or not anything
 // is offered for it.
 func TestAHalfWrittenFilterNeverReachesTheField(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	state.Search()
 	settle(tester)
@@ -86,6 +90,7 @@ func TestAHalfWrittenFilterNeverReachesTheField(t *testing.T) {
 
 // In two groups at once, the field is in neither alone.
 func TestTwoGroupsAreNoScope(t *testing.T) {
+	t.Parallel()
 	state, _ := libraryState()
 	for _, text := range []string{"$in:Inbox $in:Novel", "$in:Novel $in:Inbox"} {
 		if scope, _, browse := state.browsing(query.Parse(text)); scope != "" || browse {
@@ -97,6 +102,7 @@ func TestTwoGroupsAreNoScope(t *testing.T) {
 // Writing in an open key never asks the library again for what the
 // field already shows.
 func TestWritingInAKeyLeavesTheResultsBe(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	state.SetFieldQuery("chapter")
 	state.Search()
@@ -116,6 +122,7 @@ func TestWritingInAKeyLeavesTheResultsBe(t *testing.T) {
 // A task key is taken whole, bare, as a key that stands alone is; with
 // words written after it, it is a condition of its own, said as such.
 func TestATaskKeyIsTakenBareOrWithWords(t *testing.T) {
+	t.Parallel()
 	state, _ := libraryState()
 	state.takeKey("todo")
 	if want := []string{"$todo"}; !slices.Equal(state.field.conditions, want) || state.field.opened != nil {

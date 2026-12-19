@@ -79,6 +79,7 @@ func TestGraphemeClassUsesTheWholeCluster(t *testing.T) {
 // the whole text finds, over text mixing ASCII, CR LF, emoji sequences,
 // flags, combining marks, Hangul, CJK and inline node bytes.
 func TestGraphemeBoundariesAreFoundLocally(t *testing.T) {
+	t.Parallel()
 	parts := []string{"a", "b", " ", "\r", "\n", "\r\n", "é", "é", "👍🏽", "👩‍💻", "🇯🇵", "🇺", "한", "가", "中", "文", "!", "\x1a", "́", "‍", "\U0001F1EF"}
 	rng := rand.New(rand.NewPCG(3, 5))
 	for range 300 {

@@ -49,7 +49,7 @@ func (a *AppState) findQuery(text string) {
 		return
 	}
 	a.sought, a.seeking = a.Workspace.Front()
-	el.Editor.Do(find.Seek{Query: text}, time.Now())
+	el.Editor.Do(find.Seek{Query: text}, time.Time{})
 	a.refreshEditorChrome()
 }
 
@@ -63,7 +63,7 @@ func (a *AppState) findStep(forward bool) {
 	if !forward {
 		dir = vocab.Backward
 	}
-	el.Editor.Do(find.Step{Dir: dir}, time.Now())
+	el.Editor.Do(find.Step{Dir: dir}, time.Time{})
 	a.refreshEditorChrome()
 }
 
@@ -72,7 +72,7 @@ func (a *AppState) findStep(forward bool) {
 func (a *AppState) endFind() {
 	for _, session := range a.sessions {
 		for _, el := range session.columns {
-			el.Editor.Do(find.Seek{}, time.Now())
+			el.Editor.Do(find.Seek{}, time.Time{})
 		}
 	}
 	a.seeking = false

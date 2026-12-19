@@ -7,31 +7,37 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 func TestInlineNameSelectsUnicodeAndEndsOnSubmitEscapeOrBlur(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name   string
 		text   string
-		finish func(*ui.Tester) error
+		finish func(*shellTester) error
 		want   nameEditAction
 	}{
-		{"submit", "新", func(tester *ui.Tester) error { tester.Key(0, ui.KeyEnter); return nil }, nameCommit},
-		{"escape", "新", func(tester *ui.Tester) error { tester.Key(0, ui.KeyEscape); return nil }, nameCancel},
-		{"blur", "新", func(tester *ui.Tester) error { return tester.Click("Elsewhere") }, nameCommit},
-		{"empty", "", func(tester *ui.Tester) error { tester.Key(0, ui.KeyEnter); return nil }, nameCommit},
+		{"submit", "新", func(tester *shellTester) error { tester.Key(0, input.KeyEnter); return nil }, nameCommit},
+		{"escape", "新", func(tester *shellTester) error { tester.Key(0, input.KeyEscape); return nil }, nameCancel},
+		{"blur", "新", func(tester *shellTester) error { return tester.Click("Elsewhere") }, nameCommit},
+		{"empty", "", func(tester *shellTester) error { tester.Key(0, input.KeyEnter); return nil }, nameCommit},
+		{"outside-preserve-focus", "新", func(tester *shellTester) error { return tester.Click("Preserve") }, nameCommit},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			name := "章节 🚀"
 			action := nameContinue
-			tester := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Children(func() {
+			semantic := theme.DefaultSettings().Semantic()
+			tester := newShellTester(t, func(c *ui.Ctx) {
+				ui.Col(c).Body(func() {
 					if action == nameContinue {
-						input := ui.TextInputBase(c.Key("name"), &name).Label("Name")
-						action = inlineName(input)
+						_, action = inlineNameInput(c, semantic, "name", &name, text.Style{Size: 14}, semantic.Text.Default, "Name", true)
 					}
-					components.Button{Key: "elsewhere", Label: "Elsewhere"}.View(c, theme.DefaultSettings().Semantic())
+					components.Button{Key: "elsewhere", Label: "Elsewhere"}.View(c, semantic)
+					ui.Box(c).Size(ui.Px(80), ui.Px(24)).PreserveFocus().
+						Access(ui.Access{Role: input.RoleButton, Label: "Preserve", Actions: input.ActionPress})
 				})
 			}, 300, 100)
 			tester.Frame()
@@ -40,7 +46,7 @@ func TestInlineNameSelectsUnicodeAndEndsOnSubmitEscapeOrBlur(t *testing.T) {
 				t.Fatalf("initial action = %v", action)
 			}
 			if tt.text == "" {
-				tester.Key(0, ui.KeyBackspace)
+				tester.Key(0, input.KeyBackspace)
 			} else {
 				tester.Type(tt.text)
 			}
@@ -63,7 +69,7 @@ func TestSubgroupRowEntersInlineRenameAndCommits(t *testing.T) {
 	state, lib := nestedGroupState()
 	lib.desk = state
 	state.ShowField()
-	tester := ui.NewTester(state.View, 1260, 850)
+	tester := newShellTester(t, state.View, 1260, 850)
 	settle(tester)
 
 	if _, ok := tester.Find("Arc"); !ok {
@@ -78,7 +84,7 @@ func TestSubgroupRowEntersInlineRenameAndCommits(t *testing.T) {
 	}
 	tester.Type("Chapters")
 	tester.Frame()
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyEnter)
 	tester.Frame()
 
 	if state.field.renaming != "" {

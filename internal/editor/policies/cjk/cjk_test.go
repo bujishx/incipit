@@ -75,6 +75,7 @@ func (h *harness) want(text string) {
 }
 
 func TestCJKAndLatinSpacingWorksBothWays(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.typeText("中文English")
 	h.want("中文 English")
@@ -90,6 +91,7 @@ func TestCJKAndLatinSpacingWorksBothWays(t *testing.T) {
 
 // Spacing emits the insertion it made, not a replacement of the line.
 func TestSpacingEmitsTheInsertedSpace(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.typeText("中文")
 	pub := h.do(vocab.Input{Intent: vocab.Type{Text: "E"}})
@@ -106,6 +108,7 @@ func TestSpacingEmitsTheInsertedSpace(t *testing.T) {
 }
 
 func TestPunctuationTakesTheLinesScript(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.typeText("中文,English")
 	h.want("中文，English")
@@ -120,6 +123,7 @@ func TestPunctuationTakesTheLinesScript(t *testing.T) {
 }
 
 func TestDecimalsAndURLsAreExceptions(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.typeText("中文3.14")
 	h.want("中文 3.14")
@@ -134,24 +138,28 @@ func TestDecimalsAndURLsAreExceptions(t *testing.T) {
 }
 
 func TestIMECommitRunsTheRewrite(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.do(vocab.Input{Intent: vocab.Type{Text: "中文,English"}})
 	h.want("中文，English")
 }
 
 func TestNonTypingOriginsDoNotRun(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.do(vocab.Input{Intent: vocab.Paste{Text: "中文,English"}})
 	h.want("中文,English")
 }
 
 func TestOptionsCanBeOff(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, policy.Values{"cjk.punctuation": false, "cjk.spacing": false})
 	h.typeText("中文,English")
 	h.want("中文,English")
 }
 
 func TestScriptTriggerIsTypingAndIMEOnly(t *testing.T) {
+	t.Parallel()
 	prog, err := policy.Compile(policy.Manifest{Profile: profile.Profile,
 		Enabled: []*policy.Policy{core.Policy, Policy},
 		Strict:  true,
@@ -177,6 +185,7 @@ func TestScriptTriggerIsTypingAndIMEOnly(t *testing.T) {
 }
 
 func TestRewriteStaysInsideTheLineAroundInlineNodes(t *testing.T) {
+	t.Parallel()
 	marks := doc.NewInterner()
 	empty := marks.Empty()
 	formula := func(id doc.ID) *doc.Node {
@@ -214,6 +223,7 @@ func TestRewriteStaysInsideTheLineAroundInlineNodes(t *testing.T) {
 }
 
 func TestPunctuationUsesLocalScriptContext(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.typeText("Hello, world. 你好 hello, world! (test)")
 	h.want("Hello, world. 你好 hello, world! (test)")
@@ -232,6 +242,7 @@ func TestPunctuationUsesLocalScriptContext(t *testing.T) {
 }
 
 func TestLeadingDigitsDeferSpacingBeforeCJKAndCaretStaysBeforeAutoSpace(t *testing.T) {
+	t.Parallel()
 	// Leading digits at paragraph start before existing CJK do not insert a space yet.
 	h := newHarness(t, nil)
 	h.typeText("你好")

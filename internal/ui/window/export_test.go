@@ -2,11 +2,13 @@ package window
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,13 +19,14 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/pdf"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/sys/paths"
 )
 
 // A group exports as a folder of its sheets, its groups folders within,
 // each sheet read as it stands, open or not.
 func TestExportingAGroupWritesItsSheetsAndGroups(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -73,6 +76,7 @@ func TestExportingAGroupWritesItsSheetsAndGroups(t *testing.T) {
 // As PDF, an export typesets each sheet as its page reads, even one that
 // holds nothing.
 func TestAnExportTypesetsSheetsAsPDF(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -101,6 +105,7 @@ func TestAnExportTypesetsSheetsAsPDF(t *testing.T) {
 // A PDF is previewed as its pages, as many as it has, each drawn as it
 // shows; paper chosen lays them out anew.
 func TestAnExportPreviewsItsPages(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +124,7 @@ func TestAnExportPreviewsItsPages(t *testing.T) {
 	}
 	job.plan, job.shown = &plan, plan.Files[0].Path
 
-	tester := ui.NewTester(app.exportView, 880, 1200) // tall enough for a whole page
+	tester := newWindowTester(t, app.exportView, 880, 1200) // tall enough for a whole page
 	tester.Frame()
 	shown, ok := tester.Access(locales.ExportPage("1", "1"))
 	if !ok {
@@ -149,6 +154,7 @@ func TestAnExportPreviewsItsPages(t *testing.T) {
 }
 
 func TestExportPagesWakeRoutesThroughOnUI(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +167,7 @@ func TestExportPagesWakeRoutesThroughOnUI(t *testing.T) {
 	sheet := export.Sheet{Title: "Tide", Read: func() (*doc.Snapshot, error) { return snap, nil }}
 	job := &exportJob{name: "Tide", sheet: sheet, sheets: 1, dir: t.TempDir()}
 	app.exporting = job
-	f := export.File{Kind: export.KindSheet, Path: "Tide.pdf", Sheet: sheet, Pages: 1}
+	f := export.File{Kind: export.KindSheet, Path: "Tide.pdf", Pages: 1}
 	pages := app.exportPages(job, f)
 	// Requesting a page and dropping while closing exercises wake() via onUI under -race.
 	pages.page(0, 200)
@@ -172,6 +178,7 @@ func TestExportPagesWakeRoutesThroughOnUI(t *testing.T) {
 // A PDF is dark ink on white paper whatever the theme, or in the light or
 // the dark theme chosen, to its pages' edges.
 func TestAnExportIsInTheColorsChosen(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -219,11 +226,11 @@ func TestExportSummaryReflectsPDFModeAndDefaultDirFallback(t *testing.T) {
 	}
 
 	docs := t.TempDir()
-	mygo.App.SetPath(mygo.PathDesktop, filepath.Join(t.TempDir(), "no-desktop"))
-	mygo.App.SetPath(mygo.PathDocuments, docs)
+	paths.Set(paths.Desktop, filepath.Join(t.TempDir(), "no-desktop"))
+	paths.Set(paths.Documents, docs)
 	t.Cleanup(func() {
-		mygo.App.SetPath(mygo.PathDesktop, "")
-		mygo.App.SetPath(mygo.PathDocuments, "")
+		paths.Set(paths.Desktop, "")
+		paths.Set(paths.Documents, "")
 	})
 	if got := defaultExportDir(); got != docs {
 		t.Fatalf("defaultExportDir = %q, want fallback %q", got, docs)
@@ -231,6 +238,7 @@ func TestExportSummaryReflectsPDFModeAndDefaultDirFallback(t *testing.T) {
 }
 
 func TestExportViewBoundsWithLongFolderName(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +257,7 @@ func TestExportViewBoundsWithLongFolderName(t *testing.T) {
 		},
 	}
 
-	tester := ui.NewTester(app.exportView, 900, 620)
+	tester := newWindowTester(t, app.exportView, 900, 620)
 	tester.Frame()
 
 	place, ok := tester.Access(locales.ExportPlace())
@@ -262,5 +270,224 @@ func TestExportViewBoundsWithLongFolderName(t *testing.T) {
 	metaRect, ok := tester.Find(locales.SheetsCount(1))
 	if !ok || metaRect.X < 356 || metaRect.X+metaRect.W > 900-24 {
 		t.Fatalf("preview folder meta %+v (ok=%v) escaped preview panel", metaRect, ok)
+	}
+}
+
+func TestShownPathForWindowsKeepsNativePath(t *testing.T) {
+	t.Parallel()
+	winPath := `C:\Users\admini\Documents\Exports`
+	if got := shownPathFor(winPath, `C:\Users\admini`, "windows"); got != winPath {
+		t.Fatalf("windows shownPathFor = %q, want %q", got, winPath)
+	}
+}
+
+func TestExportWindowEnterRespectsFocusedCancelButton(t *testing.T) {
+	t.Parallel()
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	sheet := export.Sheet{Title: "Draft"}
+	plan, err := export.PlanSheet(dir, sheet, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := &exportJob{
+		name:   "Draft",
+		sheet:  sheet,
+		sheets: 1,
+		dir:    dir,
+		plan:   &plan,
+		shown:  plan.Files[0].Path,
+	}
+	app.exporting = job
+
+	tester := newWindowTester(t, app.exportView, 900, 620)
+	tester.Frame()
+
+	// Tab to the Cancel button, then press Enter: Cancel must handle Enter
+	// instead of exportView hijacking Enter to runExport.
+	focusedCancel := false
+	for range 20 {
+		tester.Key(0, input.KeyTab)
+		tester.Frame()
+		if tester.Focused(locales.Cancel()) {
+			focusedCancel = true
+			break
+		}
+	}
+	if !focusedCancel {
+		t.Fatalf("could not focus Cancel button via Tab")
+	}
+	tester.Key(0, input.KeyEnter)
+	tester.Frame()
+	if job.writing {
+		t.Fatal("pressing Enter on focused Cancel button launched export")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Draft.md")); err == nil {
+		t.Fatal("pressing Enter on focused Cancel button wrote Draft.md")
+	}
+}
+
+func TestExportDestinationPickerLaysOutHorizontallyWithoutOverlap(t *testing.T) {
+	t.Parallel()
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := profile.EmptyPage(1, 1, doc.NewInterner())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "Desktop")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sheet := export.Sheet{Title: "Draft", Read: func() (*doc.Snapshot, error) { return snap, nil }}
+	plan, err := export.PlanSheet(dir, sheet, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.exporting = &exportJob{
+		name:   "Draft",
+		sheet:  sheet,
+		sheets: 1,
+		dir:    dir,
+		plan:   &plan,
+		shown:  plan.Files[0].Path,
+	}
+
+	tester := newWindowTester(t, app.exportView, 900, 620)
+	tester.Frame()
+
+	tree := tester.tv.View().Dev().TreeSnapshot()
+	var btnID uint64
+	for _, n := range tree {
+		if n.Role == input.RoleButton && n.Label == locales.ExportPlace() {
+			btnID = uint64(n.ID)
+			break
+		}
+	}
+	if btnID == 0 {
+		t.Fatalf("Export destination picker button (%q) not found", locales.ExportPlace())
+	}
+	var children []struct {
+		kind string
+		x, w float64
+	}
+	for _, n := range tree {
+		if uint64(n.Parent) == btnID && n.Bounds.W > 0 {
+			children = append(children, struct {
+				kind string
+				x, w float64
+			}{kind: n.Kind, x: n.Bounds.X, w: n.Bounds.W})
+		}
+	}
+	if len(children) != 3 {
+		t.Fatalf("expected 3 children (folder icon, label, chevron) in destination picker, got %d: %+v", len(children), children)
+	}
+	if children[0].x+children[0].w > children[1].x {
+		t.Fatalf("folder icon (%+v) overlaps folder label (%+v)", children[0], children[1])
+	}
+	if children[1].x+children[1].w > children[2].x {
+		t.Fatalf("folder label (%+v) overlaps chevron icon (%+v)", children[1], children[2])
+	}
+}
+
+func TestExportPreviewPagesDoesNotCullPage2WhenScrolled(t *testing.T) {
+	t.Parallel()
+	app := openNotebookApp(t, t.TempDir())
+	app.exportPDF = true
+
+	// Build a multi-page sheet (~2+ PDF pages) so scrolling past page 1 brings page 2 into view.
+	var sb strings.Builder
+	for i := range 90 {
+		fmt.Fprintf(&sb, "Paragraph %d: The quick brown fox jumps over the lazy dog across several lines of body copy to force multiple pages in the PDF preview. ", i+1)
+	}
+	typeIntoActivePage(t, app, sb.String())
+	session, _, ok := app.activeSession()
+	if !ok {
+		t.Fatal("active session not found")
+	}
+	sheet := app.exportSheet(session)
+	dir := t.TempDir()
+	plan, err := export.PlanSheet(dir, sheet, nil, app.exportTypeset())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Files) == 0 || plan.Files[0].Pages < 2 {
+		t.Fatalf("expected multi-page PDF plan, got %+v", plan.Files)
+	}
+	app.exporting = &exportJob{
+		name:   "MultiPage",
+		sheet:  sheet,
+		sheets: 1,
+		dir:    dir,
+		plan:   &plan,
+		shown:  plan.Files[0].Path,
+	}
+	defer app.exporting.dropPages()
+
+	tester := newWindowTester(t, app.exportView, 900, 620)
+	tester.Frame()
+
+	// Wait for page 1 async layout+rasterization to finish.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		tester.Frame()
+		if app.exporting.pages != nil {
+			app.exporting.pages.mu.Lock()
+			_, haveP0 := app.exporting.pages.drawn[0]
+			app.exporting.pages.mu.Unlock()
+			if haveP0 {
+				break
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// Page 2 starts below the fold and must stay culled before scrolling.
+	app.exporting.pages.mu.Lock()
+	_, p1BeforeScroll := app.exporting.pages.drawn[1]
+	_, p1WantedBeforeScroll := app.exporting.pages.wanted[1]
+	app.exporting.pages.mu.Unlock()
+	if p1BeforeScroll || p1WantedBeforeScroll {
+		t.Fatal("page 2 was unexpectedly requested before scrolling into view")
+	}
+
+	// Scroll preview down well past page 1's height so page 2 is in the viewport
+	// and scrollY > pageBox.Visible.H (the exact condition that previously culled page 2).
+	var previewX, previewY float64
+	for _, n := range tester.tv.View().Dev().TreeSnapshot() {
+		if n.Role == input.RoleImage && n.Bounds.W > 100 && n.Bounds.H > 100 {
+			previewX = n.Bounds.X + n.Bounds.W/2
+			previewY = n.Bounds.Y + min(n.Bounds.H/2, 120)
+			break
+		}
+	}
+	if previewX == 0 {
+		t.Fatal("PDF preview page 1 box not found")
+	}
+	for range 12 {
+		tester.tv.Scroll(previewX, previewY, 0, 120)
+		tester.Frame()
+	}
+
+	// Page 2 (index 1) must be requested and rasterized instead of wrongly culled.
+	deadline = time.Now().Add(5 * time.Second)
+	haveP1 := false
+	for time.Now().Before(deadline) {
+		tester.Frame()
+		app.exporting.pages.mu.Lock()
+		_, haveP1 = app.exporting.pages.drawn[1]
+		app.exporting.pages.mu.Unlock()
+		if haveP1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !haveP1 {
+		t.Fatal("page 2 (index 1) was never requested/rasterized after scrolling past page 1 (wrongly culled)")
 	}
 }

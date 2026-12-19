@@ -1,11 +1,9 @@
 package clipboard
 
 import (
-	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 
+	"github.com/caelyreth/incipit/internal/app/markdown"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
@@ -34,7 +32,7 @@ func PictureText(text string, accept func(path string) bool) ([]Line, bool) {
 	for i, l := range lines {
 		out[i].Text = l
 		if alt, source, ok := markdownPicture(strings.TrimSpace(l)); ok {
-			if path, ok := localFile(source); ok && accept != nil && accept(path) {
+			if path, ok := markdown.LocalFile(source); ok && accept != nil && accept(path) {
 				out[i].Path, out[i].Alt, found = path, alt, true
 			}
 		}
@@ -68,27 +66,6 @@ func markdownPicture(l string) (alt, source string, ok bool) {
 		return "", "", false
 	}
 	return strings.TrimSpace(alt), source, source != ""
-}
-
-// localFile is the file source names on this computer, if it names one.
-func localFile(source string) (string, bool) {
-	switch {
-	case strings.HasPrefix(source, "file://"):
-		u, err := url.Parse(source)
-		if err != nil || (u.Host != "" && u.Host != "localhost") {
-			return "", false
-		}
-		return filepath.FromSlash(u.Path), u.Path != ""
-	case strings.HasPrefix(source, "~/"):
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", false
-		}
-		return filepath.Join(home, source[2:]), true
-	case filepath.IsAbs(source):
-		return source, true
-	}
-	return "", false
 }
 
 // PictureSlice is lines as a slice, each picture kept (by lines' order)

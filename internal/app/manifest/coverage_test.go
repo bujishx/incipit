@@ -52,6 +52,7 @@ var basicIntents = map[string]vocab.Intent{
 }
 
 func TestBasicIntentsHaveAnOutcomeInEveryBlock(t *testing.T) {
+	t.Parallel()
 	for _, reveal := range reveals {
 		for name, build := range blockPages {
 			// Each place the caret stands in the block: the stops from its
@@ -100,6 +101,7 @@ func TestBasicIntentsHaveAnOutcomeInEveryBlock(t *testing.T) {
 // Every published state after a basic intent keeps the caret on a stop
 // whose bound is a position in the document.
 func TestBasicIntentsLeaveTheCaretOnABound(t *testing.T) {
+	t.Parallel()
 	for name, build := range blockPages {
 		for iname, in := range basicIntents {
 			t.Run(fmt.Sprint(name, "/", iname), func(t *testing.T) {

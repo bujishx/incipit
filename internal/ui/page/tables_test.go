@@ -8,7 +8,9 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // tablePage is a page with a paragraph over a table of rows by columns,
@@ -84,6 +86,7 @@ func vertically(t *testing.T, el *Element, up bool) doc.Caret {
 // own lines first: a short cell beside a tall one goes to the row below,
 // not to its neighbour's next line.
 func TestVerticalMotionWalksTheGridsRows(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("wrapping words ", 30)
 	el, table := tablePage(t, 3, 2, "a", "b", "c", long, "e", "f")
 	u := table()
@@ -105,6 +108,7 @@ func TestVerticalMotionWalksTheGridsRows(t *testing.T) {
 // that cell; past what a scrolled table shows, a point is read at its
 // edge.
 func TestClicksInACellsRoomLandInIt(t *testing.T) {
+	t.Parallel()
 	el, table := tablePage(t, 2, 2, "a", "b", "c", "d")
 	u := table()
 	t1 := u.table
@@ -127,6 +131,7 @@ func TestClicksInACellsRoomLandInIt(t *testing.T) {
 // a table asking more wraps, spreads into the margins, and past them
 // scrolls across within what it shows.
 func TestColumnsTakeTheirRoom(t *testing.T) {
+	t.Parallel()
 	m := newElement(t).Editor.metrics
 	el, table := tablePage(t, 1, 2, "a", "b")
 	u := table()
@@ -160,6 +165,7 @@ func TestColumnsTakeTheirRoom(t *testing.T) {
 // The wheel turned sideways over a table scrolls it, as far as it
 // overflows, and moving into a cell it hides glides it into view.
 func TestAWideTableScrollsAcross(t *testing.T) {
+	t.Parallel()
 	var cells []string
 	for range 10 {
 		cells = append(cells, "Superlongwordthatneverbreaks")
@@ -183,8 +189,7 @@ func TestAWideTableScrollsAcross(t *testing.T) {
 	}
 	u = table()
 	cellX := u.surfaces[0].x
-	el.pointer = ui.Point{X: el.column + u.box.X + 20, Y: el.Top + u.y + 10}
-	el.handle(ui.InputEvent{Kind: ui.InputScroll, DX: 150, Precise: true, Time: time.Unix(9100, 0)}, ui.Services{})
+	sendScroll(el, el.column+u.box.X+20, el.Top+u.y+10, 150, 0, true, time.Unix(9100, 0))
 	if s := table().table.Scroll(); s != 150 {
 		t.Fatalf("a sideways scroll moved the table to %v", s)
 	}
@@ -199,6 +204,7 @@ func TestAWideTableScrollsAcross(t *testing.T) {
 
 // A cell range fills its cells, an empty one as much as one with text.
 func TestACellRangeFillsItsCells(t *testing.T) {
+	t.Parallel()
 	el, table := tablePage(t, 2, 2, "a", "b", "c", "")
 	u := table()
 	el.Editor.Do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward, Extend: true}, time.Unix(6000, 0))
@@ -207,7 +213,7 @@ func TestACellRangeFillsItsCells(t *testing.T) {
 		t.Fatalf("selection %+v, want a cell range", s)
 	}
 	u = table()
-	var boxes []ui.Rect
+	var boxes []text.Rect
 	for _, pt := range el.Editor.deco.Paints {
 		if pt.Group != vocab.GroupSelection {
 			continue
@@ -234,12 +240,13 @@ func TestACellRangeFillsItsCells(t *testing.T) {
 }
 
 func TestWideTableKeyboardCellSelectionRevealsHeadColumn(t *testing.T) {
+	t.Parallel()
 	var cells []string
 	for range 10 {
 		cells = append(cells, "Superlongwordthatneverbreaks")
 	}
 	el, tbl := tablePage(t, 1, 10, cells...)
-	tt := ui.NewTester(el.View, 900, 420)
+	tt := newTester(t, el.View, 900, 420)
 	el.Focus()
 	tt.Frame()
 	tt.Advance(time.Second)
@@ -250,7 +257,7 @@ func TestWideTableKeyboardCellSelectionRevealsHeadColumn(t *testing.T) {
 		t.Fatalf("initial table scroll = %v, want > 0", initial)
 	}
 	for range 36 {
-		el.handle(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyLeft, Mods: ui.Shift, Time: tt.Now()}, ui.Services{})
+		sendKey(el, input.ModShift, input.KeyLeft, tt.Now())
 		tt.Frame()
 		tt.Advance(30 * time.Millisecond)
 	}
@@ -271,12 +278,13 @@ func TestWideTableKeyboardCellSelectionRevealsHeadColumn(t *testing.T) {
 }
 
 func TestWideTableDragSelectionPastEdgeScrollsAcross(t *testing.T) {
+	t.Parallel()
 	var cells []string
 	for range 10 {
 		cells = append(cells, "Superlongwordthatneverbreaks")
 	}
 	el, tbl := tablePage(t, 1, 10, cells...)
-	tt := ui.NewTester(el.View, 900, 420)
+	tt := newTester(t, el.View, 900, 420)
 	el.Focus()
 	tt.Frame()
 	tt.Advance(time.Second)
@@ -291,13 +299,13 @@ func TestWideTableDragSelectionPastEdgeScrollsAcross(t *testing.T) {
 	xRight := el.column + u.x + u.box.X + u.box.W - 30
 	xPastLeft := el.column + u.x + u.box.X - 60
 
-	el.handle(ui.InputEvent{Kind: ui.InputPointerDown, Button: 0, X: xRight, Y: yCell, Clicks: 1, Time: tt.Now()}, ui.Services{})
-	el.handle(ui.InputEvent{Kind: ui.InputPointerMove, X: xPastLeft, Y: yCell, Time: tt.Now()}, ui.Services{})
+	sendPointer(el, ui.EventPointerDown, 0, xRight, yCell, 1, 0, tt.Now())
+	sendPointer(el, ui.EventPointerMove, 0, xPastLeft, yCell, 0, 0, tt.Now())
 	tt.Frame()
 	for range 80 {
 		tt.Advance(25 * time.Millisecond)
 	}
-	el.handle(ui.InputEvent{Kind: ui.InputPointerUp, Button: 0, X: xPastLeft, Y: yCell, Time: tt.Now()}, ui.Services{})
+	sendPointer(el, ui.EventPointerUp, 0, xPastLeft, yCell, 0, 0, tt.Now())
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -315,6 +323,7 @@ func TestWideTableDragSelectionPastEdgeScrollsAcross(t *testing.T) {
 // the table with a normal text caret (not a table-wide object stand-in),
 // closes on confirm, and reopens for editing when clicked again.
 func TestInlineFormulaInTableCellOpensCardAndReopensOnClick(t *testing.T) {
+	t.Parallel()
 	el, tbl := tablePage(t, 2, 2, "a", "b", "c", "")
 	typeText(el, "$x^2\t")
 
@@ -360,7 +369,7 @@ func TestInlineFormulaInTableCellOpensCardAndReopensOnClick(t *testing.T) {
 	}
 
 	// Click the confirmed formula box in cell (1, 1): selects it and reopens the card.
-	var box ui.Rect
+	var box text.Rect
 	foundBox := false
 	for i, sg := range owner.segs {
 		if sg.kind == segBox && sg.node != nil && sg.node.ID() == card.anchor {
@@ -403,6 +412,7 @@ func TestInlineFormulaInTableCellOpensCardAndReopensOnClick(t *testing.T) {
 // Vertical motion across a table row holding a confirmed formula skips its
 // closed card and lands in the row below.
 func TestVerticalMotionSkipsClosedFormulaCardInTable(t *testing.T) {
+	t.Parallel()
 	el, tbl := tablePage(t, 2, 2, "", "b", "c", "d")
 	u := tbl()
 	moveTo(t, el, u, doc.CellCoord{Row: 0, Column: 0})

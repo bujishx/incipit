@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 const (
@@ -18,19 +18,22 @@ const (
 )
 
 // window shows center's notices as the app's window does.
-func noticeTester(center *NoticeCenter) *ui.Tester {
-	semantic := theme.DefaultSettings().Semantic()
-	tester := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.DefaultSettings().MyGoTheme())
-		center.View(c, semantic, false, footer)
+func noticeTester(t testing.TB, center *NoticeCenter) *windowTester {
+	settings := theme.DefaultSettings()
+	semantic := settings.Semantic()
+	tester := newWindowTester(t, func(c *ui.Ctx) {
+		theme.Provide(c, settings, semantic, func() {
+			center.View(c, semantic, false, footer)
+		})
 	}, windowWidth, windowHeight)
 	tester.Frame()
 	return tester
 }
 
 func TestANoticeAboutTheSameTakesThePlaceOfTheLast(t *testing.T) {
+	t.Parallel()
 	center := &NoticeCenter{}
-	tester := noticeTester(center)
+	tester := noticeTester(t, center)
 	center.Report("Couldn't move the page", errors.New("first"))
 	center.Report("Couldn't move the page", errors.New("second"))
 	center.Post(Notice{ID: "save", Kind: NoticeError, Title: "Saving failed"})
@@ -47,8 +50,9 @@ func TestANoticeAboutTheSameTakesThePlaceOfTheLast(t *testing.T) {
 }
 
 func TestReportSaysWhatFailedAndWhy(t *testing.T) {
+	t.Parallel()
 	center := &NoticeCenter{}
-	tester := noticeTester(center)
+	tester := noticeTester(t, center)
 	center.Report("Couldn't open the page", nil)
 	tester.Frame()
 	if tester.HasText("Couldn't open the page") {
@@ -62,8 +66,9 @@ func TestReportSaysWhatFailedAndWhy(t *testing.T) {
 }
 
 func TestDismissClosesOnlyItsNotice(t *testing.T) {
+	t.Parallel()
 	center := &NoticeCenter{}
-	tester := noticeTester(center)
+	tester := noticeTester(t, center)
 	center.Post(Notice{ID: "save", Sticky: true, Title: "Saving failed"})
 	center.Post(Notice{Title: "Moved"})
 	center.Dismiss("")
@@ -76,8 +81,9 @@ func TestDismissClosesOnlyItsNotice(t *testing.T) {
 }
 
 func TestTheActionRunsAndCloses(t *testing.T) {
+	t.Parallel()
 	center := &NoticeCenter{}
-	tester := noticeTester(center)
+	tester := noticeTester(t, center)
 	ran := 0
 	center.Post(Notice{Kind: NoticeError, Title: "Saving failed", Sticky: true,
 		Action: "Retry now", OnAction: func() { ran++ }})
@@ -92,8 +98,9 @@ func TestTheActionRunsAndCloses(t *testing.T) {
 }
 
 func TestCloseClosesTheNotice(t *testing.T) {
+	t.Parallel()
 	center := &NoticeCenter{}
-	tester := noticeTester(center)
+	tester := noticeTester(t, center)
 	center.Post(Notice{Title: "Moved", Sticky: true})
 	tester.Frame()
 	if err := tester.Click("Close"); err != nil {
@@ -106,8 +113,9 @@ func TestCloseClosesTheNotice(t *testing.T) {
 }
 
 func TestNoticesGoInTheirTimeAndStickyOnesStay(t *testing.T) {
+	t.Parallel()
 	center := &NoticeCenter{}
-	tester := noticeTester(center)
+	tester := noticeTester(t, center)
 	center.Post(Notice{Kind: NoticeSuccess, Title: "All changes saved"})
 	center.Post(Notice{Kind: NoticeError, Title: "Couldn't move the page"})
 	center.Post(Notice{Kind: NoticeError, Title: "Saving failed", Sticky: true})
@@ -123,10 +131,11 @@ func TestNoticesGoInTheirTimeAndStickyOnesStay(t *testing.T) {
 }
 
 func TestPostingFromAnyGoroutineWakesTheWindow(t *testing.T) {
+	t.Parallel()
 	center := &NoticeCenter{}
 	var woken atomic.Int32
 	center.SetWake(func() { woken.Add(1) })
-	tester := noticeTester(center)
+	tester := noticeTester(t, center)
 	var group sync.WaitGroup
 	for range 8 {
 		group.Go(func() { center.Post(Notice{Title: "Moved"}) })
@@ -139,6 +148,7 @@ func TestPostingFromAnyGoroutineWakesTheWindow(t *testing.T) {
 }
 
 func TestEveryKindHasItsLook(t *testing.T) {
+	t.Parallel()
 	semantic := theme.DefaultSettings().Semantic()
 	icons, colors := map[string]bool{}, map[ui.Color]bool{}
 	for _, kind := range []NoticeKind{NoticeInfo, NoticeSuccess, NoticeWarning, NoticeError} {
@@ -150,5 +160,42 @@ func TestEveryKindHasItsLook(t *testing.T) {
 	}
 	if len(icons) != 4 || len(colors) != 4 {
 		t.Fatalf("kinds share a look: %v icons, %v colors", len(icons), len(colors))
+	}
+}
+
+func TestANoticePostedAfterIdleShowsForItsFullTime(t *testing.T) {
+	t.Parallel()
+	center := &NoticeCenter{}
+	tester := noticeTester(t, center)
+	tester.Advance(30 * time.Second)
+	center.Post(Notice{Kind: NoticeInfo, Title: "Back from idle"})
+	tester.Frame()
+	if !tester.HasText("Back from idle") {
+		t.Fatalf("notice posted after idle was swallowed immediately: %v", tester.Texts())
+	}
+	tester.Advance(2 * time.Second)
+	if !tester.HasText("Back from idle") {
+		t.Fatalf("notice expired prematurely after 2s: %v", tester.Texts())
+	}
+	tester.Advance(4 * time.Second)
+	if tester.HasText("Back from idle") {
+		t.Fatalf("notice did not expire after full duration: %v", tester.Texts())
+	}
+}
+
+func TestWakeAndOnUIWhileClosingNeverBlock(t *testing.T) {
+	t.Parallel()
+	var a AppState
+	a.closing.Store(true)
+	done := make(chan struct{})
+	go func() {
+		a.wake()
+		a.onUI(func() {})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("wake/onUI blocked while App is closing")
 	}
 }

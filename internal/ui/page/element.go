@@ -2,6 +2,7 @@ package page
 
 import (
 	"math"
+	"runtime"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
@@ -14,8 +15,12 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/motion"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/sys/menu"
+	"ekesti.dev/etch/sys/transfer"
+	"ekesti.dev/etch/ui"
 )
 
 // CaretMotion controls how the page's text caret moves between positions.
@@ -72,6 +77,11 @@ type Element struct {
 	// OnScroll, when set, is called when a paint frame advances the scroll
 	// offset; returning true requests a view rebuild.
 	OnScroll func() bool
+	// Inactive disables focusing and caret breathing while the page is offscreen.
+	Inactive bool
+	// ReduceMotion, when set, augments the OS reduced-motion preference so
+	// in-app motion controls disable page animations and caret breathing.
+	ReduceMotion func() bool
 
 	cachedTheme   theme.Theme
 	cachedPresent present.Theme
@@ -102,16 +112,10 @@ type Element struct {
 	ranged   [2]float32
 	astray   bool
 	edges    components.EdgeFade
-	viewport ui.Rect
+	viewport text.Rect
 	windowW  float32
 	windowH  float32 // fallback size from c.Size() before first Draw
 	column   float32 // the column's left, in the element
-	// textX is where the page's text last painted, and textPainted whether
-	// it has; textMoving tells that it moved sideways or is scrolling, so
-	// its fractional origin is carried by a transform while it moves.
-	textX       float32
-	textPainted bool
-	textMoving  bool
 	// drag is the press the page holds until it lets go: a control's or
 	// the text's (controls.go). menuChosen is whether a secondary click
 	// readied the menu since the last press or key, menuOffers whether it
@@ -167,6 +171,7 @@ type Element struct {
 	shownUnits       []shownUnit
 	shownSurfacesBuf []shownSurface
 	spanColors       []ui.Color
+	colorSpans       []ui.TextColorSpan
 	dialectPills     [2]dialectPillCache
 	// rooms spring each unit's height as a surface in it opens and
 	// closes, stepped as the page is painted at paintNow; roomsMoving asks
@@ -203,25 +208,66 @@ type Element struct {
 	// pointer is where the pointer last was, in the element, pointerIn
 	// whether it is over the page, and near the unit it is by (controls.go);
 	// focused is whether the page had the keys when last painted.
-	pointer   ui.Point
+	pointer   components.PtF
 	pointerIn bool
 	near      doc.ID
+	cursor    input.Cursor
 	focused   bool
 	// drop is the line showing where pictures dragged over the page go,
 	// and dropAt the place they would.
 	drop   dropLine
 	dropAt *doc.Caret
+
+	textSystem   *text.System
+	images       ImageStore
+	scale        float32
+	rev          *ui.State[uint64]
+	nowFn        func() time.Time
+	contentRef   *ui.Ref
+	worldBounds  text.Rect
+	canLookUp    bool
+	reduceMotion bool
+	animating    bool
+	caretMoving  bool
 }
 
 // NewElement is an element over ed.
 func NewElement(ed *Editor) *Element {
-	el := &Element{Editor: ed, focusPending: true}
+	el := &Element{Editor: ed, focusPending: true, rev: ui.NewState[uint64](0)}
 	el.client = &client{el: el}
 	return el
 }
 
+func (el *Element) wake() {
+	if el != nil && el.rev != nil {
+		el.rev.Touch()
+	}
+}
+
+func (el *Element) reduceMotionActive() bool {
+	return el.reduceMotion || (el.ReduceMotion != nil && el.ReduceMotion())
+}
+
 // Focus gives the page the keyboard focus in the next frame.
-func (el *Element) Focus() { el.focusPending = true }
+func (el *Element) Focus() {
+	if el == nil {
+		return
+	}
+	el.focusPending = true
+	el.wake()
+}
+
+// SetTextSystem binds sys to the element and its editor so off-tree elements
+// (such as ShowcaseStage) share the host runtime font atlas.
+func (el *Element) SetTextSystem(sys *text.System) {
+	if el == nil {
+		return
+	}
+	el.textSystem = sys
+	if el.Editor != nil {
+		el.Editor.SetTextSystem(sys)
+	}
+}
 
 func (el *Element) metrics(width float32) Metrics {
 	col := el.Prose.Measure(width)
@@ -317,10 +363,27 @@ func (el *Element) Still(width float32) (float32, float32) {
 
 // PaintStill draws the page Still laid out into r, the caret shown and
 // moving as on a page being written.
-func (el *Element) PaintStill(p *ui.Painter, r ui.Rect) {
+func (el *Element) PaintStill(p components.VectorPainter, r text.Rect) {
+	var now time.Time
+	if tp, ok := p.(interface{ Now() time.Duration }); ok && tp.Now() > 0 {
+		now = time.Unix(0, 0).Add(tp.Now())
+	}
+	el.PaintStillAt(p, r, now)
+}
+
+// PaintStillAt draws the page Still laid out into r at frame clock now.
+func (el *Element) PaintStillAt(p components.VectorPainter, r text.Rect, now time.Time) {
 	el.viewport = r
+	if !now.IsZero() {
+		el.frameNow = now
+	}
 	el.paint(p, r, true)
 	el.paintCaretInView(p, r, true)
+}
+
+// Animating reports whether the element's last paint had active motion (caret glide, rooms, scroll, or transitions).
+func (el *Element) Animating() bool {
+	return el != nil && (el.animating || el.caretMoving)
 }
 
 // followPointer has the objects follow the pointer, c timing what waits
@@ -347,132 +410,436 @@ func (el *Element) textSize() (float32, float32) {
 	return w, pl.height
 }
 
+type ctxClock struct {
+	c     *ui.Ctx
+	delay time.Duration
+}
+
+func (cl *ctxClock) Now() time.Time { return time.Unix(0, 0).Add(cl.c.Now()) }
+
+func (cl *ctxClock) After(d time.Duration) {
+	if d > 0 && (cl.delay == 0 || d < cl.delay) {
+		cl.delay = d
+	}
+}
+
+func (el *Element) now() time.Time {
+	if el.nowFn != nil && !el.still {
+		return el.nowFn()
+	}
+	if !el.frameNow.IsZero() {
+		return el.frameNow
+	}
+	if el.Editor != nil {
+		return el.Editor.now()
+	}
+	return time.Now()
+}
+
+func (el *Element) viewFrameNow() time.Time {
+	return el.now()
+}
+
 // View builds the element.
-func (el *Element) View(c *ui.Context) {
+func (el *Element) View(c *ui.Ctx) {
 	ed := el.Editor
 	if ed == nil {
 		return
 	}
-	services := c.Services()
-	ed.setWake(services.Invalidate)
-	ed.clock = services.Now
-	el.assistive = c.AssistiveTechnology()
-	el.windowW, el.windowH = c.Size()
-	ed.Due(c.Now())
-	el.frameNow = c.Now()
+	if el.rev == nil {
+		el.rev = ui.Use(c, func() *ui.State[uint64] { return ui.NewState[uint64](0) })
+	}
+	_ = el.rev.Get(c)
+	ed.inView++
+	defer func() { ed.inView-- }()
+	if sys := c.TextSystem(); sys != nil {
+		el.textSystem = sys
+		ed.SetTextSystem(sys)
+	}
+	el.images = c.Resources()
+	el.scale = c.Scale()
+	nowFn := func() time.Time { return time.Unix(0, 0).Add(c.Now()) }
+	el.nowFn = nowFn
+	el.reduceMotion = c.Env().Preferences.ReduceMotion
+	el.animate = !el.reduceMotionActive()
+	el.canLookUp = c.CanShowDefinition()
+	ed.setWake(el.wake)
+	ed.clock = nowFn
+	now := nowFn()
+	if el.builds == 0 && !ed.active.IsZero() && ed.active.After(now) {
+		ed.active = now
+	}
+	el.assistive = c.Env().AccessibilityOn
+	vp := c.Viewport()
+	el.windowW, el.windowH = float32(vp.W), float32(vp.H)
+	ed.Due(now)
+	el.frameNow = now
 	pl := el.relayout()
-	el.follow(pl, c.Now())
+	el.follow(pl, now)
 	el.builds++
 	build := el.builds
-	ui.Column(c).Key("page-surface").Fill().Role(ui.RoleNone).Children(func() {
-		box := ui.Box(c).Key("page-editor").Fill().FocusRing(false).
-			Role(ui.RoleTextField).Label(locales.Page()).Value(el.fieldValue()).Focusable()
-		// While the tools read the keys, the page takes their text itself,
-		// with no input method composing it (toolKey, toolText).
-		if el.tools.keyed() {
-			box.HandleTextInput(nil).InputMethod(false)
-		} else {
-			box.HandleTextInput(el.client)
-		}
-		if el.focusPending {
-			box.Focus(ui.FocusOptions{PreventScroll: true})
-			el.focusPending = false
-		}
-		services := c.Services()
-		ed.clock = services.Now
-		if el.Pictures != nil {
-			el.Pictures.Wake = services.Invalidate
-		}
-		el.takeDrops(box)
-		// The objects' controls follow the pointer; what they open moves
-		// at the paint's time (step).
-		el.pointerIn = box.Hovered()
-		el.near = el.nearAt(el.toPage(el.pointer.X, el.pointer.Y))
-		el.followPointer(c)
-		if cursor, ok := el.cursorAt(el.toPage(el.pointer.X, el.pointer.Y)); ok {
-			box.Cursor(cursor)
-		}
-		box.ContextMenu(func(m *ui.Menu) { el.contextMenu(m, services) })
-		el.showLookUp(services, box.Bounds())
-		// The paint reads what the build knew, never the build's elements:
-		// a container leaving keeps painting what it held after the frames
-		// that built it, as a pane fading out. Such a paint draws the page
-		// only while it was built nowhere since and still has its view; it
-		// never lays the page out again for its own size.
-		focused := box.Focused()
-		if !focused && el.wasFocused {
-			ed.cancelPredict()
-			if ed.deco.Suggestion != nil {
-				ed.Glance(vocab.Input{Intent: profile.SetSuggestion{}, At: services.Now()})
-				pl = el.relayout()
-			}
-		}
-		el.wasFocused = focused
-		box.HandleInput(func(ev ui.InputEvent) bool { return el.handle(ev, services) }).
-			TextCaret(el.caretInElement()).
-			Children(func() {
-				ui.Box(c).Key("page-content").Fill().Role(ui.RoleNone).Background(el.Theme.Surface.Page).
-					Draw(func(p *ui.Painter, r ui.Rect) {
-						if build != el.builds || ed.closed {
-							return
-						}
-						if r.W != el.viewport.W || r.H != el.viewport.H {
-							el.viewport = r
-							el.relayout()
-							services.Invalidate()
-						}
-						el.viewport = r
-						prevScroll := el.scroll
-						el.paint(p, r, focused)
-						if el.tools.shown && (el.viewMoving || el.acrossMoving) {
-							// The selection's tools are placed as the view
-							// is built: while the page moves under them, a
-							// frame that only paints would leave them where
-							// it stood.
-							services.Invalidate()
-						} else if el.OnScroll != nil && el.scroll != prevScroll && el.OnScroll() {
-							services.Invalidate()
-						}
-					})
-			}).DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if build != el.builds || ed.closed {
+	clk := &ctxClock{c: c}
+	focused := false
+	contentRef := ui.UseRef(c)
+	caretRef := ui.UseRef(c)
+	el.contentRef = contentRef
+	ui.ZStack(c).Fill().Body(func() {
+		el.Pictures.SetWakeIfNil(el.wake)
+		reqFrame := el.wake
+		reqScrollDraw := func() {
+			if el.tools.shown || el.tags.open() {
+				el.wake()
 				return
 			}
-			el.paintCaretInView(p, r, focused)
-			el.paintEdges(p, r)
+			contentRef.RequestDraw()
+			caretRef.RequestDraw()
+		}
+		nonFocusable := false
+		components.AttachContextMenu(c, el.Theme, locales.Page(), func(m *components.Menu) {
+			el.contextMenu(m, el.canLookUp)
+		}, func(innerC *ui.Ctx, target ui.Handle) {
+			target.Fill().Body(func() {
+				editorRef := ui.UseRef(innerC)
+				box := ui.Box(innerC).Ref(editorRef).Fill().
+					Access(ui.Access{Role: input.RoleTextField, Label: locales.Page(), Value: el.fieldValue()}).
+					Bg(el.Theme.Surface.Page)
+				if el.Inactive {
+					el.focusPending = false
+					focused = false
+				} else {
+					box = box.Focusable()
+					focused = editorRef.IsFocused()
+					if !focused && el.focusPending {
+						editorRef.Focus(ui.FocusOpts{PreventScroll: true})
+						el.focusPending = false
+						focused = true
+					} else if el.focusPending {
+						el.focusPending = false
+					}
+				}
+				if !focused && el.wasFocused {
+					ed.cancelPredict()
+					if ed.deco.Suggestion != nil {
+						ed.Glance(vocab.Input{Intent: profile.SetSuggestion{}, At: time.Unix(0, 0).Add(innerC.Now())})
+						pl = el.relayout()
+					}
+				}
+				el.wasFocused = focused
+				if !el.Inactive {
+					// While the tools read the keys, the page takes their text itself,
+					// with no input method composing it (toolKey, toolText).
+					if el.tools.keyed() {
+						box = box.TextInput(ui.TextInputOpts{
+							Purpose:       input.TextPurposeMultiline,
+							NoInputMethod: true,
+						})
+					} else {
+						box = box.TextInput(ui.TextInputOpts{
+							Client:  el.client,
+							Purpose: input.TextPurposeMultiline,
+						})
+					}
+					box = box.OnFocus(func(bool) {
+						reqFrame()
+					}).OnBlur(func() {
+						reqFrame()
+					})
+				}
+				el.takeDrops(box)
+				// The objects' controls follow the pointer; what they open moves
+				// at the paint's time (step).
+				el.near = el.nearAt(el.toPage(el.pointer.X, el.pointer.Y))
+				el.followPointer(clk)
+				var cur input.Cursor
+				if !el.Inactive {
+					cur = input.CursorText
+				}
+				if c, ok := el.cursorAt(el.toPage(el.pointer.X, el.pointer.Y)); ok {
+					cur = c
+					box = box.Cursor(cur)
+				}
+				el.cursor = cur
+				el.showLookUp(innerC, el.worldBounds)
+				box.OnLayout(func(bounds, _ geom.RectF) {
+					el.worldBounds = text.Rect{
+						X: float32(bounds.X),
+						Y: float32(bounds.Y),
+						W: float32(bounds.W),
+						H: float32(bounds.H),
+					}
+				}).Input(ui.Input{
+					OnPointerHover: func(entered bool, _ *ui.InputEvent) {
+						el.pointerIn = entered
+						reqFrame()
+					},
+					OnPointerDown: func(ev *ui.InputEvent) {
+						at := el.eventTimeFor(ev)
+						el.menuOffers, el.menuChosen = false, false
+						el.pointer = components.PtF{X: ev.LocalX, Y: ev.LocalY}
+						x, y := el.toPage(ev.LocalX, ev.LocalY)
+						secondary := ev.Button == input.ButtonSecondary || (runtime.GOOS == "darwin" && ev.Button == input.ButtonPrimary && ev.Mods&input.ModCtrl != 0)
+						if secondary {
+							// A secondary click readies the menu for where it is;
+							// let it bubble to ContextMenu's target wrapper.
+							el.readyMenu(x, y, at)
+							reqFrame()
+							return
+						}
+						if ev.Button != input.ButtonPrimary {
+							return
+						}
+						if !el.press(x, y, ev.Clicks, ev.Mods&input.ModShift != 0, at) {
+							return
+						}
+						ev.SetCapture()
+						if !el.Inactive {
+							editorRef.Focus(ui.FocusOpts{PreventScroll: true})
+						}
+						reqFrame()
+						ev.StopPropagation()
+					},
+					OnPointerMove: func(ev *ui.InputEvent) {
+						at := el.eventTimeFor(ev)
+						el.pointer = components.PtF{X: ev.LocalX, Y: ev.LocalY}
+						x, y := el.toPage(ev.LocalX, ev.LocalY)
+						if el.drag != nil {
+							el.drag.move(x, y, at)
+							reqFrame()
+							ev.StopPropagation()
+							return
+						}
+						was := el.near
+						el.near = el.nearAt(x, y)
+						var nextCur input.Cursor
+						if !el.Inactive {
+							nextCur = input.CursorText
+						}
+						if c, ok := el.cursorAt(x, y); ok {
+							nextCur = c
+						}
+						if was != 0 || el.near != 0 || nextCur != el.cursor {
+							reqFrame()
+						}
+					},
+					OnPointerUp: func(ev *ui.InputEvent) {
+						ev.ReleaseCapture()
+						if el.letGo(false, el.eventTimeFor(ev)) {
+							reqFrame()
+							ev.StopPropagation()
+						}
+					},
+					OnPointerCancel: func(ev *ui.InputEvent) {
+						ev.ReleaseCapture()
+						if el.letGo(true, el.eventTimeFor(ev)) {
+							reqFrame()
+						}
+					},
+					OnScroll: func(ev *ui.InputEvent) {
+						at := el.eventTimeFor(ev)
+						sev := *ev
+						sev.Kind = ui.EventPointerScroll
+						dx := ev.DX
+						if ev.Mods&input.ModShift != 0 && dx == 0 {
+							dx = ev.DY
+						}
+						if ev.Precise && !ev.Momentum && ev.DX == 0 && ev.DY == 0 {
+							x, y := el.toPage(el.pointer.X, el.pointer.Y)
+							el.wheelAcross(x, y, sev, 0, at)
+							el.scrollBy(sev, at)
+							reqScrollDraw()
+							ev.StopPropagation()
+							return
+						}
+						if x, y := el.toPage(el.pointer.X, el.pointer.Y); dx != ev.DX || math.Abs(float64(dx)) > math.Abs(float64(ev.DY)) {
+							if el.wheelAcross(x, y, sev, dx, at) {
+								reqScrollDraw()
+								ev.StopPropagation()
+							}
+							return
+						}
+						el.scrollBy(sev, at)
+						reqScrollDraw()
+						ev.StopPropagation()
+					},
+					OnPointerLookUp: func(ev *ui.InputEvent) {
+						if el.lookUpAt(ev.LocalX, ev.LocalY) {
+							reqFrame()
+							ev.StopPropagation()
+						}
+					},
+					OnTextInput: func(ev *ui.InputEvent) {
+						if el.toolText(ev.Text) {
+							ev.PreventDefault()
+							ev.StopPropagation()
+							reqFrame()
+						}
+					},
+					OnKeyDown: func(ev *ui.InputEvent) {
+						at := el.eventTimeFor(ev)
+						el.menuOffers, el.menuChosen = false, false
+						el.tools.took = false
+						if ev.Key == input.KeyEscape && el.letGo(true, at) {
+							reqFrame()
+							ev.StopPropagation()
+							return
+						}
+						if el.toolKey(ev) {
+							reqFrame()
+							ev.StopPropagation()
+							return
+						}
+						if ev.Key == input.KeyEscape && el.tools.shown {
+							// Escape puts the selection's tools away before it does
+							// anything to the selection.
+							el.tools.summoned, el.tools.dismissed = false, true
+							reqFrame()
+							ev.StopPropagation()
+							return
+						}
+						if ed.deco.Composition != nil {
+							return
+						}
+						if el.tagKeys(ev, at) {
+							reqFrame()
+							ev.StopPropagation()
+							return
+						}
+						if in, ok := el.keyIntent(ev); ok && el.run(in, at) {
+							reqFrame()
+							ev.StopPropagation()
+							return
+						}
+						if !menu.AppMenuSupported() {
+							if cmd, ok := systemKeyCommand(ev, keymap.PlatformCurrent); ok && el.command(cmd, at) {
+								reqFrame()
+								ev.StopPropagation()
+							}
+						}
+					},
+					OnCommand: func(ev *ui.InputEvent) {
+						if el.command(ev.Text, el.eventTimeFor(ev)) {
+							reqFrame()
+							ev.StopPropagation()
+						}
+					},
+					OnCommandEnabled: func(ev *ui.InputEvent) {
+						if el.commandEnabled(ev.Text) {
+							ev.StopPropagation()
+						}
+					},
+				}).Body(func() {
+					ui.Scope(innerC, func(cc *ui.Ctx) {
+						ui.Box(cc).Ref(contentRef).Fill().
+							Draw(func(p *ui.Canvas, bounds geom.RectF) {
+								if build != el.builds || ed.closed {
+									return
+								}
+								r := text.Rect{
+									X: float32(bounds.X),
+									Y: float32(bounds.Y),
+									W: float32(bounds.W),
+									H: float32(bounds.H),
+								}
+								if r.W != el.viewport.W || r.H != el.viewport.H {
+									el.viewport = r
+									el.relayout()
+									el.wake()
+								}
+								el.viewport = r
+								prevScroll := el.scroll
+								el.paintAt(p, r, focused, time.Unix(0, 0).Add(p.Now()), !el.reduceMotionActive())
+								if (el.tools.shown || el.tags.open()) && (el.viewMoving || el.acrossMoving || el.scroll != prevScroll) {
+									el.wake()
+								}
+								if el.OnScroll != nil && el.scroll != prevScroll && el.OnScroll() {
+									el.wake()
+								} else if el.animating {
+									contentRef.RequestDraw()
+									if el.viewMoving || el.acrossMoving || el.roomsMoving {
+										caretRef.RequestDraw()
+									}
+								}
+							})
+					})
+					ui.Box(innerC).Float().Fill().ZOrder(1).PassThrough().Body(func() {
+						ui.Box(innerC).Ref(caretRef).Fill().
+							DrawOver(func(p *ui.Canvas, bounds geom.RectF) {
+								if build != el.builds || ed.closed {
+									return
+								}
+								r := text.Rect{
+									X: float32(bounds.X),
+									Y: float32(bounds.Y),
+									W: float32(bounds.W),
+									H: float32(bounds.H),
+								}
+								paintNow := time.Unix(0, 0).Add(p.Now())
+								el.frameNow = paintNow
+								el.paintCaretInViewAt(p, r, focused, paintNow)
+								el.paintEdges(p, r)
+								if el.caretMoving || el.viewMoving || el.acrossMoving {
+									caretRef.RequestDraw()
+								}
+							})
+					})
+					caretBreathActive := focused && !el.reduceMotionActive() && ed.deco.Composition == nil && el.textGesture() == nil
+					if caretBreathActive {
+						sel := el.shownSelection()
+						caretBreathActive = sel.Kind == doc.SelectText && sel.IsCollapsed()
+					}
+					ui.Key(innerC, "caret-breath", func() {
+						ui.Every(innerC, caretBreathActive, motion.CaretInterval, func() {
+							caretRef.RequestDraw()
+						})
+					})
+				})
+			})
+		}, components.ContextMenuOpts{Focusable: &nonFocusable})
+		ui.Key(c, "page-clock", func() {
+			ui.After(c, clk.delay > 0, clk.delay, el.wake)
 		})
 		el.accessUnits(c)
 		el.syncTags()
-		if box.Focused() {
-			el.tagPickerView(c, services)
-		}
-		el.selectionToolsView(c, pl, box.Focused())
+		el.tagPickerView(c, focused)
+		el.springs.begin(now, el.animate)
+		el.settle(pl, el.tools.shown)
+		el.selectionToolsView(c, pl, focused)
 	})
 }
 
-// fieldValue is the text the accessibility text field exposes: the
-// surface the caret is in, which is the surface the text client edits.
+// fromPage is a page rectangle in element coordinates.
 func (el *Element) toPage(x, y float32) (float32, float32) {
 	return x - el.column, y - el.Top + el.offset()
 }
 
 // fromPage is a page rectangle in element coordinates.
-func (el *Element) fromPage(r ui.Rect) ui.Rect {
+func (el *Element) fromPage(r text.Rect) text.Rect {
 	r.X += el.column
 	r.Y += el.Top - el.offset()
 	return r
 }
 
-func (el *Element) caretInElement() ui.Rect {
+func (el *Element) caretInElement() text.Rect {
 	pl := el.Editor.layout
 	if pl == nil {
-		return ui.Rect{}
+		return text.Rect{}
 	}
 	r, ok := pl.caretBox(el.shownSelection().Head, el.Editor.metrics)
 	if !ok {
-		return ui.Rect{}
+		return text.Rect{}
 	}
 	return el.fromPage(r)
+}
+
+func (el *Element) eventTimeFor(ev *ui.InputEvent) time.Time {
+	if ev != nil && ev.Timestamp > 0 {
+		return time.Unix(0, 0).Add(ev.Timestamp)
+	}
+	return el.eventTime()
+}
+
+func (el *Element) eventTime() time.Time {
+	return el.now()
 }
 
 // frameTime is the time of the frame at work on the page (frameNow), or
@@ -489,6 +856,13 @@ func (el *Element) frameTime() time.Time {
 // manualHold is how long a scroll by hand holds the page against the
 // caret's line.
 const manualHold = 650 * time.Millisecond
+
+// scrollMotionPending reports whether any viewport, horizontal, or unit-room
+// animation is active or armed before contentBox.Draw advances stepViewport.
+func (el *Element) scrollMotionPending() bool {
+	return el.viewMoving || el.acrossMoving || el.roomsMoving ||
+		el.glide.Moving() || el.wheel.Moving() || el.overscroll.Offset() != 0 || el.astray
+}
 
 // offset is where the page is drawn from: its scroll, less its pull past
 // an edge.
@@ -515,7 +889,7 @@ func (el *Element) stepCaret(pl *pageLayout, now time.Time, animate bool) bool {
 	case CaretInstant:
 		animate = false
 	}
-	el.caret.Step(el.caretShape(cm), now, freq, animate)
+	el.caret.Step(rectF(el.caretShape(cm)), now, freq, animate)
 	return el.caret.Moving()
 }
 
@@ -527,7 +901,7 @@ const caretAscentShare = float32(0.78)
 // caretShape is the caret drawn in a text row: two DIPs wide, anchored to
 // the line's baseline and scaled to the surface's font size; a gap's bar
 // keeps its shape.
-func (el *Element) caretShape(cm caretMetric) ui.Rect {
+func (el *Element) caretShape(cm caretMetric) text.Rect {
 	row := cm.rect
 	if cm.kind != spotText || row.W > 2 {
 		return row
@@ -535,154 +909,145 @@ func (el *Element) caretShape(cm caretMetric) ui.Rect {
 	scale := cm.scale(el.Prose.FontSize)
 	height := el.Prose.CaretHeight() * scale
 	if cm.hasBaseline {
-		return ui.Rect{X: row.X, Y: cm.baseline - height*caretAscentShare, W: 2, H: height}
+		return text.Rect{X: row.X, Y: cm.baseline - height*caretAscentShare, W: 2, H: height}
 	}
 	h := row.H
 	if h <= 0 {
 		h = el.Prose.LineHeight() * scale
 	}
-	return ui.Rect{X: row.X, Y: row.Y + (h-height)/2 + el.Prose.CaretOffsetY()*scale, W: 2, H: height}
+	return text.Rect{X: row.X, Y: row.Y + (h-height)/2 + el.Prose.CaretOffsetY()*scale, W: 2, H: height}
 }
 
 // --- input ----------------------------------------------------------------
 
-func (el *Element) handle(ev ui.InputEvent, services ui.Services) bool {
+func (el *Element) handle(ev *ui.InputEvent) bool {
 	ed := el.Editor
-	at := ev.Time
-	if at.IsZero() {
-		at = ed.now()
-	}
-	if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
-		// The menu a secondary click chose lasts until the next press.
+	at := el.eventTimeFor(ev)
+	if ev.Kind == ui.EventPointerDown || ev.Kind == ui.EventKeyDown {
 		el.menuOffers, el.menuChosen = false, false
 	}
 	switch ev.Kind {
-	case ui.InputLookUp:
-		return el.lookUpAt(ev.X, ev.Y)
-	case ui.InputPointerDown:
-		el.pointer = ui.Point{X: ev.X, Y: ev.Y}
-		x, y := el.toPage(ev.X, ev.Y)
-		if ev.Button == 1 {
-			// A secondary click readies the menu for where it is.
+	case ui.EventPointerLookUp:
+		return el.lookUpAt(ev.LocalX, ev.LocalY)
+	case ui.EventPointerDown:
+		el.pointer = components.PtF{X: ev.LocalX, Y: ev.LocalY}
+		x, y := el.toPage(ev.LocalX, ev.LocalY)
+		if ev.Button == input.ButtonSecondary {
 			el.readyMenu(x, y, at)
-			services.Invalidate()
 			return false
 		}
-		if ev.Button != 0 {
+		if ev.Button != input.ButtonPrimary {
 			return false
 		}
-		if !el.press(x, y, ev.Clicks, ev.Mods&ui.Shift != 0, at) {
+		if !el.press(x, y, ev.Clicks, ev.Mods&input.ModShift != 0, at) {
 			return false
 		}
 		el.Focus()
-		services.Invalidate()
 		return true
-	case ui.InputPointerMove:
-		el.pointer = ui.Point{X: ev.X, Y: ev.Y}
-		x, y := el.toPage(ev.X, ev.Y)
+	case ui.EventPointerMove:
+		el.pointer = components.PtF{X: ev.LocalX, Y: ev.LocalY}
+		x, y := el.toPage(ev.LocalX, ev.LocalY)
 		if el.drag != nil {
 			el.drag.move(x, y, at)
-			services.Invalidate()
 			return true
 		}
-		// The controls of what the pointer is by follow it.
 		was := el.near
 		el.near = el.nearAt(x, y)
-		if was != 0 || el.near != 0 {
-			services.Invalidate()
-		}
-		return false
-	case ui.InputPointerUp:
-		if !el.letGo(ev.Canceled, at) {
-			return false
-		}
-		services.Invalidate()
-		return true
-	case ui.InputScroll:
-		// Sideways, the wheel scrolls what the pointer is over across, as
-		// its kind takes it; Shift turns it sideways.
+		return was != 0 || el.near != 0
+	case ui.EventPointerUp:
+		return el.letGo(false, at)
+	case ui.EventPointerCancel:
+		return el.letGo(true, at)
+	case ui.EventPointerScroll:
+		sev := *ev
+		sev.Kind = ui.EventPointerScroll
 		dx := ev.DX
-		if ev.Mods&ui.Shift != 0 && dx == 0 {
+		if ev.Mods&input.ModShift != 0 && dx == 0 {
 			dx = ev.DY
 		}
 		if ev.Precise && !ev.Momentum && ev.DX == 0 && ev.DY == 0 {
-			// The fingers lifted: whatever they held lets go, a table
-			// scrolled across under them and the page alike.
 			x, y := el.toPage(el.pointer.X, el.pointer.Y)
-			el.wheelAcross(x, y, ev, 0)
-			el.scrollBy(ev, at)
-			services.Invalidate()
+			el.wheelAcross(x, y, sev, 0, at)
+			el.scrollBy(sev, at)
 			return true
 		}
 		if x, y := el.toPage(el.pointer.X, el.pointer.Y); dx != ev.DX || math.Abs(float64(dx)) > math.Abs(float64(ev.DY)) {
-			if el.wheelAcross(x, y, ev, dx) {
-				services.Invalidate()
-				return true
-			}
-			// Sideways, with nothing under it to scroll across, the page
-			// leaves the scroll to what is around it, as a strip of pages.
-			return false
+			return el.wheelAcross(x, y, sev, dx, at)
 		}
-		el.scrollBy(ev, at)
-		services.Invalidate()
+		el.scrollBy(sev, at)
 		return true
-	case ui.InputText:
+	case ui.EventTextInput:
 		return el.toolText(ev.Text)
-	case ui.InputKeyDown:
+	case ui.EventKeyDown:
 		el.tools.took = false
-		if ev.Key == ui.KeyEscape && el.letGo(true, at) {
-			services.Invalidate()
+		if ev.Key == input.KeyEscape && el.letGo(true, at) {
 			return true
 		}
 		if el.toolKey(ev) {
-			services.Invalidate()
 			return true
 		}
-		if ev.Key == ui.KeyEscape && el.tools.shown {
-			// Escape puts the selection's tools away before it does
-			// anything to the selection.
+		if ev.Key == input.KeyEscape && el.tools.shown {
 			el.tools.summoned, el.tools.dismissed = false, true
-			services.Invalidate()
 			return true
 		}
 		if ed.deco.Composition != nil {
-			// The input method has the keys while it composes.
 			return false
 		}
-		if el.tagKeys(ev, services, at) {
-			services.Invalidate()
+		if el.tagKeys(ev, at) {
 			return true
 		}
-		if in, ok := el.keyIntent(ev); ok && el.run(in, services, at) {
-			services.Invalidate()
+		if in, ok := el.keyIntent(ev); ok && el.run(in, at) {
 			return true
 		}
-		return false
-	case ui.InputCommand:
-		if el.command(ev.Text, services, at) {
-			services.Invalidate()
-			return true
+		if !menu.AppMenuSupported() {
+			if cmd, ok := systemKeyCommand(ev, keymap.PlatformCurrent); ok {
+				return el.command(cmd, at)
+			}
 		}
 		return false
+	case ui.EventCommand:
+		return el.command(ev.Text, at)
 	}
 	return false
 }
 
 // command answers an edit-menu command.
-func (el *Element) command(name string, services ui.Services, at time.Time) bool {
+func (el *Element) command(name string, at time.Time) bool {
 	switch name {
 	case "copy":
-		return el.Editor.writeClipboard(services)
+		return el.Editor.writeClipboard()
 	case "pasteAndMatchStyle":
-		data := services.ReadClipboardData(transfer.Text)
+		data := el.Editor.readClipboardData(transfer.Text)
 		raw, err := data.Read(transfer.Text)
 		if err != nil || len(raw) == 0 {
 			return false
 		}
-		return el.run(vocab.Paste{Text: string(raw)}, services, at)
+		return el.run(vocab.Paste{Text: string(raw)}, at)
 	}
 	in, ok := menuIntents[name]
-	return ok && el.run(in, services, at)
+	return ok && el.run(in, at)
+}
+
+func (el *Element) commandEnabled(name string) bool {
+	ed := el.Editor
+	if ed == nil || ed.closed {
+		return false
+	}
+	switch name {
+	case "copy", "cut":
+		sel := ed.Selection()
+		if sel.Kind == doc.SelectText && !sel.IsCollapsed() || sel.Kind == doc.SelectCells {
+			return true
+		}
+		slice, txt := ed.copy()
+		return !slice.Empty() || txt != ""
+	case "paste", "pasteAndMatchStyle":
+		return len(ed.clipboardFormats()) > 0
+	case "selectAll", "undo", "redo":
+		return true
+	}
+	_, ok := menuIntents[name]
+	return ok
 }
 
 // --- painting -------------------------------------------------------------

@@ -3,8 +3,6 @@ package shell
 import (
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // taskLibrary is the fake library with tasks: Novel's tree holding five,
@@ -34,10 +32,11 @@ func (f taskLibrary) Sheets(place Place) []SheetItem {
 // A sheet or group holding tasks shows how far they are done as a ring;
 // one holding none shows none.
 func TestTasksShowAsARingWhereThereAreAny(t *testing.T) {
+	t.Parallel()
 	state, library := libraryState()
 	state.Library = taskLibrary{library}
 	state.ShowField()
-	tester := ui.NewTester(state.View, 1260, 850)
+	tester := newShellTester(t, state.View, 1260, 850)
 	settle(tester)
 	if _, ok := tester.Find("3 of 5 tasks done"); !ok {
 		t.Fatal("Novel's head should show its tree's ring.")

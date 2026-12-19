@@ -30,6 +30,7 @@ func cellAt(table *doc.Node, row, col int) *doc.Node {
 // A table's cells are its text: a caret stands in them, and deleting at a
 // cell's edge neither merges cells nor lifts one out of its row.
 func TestATablesCellsAreTextThatKeepsItsGrid(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		row, col, at int
 		dir          vocab.Direction
@@ -50,6 +51,7 @@ func TestATablesCellsAreTextThatKeepsItsGrid(t *testing.T) {
 
 // A cell range spans its cells' text, whole, in reading order.
 func TestACellRangeSpansItsCells(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	table := p.placeTable()
 	r := p.e.Snapshot()
@@ -99,6 +101,7 @@ func (p *page) wantCell(row, col, offset int) {
 // A table inserted on an empty page takes its place and the caret; Tab
 // and Shift+Tab walk its cells, Tab past the last making a row.
 func TestTabWalksATablesCells(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.do(profile.InsertTable{Rows: 2, Columns: 2})
 	p.want("page(table(row(cell() cell()) row(cell() cell())))")
@@ -122,6 +125,7 @@ func TestTabWalksATablesCells(t *testing.T) {
 // Tab after "$x" in a cell makes the formula, not the next cell, and Tab
 // in the formula leaves it before the cell: the innermost scope answers.
 func TestTabLeavesAFormulaInACellFirst(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.do(profile.InsertTable{Rows: 1, Columns: 2})
 	p.typeText("$x\t")
@@ -137,6 +141,7 @@ func TestTabLeavesAFormulaInACellFirst(t *testing.T) {
 // Return goes down a column, making a row past the last; on an empty last
 // row it leaves the table, the row going and writing going on below.
 func TestReturnGoesDownAColumnAndLeavesFromAnEmptyRow(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.do(profile.InsertTable{Rows: 1, Columns: 2})
 	p.do(vocab.Leave{})
@@ -188,6 +193,7 @@ func TestReturnGoesDownAColumnAndLeavesFromAnEmptyRow(t *testing.T) {
 // Deleting at a cell's edge steps into the next cell; out of the table's
 // text it holds the table whole, as any object, and takes it next.
 func TestDeletingAtCellEdgesStepsAndHoldsTheTable(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("x")
 	p.do(profile.InsertTable{Rows: 2, Columns: 2})
@@ -226,6 +232,7 @@ func TestDeletingAtCellEdgesStepsAndHoldsTheTable(t *testing.T) {
 // The table commands edit the lines the caret stands in, the caret
 // staying in its column or row; removing every line takes the table.
 func TestTableCommandsEditTheCaretsLines(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.do(profile.InsertTable{Rows: 1, Columns: 2})
 	p.typeText("a")
@@ -266,6 +273,7 @@ func TestTableCommandsEditTheCaretsLines(t *testing.T) {
 // A resize grows by empty lines and shrinks only by empty ones; a
 // column's shape, the header and alignment are the table's.
 func TestATableResizesAndShapesItsColumns(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.do(profile.InsertTable{Rows: 1, Columns: 1})
 	p.typeText("a")
@@ -289,6 +297,7 @@ func TestATableResizesAndShapesItsColumns(t *testing.T) {
 // Return after a row written between pipes makes it a table's header, the
 // caret in the row below; with Markdown tables off it is text.
 func TestAPipeRowBecomesATable(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText(`| Tide | Hei\|ght |`)
 	p.do(vocab.Break{})
@@ -325,6 +334,7 @@ func (p *page) placeCaret(table doc.ID, row, col, offset int) {
 // however it is made; one from outside a table into it takes the table
 // whole; and an object's text is its own for every object.
 func TestARangeAcrossCellsIsACellRange(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("x")
 	p.placeTable()
@@ -370,6 +380,7 @@ func (p *page) placeCaretExtend(table doc.ID, row, col, offset int) {
 // Shift and the arrows stretch a cell range by cells; an arrow alone
 // collapses it into its head cell.
 func TestKeysStretchACellRange(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.do(profile.InsertTable{Rows: 3, Columns: 3})
 	table := p.e.Snapshot().Root().Slot(0).Child(0).ID()
@@ -399,6 +410,7 @@ func TestKeysStretchACellRange(t *testing.T) {
 // only arrange them and are no scope, and the page's edges are never inside
 // an object on it.
 func TestSelectScopeGrowsThroughTheGrid(t *testing.T) {
+	t.Parallel()
 	for _, before := range []bool{false, true} {
 		p := open(t)
 		if before {
@@ -431,6 +443,7 @@ func TestSelectScopeGrowsThroughTheGrid(t *testing.T) {
 // Every edit of a cell range goes over its cells: Delete empties them,
 // typing writes over the first, a mark covers each, and undo restores.
 func TestEditsOfACellRangeGoOverItsCells(t *testing.T) {
+	t.Parallel()
 	selectAll := func(p *page) doc.ID {
 		p.placeTable()
 		table := p.e.Snapshot().Root().Slot(0).Child(0).ID()
@@ -471,6 +484,7 @@ func TestEditsOfACellRangeGoOverItsCells(t *testing.T) {
 // pasted in a cell it fills the grid from there, growing it, and pasted
 // between blocks it is a table.
 func TestACellRangeCopiesAndPastesAsAGrid(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.placeTable()
 	table := p.e.Snapshot().Root().Slot(0).Child(0).ID()
@@ -494,6 +508,7 @@ func TestACellRangeCopiesAndPastesAsAGrid(t *testing.T) {
 }
 
 func TestLastTableCellLeaveGuideAnchorsAfterTable(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	table := p.placeTable()
 	p.placeCaret(table.ID(), 1, 1, 0)

@@ -11,6 +11,7 @@ import (
 // Global shell chrome stays in Halo; each open sheet's editor wears its
 // group's hue independently (Halo for new/Moonveil/Inbox sheets).
 func TestTheAccentFollowsTheOpenSheetsGroup(t *testing.T) {
+	t.Parallel()
 	app := openNotebookApp(t, t.TempDir())
 	now := time.Now()
 	novel := app.NewGroup("", shell.Last)

@@ -8,10 +8,13 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/page/table"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
 	"github.com/caelyreth/untie"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // Formulas are drawn as math, set by internal/ui/formula, wherever they are:
@@ -119,7 +122,7 @@ type mathLayout struct {
 	fold, full float32
 	open       bool
 	// hint is the block's hint as shaped when first drawn.
-	hint *ui.TextLayout
+	hint *textLayout
 }
 
 // layMath lays out a math block's display over its source panel.
@@ -151,9 +154,9 @@ func layMath(u *unitLayout, lc *layoutCache, m Metrics, width float32) {
 	}
 	// Its box is its display, which a click selects it on; open, it draws
 	// its frame around display and panel, which an outline goes around.
-	u.box = ui.Rect{W: width, H: ml.h}
+	u.box = text.Rect{W: width, H: ml.h}
 	if ml.open {
-		u.drawn, u.frame = ui.Rect{W: width, H: u.h}, cardPad(m)
+		u.drawn, u.frame = text.Rect{W: width, H: u.h}, cardPad(m)
 	}
 }
 
@@ -208,22 +211,22 @@ func (el *Element) mathLookOf(id doc.ID) mathLook {
 // inks are the colors math is drawn in, at a strength.
 func (el *Element) inks(a float32) formulaInks {
 	t := el.Theme
-	return formulaInks{Text: t.Prose.Text.Alpha(a), Error: t.Status.Danger.Foreground.Alpha(a), Placeholder: t.Text.Muted.Alpha(a)}
+	return formulaInks{Text: t.Prose.Text.WithAlpha(a), Error: t.Status.Danger.Foreground.WithAlpha(a), Placeholder: t.Text.Muted.WithAlpha(a)}
 }
 
 // hintInk is a hint's color at a strength: muted, or, once the formula is
 // no longer edited, the danger color if its source has never set.
 func (el *Element) hintInk(src string, editing bool, a float32) ui.Color {
 	if !editing && strings.TrimSpace(src) != "" {
-		return el.Theme.Status.Danger.Foreground.Alpha(0.8 * a)
+		return el.Theme.Status.Danger.Foreground.WithAlpha(0.8 * a)
 	}
-	return el.Theme.Text.Muted.Alpha(0.7 * a)
+	return el.Theme.Text.Muted.WithAlpha(0.7 * a)
 }
 
 // paintInline draws an inline formula in its object box o: its math or
 // hint, centered, and, while its card is open, an accent underline that
 // grows out from its middle.
-func (el *Element) paintInline(p *ui.Painter, sg seg, o ui.Rect) {
+func (el *Element) paintInline(p components.VectorPainter, sg seg, o text.Rect) {
 	lk := el.mathLookOf(sg.node.ID())
 	cx := o.X + o.W/2
 	base := o.Y + o.H - sg.face.Size*0.25
@@ -232,20 +235,20 @@ func (el *Element) paintInline(p *ui.Painter, sg seg, o ui.Rect) {
 	}
 	if lk.open > 0.001 {
 		w := o.W * (0.3 + 0.7*lk.open)
-		p.Fill(ui.Rect{X: cx - w/2, Y: o.Y + o.H + 1.5, W: w, H: 1.5}, el.Theme.Accent.Foreground.Alpha(lk.open), 1)
+		fillRect(p, text.Rect{X: cx - w/2, Y: o.Y + o.H + 1.5, W: w, H: 1.5}, el.Theme.Accent.Foreground.WithAlpha(lk.open), 1)
 	}
 	if lk.hint > 0.001 {
 		// The hint as the layout shaped it, or, fading as math comes, anew.
 		lay := sg.shaped
 		if lay == nil {
 			face := sg.face
-			lay = ui.ShapeRichTextWith([]ui.Span{face}, ui.Font{Family: face.Font, Size: face.Size, Italic: true}, ui.TextShape{})
+			lay = shapeRichText(el.textSys(), []textSpan{{Text: face.Text, Family: face.Family, Size: face.Size, Weight: face.Weight, Italic: face.Italic}}, text.Style{Family: face.Family, Size: face.Size, Italic: true}, table.TextShape{})
 		}
 		w, h := lay.Size()
-		paintText(p, lay, cx-w/2, base-h*0.78, el.hintInk(sg.text, sg.open, lk.hint), el.textMoving)
+		paintText(p, lay, cx-w/2, base-h*0.78, el.hintInk(sg.text, sg.open, lk.hint))
 	}
 	if d := lk.drawn; lk.ink > 0.001 && d.box != nil {
-		drawFormula(p, d.box, ui.Point{X: cx - (d.to-d.from)/2 - d.from, Y: base}, el.inks(lk.ink), el.textMoving)
+		drawFormula(p, d.box, components.PtF{X: cx - (d.to-d.from)/2 - d.from, Y: base}, el.inks(lk.ink))
 	}
 }
 
@@ -253,12 +256,12 @@ func (el *Element) paintInline(p *ui.Painter, sg seg, o ui.Rect) {
 // while it has none, centered in its column, crossfading as one comes and
 // the other goes. It returns how strongly its frame, and with it its
 // panel, shows.
-func (el *Element) paintMath(p *ui.Painter, u *unitLayout, ux, uy float32) float32 {
+func (el *Element) paintMath(p components.VectorPainter, u *unitLayout, ux, uy float32) float32 {
 	t, m, ml := el.Theme, el.Editor.metrics, u.math
 	lk := el.mathLookOf(u.pres.Unit)
 	a := min(panelOpened(u), lk.open)
 	if a > 0.001 {
-		components.PaintRing(p, frameOf(u, ux, uy), cardPad(m), 0, t.Border.Default.Alpha(a))
+		components.PaintRing(p, el.scaleFactor(), rectF(frameOf(u, ux, uy)), cardPad(m), 0, t.Border.Default.WithAlpha(a))
 		pill := el.dialectPillRect(frameOf(u, ux, uy), ml.dialect, true)
 		el.paintDialectPill(p, pill, controlKey{unit: u.pres.Unit, part: partDialect}, ml.dialect, a)
 	}
@@ -269,18 +272,18 @@ func (el *Element) paintMath(p *ui.Painter, u *unitLayout, ux, uy float32) float
 			hm.Body *= displayScale
 			sp := span(locales.MathHint(), el.Editor.theme.Resolve(nil), hm)
 			sp.Italic = true
-			ml.hint = ui.ShapeRichTextWith([]ui.Span{sp}, ui.Font{Family: sp.Font, Size: sp.Size, Italic: true}, ui.TextShape{})
+			ml.hint = shapeRichText(el.textSys(), []textSpan{sp}, text.Style{Family: sp.Family, Size: sp.Size, Italic: true}, table.TextShape{})
 		}
 		lay := ml.hint
 		w, h := lay.Size()
-		paintText(p, lay, ux+(m.Width-u.x-w)/2, uy+(ml.h-h)/2, el.hintInk(u.pres.Node.Text(), heldMath(u), lk.hint), el.textMoving)
+		paintText(p, lay, ux+(m.Width-u.x-w)/2, uy+(ml.h-h)/2, el.hintInk(u.pres.Node.Text(), heldMath(u), lk.hint))
 	}
 	d := lk.drawn
 	if lk.ink <= 0.001 || d.box == nil {
 		return a
 	}
 	pad := (ml.h - d.ascent - d.descent) / 2
-	drawFormula(p, d.box, ui.Point{X: ux, Y: uy + pad + d.ascent}, el.inks(lk.ink), el.textMoving)
+	drawFormula(p, d.box, components.PtF{X: ux, Y: uy + pad + d.ascent}, el.inks(lk.ink))
 	return a
 }
 
@@ -311,19 +314,19 @@ func inlineFormulaNode(u *unitLayout, anchor doc.ID) *doc.Node {
 
 type dialectPillCache struct {
 	size float32
-	lay  *ui.TextLayout
+	lay  *textLayout
 	w, h float32
 }
 
-func (el *Element) dialectPillLayout(dialect profile.MathDialect) (*ui.TextLayout, float32, float32) {
+func (el *Element) dialectPillLayout(dialect profile.MathDialect) (*textLayout, float32, float32) {
 	size := el.chromeSize() * 0.78
 	if int(dialect) >= 0 && int(dialect) < len(el.dialectPills) {
 		if c := &el.dialectPills[dialect]; c.lay != nil && c.size == size {
 			return c.lay, c.w, c.h
 		}
 	}
-	font := ui.Font{Family: theme.UIFontFamily, Size: size, Weight: 500}
-	lay := ui.ShapeRichTextWith([]ui.Span{{Text: dialect.Label(), Font: font.Family, Size: font.Size, Weight: font.Weight}}, font, ui.TextShape{})
+	style := text.Style{Family: theme.UIFontFamily, Size: size, Weight: 500}
+	lay := shapeRichText(el.textSys(), []textSpan{{Text: dialect.Label(), Family: style.Family, Size: style.Size, Weight: style.Weight}}, style, table.TextShape{})
 	w, h := lay.Size()
 	if int(dialect) >= 0 && int(dialect) < len(el.dialectPills) {
 		el.dialectPills[dialect] = dialectPillCache{size: size, lay: lay, w: w, h: h}
@@ -331,51 +334,51 @@ func (el *Element) dialectPillLayout(dialect profile.MathDialect) (*ui.TextLayou
 	return lay, w, h
 }
 
-func (el *Element) dialectPillRect(container ui.Rect, dialect profile.MathDialect, topRight bool) ui.Rect {
+func (el *Element) dialectPillRect(container text.Rect, dialect profile.MathDialect, topRight bool) text.Rect {
 	scale := el.chromeScale()
 	_, lw, lh := el.dialectPillLayout(dialect)
 	pw := lw + 12*scale
 	ph := max(18*scale, lh+4*scale)
 	if topRight {
-		return ui.Rect{X: container.X + container.W - pw - 8*scale, Y: container.Y + 6*scale, W: pw, H: ph}
+		return text.Rect{X: container.X + container.W - pw - 8*scale, Y: container.Y + 6*scale, W: pw, H: ph}
 	}
-	return ui.Rect{X: container.X + container.W - pw - 6*scale, Y: container.Y + (container.H-ph)/2, W: pw, H: ph}
+	return text.Rect{X: container.X + container.W - pw - 6*scale, Y: container.Y + (container.H-ph)/2, W: pw, H: ph}
 }
 
 func fadeColor(c ui.Color, a float32) ui.Color {
-	return c.Alpha(float32(c.A) / 255 * a)
+	return c.ScaleAlpha(a)
 }
 
-func (el *Element) paintDialectPill(p *ui.Painter, rect ui.Rect, key controlKey, dialect profile.MathDialect, alpha float32) {
+func (el *Element) paintDialectPill(p components.VectorPainter, rect text.Rect, key controlKey, dialect profile.MathDialect, alpha float32) {
 	scale := el.chromeScale()
 	lit := el.lit(key)
 	radius := 4 * scale
-	bg := fadeColor(el.Theme.Surface.Inset.Mix(el.Theme.Element.Hover, lit), alpha)
-	border := fadeColor(el.Theme.Border.Variant.Mix(el.Theme.Accent.Foreground, lit*0.5), alpha)
-	ink := fadeColor(el.Theme.Text.Muted.Mix(el.Theme.Accent.Foreground, lit), alpha)
-	p.Fill(rect, bg, radius)
-	components.PaintRing(p, rect, radius, 0, border)
+	bg := fadeColor(components.Blend(el.Theme.Surface.Inset, el.Theme.Element.Hover, lit), alpha)
+	border := fadeColor(components.Blend(el.Theme.Border.Variant, el.Theme.Accent.Foreground, lit*0.5), alpha)
+	ink := fadeColor(components.Blend(el.Theme.Text.Muted, el.Theme.Accent.Foreground, lit), alpha)
+	fillRect(p, rect, bg, radius)
+	components.PaintRing(p, el.scaleFactor(), rectF(rect), radius, 0, border)
 	lay, lw, lh := el.dialectPillLayout(dialect)
-	paintText(p, lay, rect.X+(rect.W-lw)/2, rect.Y+(rect.H-lh)/2, ink, el.textMoving)
+	paintText(p, lay, rect.X+(rect.W-lw)/2, rect.Y+(rect.H-lh)/2, ink)
 }
 
 type clickControlDrag struct {
 	id     controlKey
-	rect   ui.Rect
-	last   ui.Point
+	rect   text.Rect
+	last   components.PtF
 	action func(at time.Time)
 }
 
 func (d *clickControlDrag) key() controlKey                { return d.id }
-func (d *clickControlDrag) move(x, y float32, _ time.Time) { d.last = ui.Point{X: x, Y: y} }
-func (d *clickControlDrag) cursor() ui.Cursor              { return ui.CursorPointer }
+func (d *clickControlDrag) move(x, y float32, _ time.Time) { d.last = components.PtF{X: x, Y: y} }
+func (d *clickControlDrag) cursor() input.Cursor           { return input.CursorPointer }
 func (d *clickControlDrag) finish(canceled bool, at time.Time) {
 	if !canceled && contains(d.rect, d.last.X, d.last.Y) && d.action != nil {
 		d.action(at)
 	}
 }
 
-func (el *Element) dialectControl(id doc.ID, key controlKey, rect ui.Rect, dialect profile.MathDialect) control {
+func (el *Element) dialectControl(id doc.ID, key controlKey, rect text.Rect, dialect profile.MathDialect) control {
 	next := profile.DialectTypst
 	if dialect == profile.DialectTypst {
 		next = profile.DialectTeX
@@ -383,12 +386,12 @@ func (el *Element) dialectControl(id doc.ID, key controlKey, rect ui.Rect, diale
 	return control{
 		key:    key,
 		rect:   rect,
-		cursor: ui.CursorPointer,
+		cursor: input.CursorPointer,
 		press: func(x, y float32, _ int, _ bool, _ time.Time) drag {
 			return &clickControlDrag{
 				id:   key,
 				rect: rect,
-				last: ui.Point{X: x, Y: y},
+				last: components.PtF{X: x, Y: y},
 				action: func(at time.Time) {
 					el.Editor.Glance(vocab.Input{Intent: profile.SetMathDialect{ID: id, Dialect: next}, At: at})
 				},

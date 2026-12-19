@@ -18,6 +18,7 @@ func page(blocks ...*doc.Node) *doc.Node {
 }
 
 func TestASummaryTitlesThePageByItsFirstHeading(t *testing.T) {
+	t.Parallel()
 	h := doc.NewNode(profile.Heading, profile.Schema().Canonical(profile.Heading, doc.Attrs{}), doc.InlineSlot(doc.TextItem("  A   title ", nil)))
 	item := doc.NewNode(profile.Item, doc.Attrs{}, doc.InlineSlot(doc.TextItem("x", nil)), doc.BlockSlot(h))
 	list := doc.NewNode(profile.List, doc.Attrs{}, doc.BlockSlot(item))
@@ -38,6 +39,7 @@ func taskAttrs(task profile.Task) doc.Attrs {
 // A summary counts the page's task items, open and done, nested or not,
 // and nothing else as one.
 func TestASummaryCountsThePagesTasks(t *testing.T) {
+	t.Parallel()
 	item := func(task profile.Task, inner ...*doc.Node) *doc.Node {
 		return doc.NewNode(profile.Item, taskAttrs(task), doc.InlineSlot(doc.TextItem("do", nil)), doc.BlockSlot(inner...))
 	}
@@ -53,6 +55,7 @@ func TestASummaryCountsThePagesTasks(t *testing.T) {
 
 // A summary's picture is the first figure's that has one, however deep.
 func TestASummaryPicturesThePageByItsFirstFigure(t *testing.T) {
+	t.Parallel()
 	figure := func(media string) *doc.Node {
 		return profile.NewFigure(profile.Schema(), profile.Picture{Media: media, Width: 4, Height: 3}, "")
 	}
@@ -66,6 +69,7 @@ func TestASummaryPicturesThePageByItsFirstFigure(t *testing.T) {
 }
 
 func TestASummaryCountsTheTagsThePageWrites(t *testing.T) {
+	t.Parallel()
 	code := doc.NewNode(profile.Code, doc.Attrs{}, doc.InlineSlot(doc.TextItem("#include", nil)))
 	s := Summarize(page(para("#Moon tides #ocean"), code, para("#ocean and #moon, #ocean")))
 	want := []Tag{{Name: "ocean", Count: 3}, {Name: "Moon", Count: 2}}
@@ -129,6 +133,7 @@ func walkSummary(root *doc.Node) Summary {
 // reads, and a summarizer kept across a page's versions, which share the
 // nodes they did not change, reads what a fresh one does.
 func TestASummaryOfSharesIsTheWalksAcrossVersions(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(7, 11))
 	texts := []string{"", "  ", "intro words", "#moon tides", "#Ocean and #moon", "中文 English", strings.Repeat("long ", 40), "x"}
 	block := func() *doc.Node {

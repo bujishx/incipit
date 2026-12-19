@@ -9,7 +9,7 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // FontRow is a face for Chinese and Japanese as the Typeface section
@@ -81,7 +81,7 @@ func styleName(style fonts.Style) string {
 // searchable Prose Font picker, optional downloadable Noto for Latin,
 // optional Chinese & Japanese glyph forms, and downloaded faces of the
 // other style.
-func (s *State) typefaceSection(c *ui.Context, semantic theme.Theme, sec Section) {
+func (s *State) typefaceSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 	scale := s.Theme.UIFontSize
 	s.section(c, semantic, sec, func() {
 		style := s.Data.AppearanceValues.Typeface
@@ -100,7 +100,7 @@ func (s *State) typefaceSection(c *ui.Context, semantic theme.Theme, sec Section
 			Description: locales.ChineseAndJapaneseDescription(),
 			Last:        true,
 		}.View(c, semantic)
-		ui.Column(c).Key("forms").WidthPercent(100).Padding(0, 0, theme.Space08.DIPs(scale), 0).Children(func() {
+		ui.Col(c).W(ui.Pct(1)).Pad(ui.PadTRBL(0, 0, theme.Space08.DIPs(scale), 0)).Body(func() {
 			s.formsOption(c, semantic, "", nil)
 			for _, lang := range fonts.Languages() {
 				if row := s.row(style, lang.Forms); row != nil {
@@ -119,7 +119,7 @@ func (s *State) typefaceSection(c *ui.Context, semantic theme.Theme, sec Section
 
 // latinSection shows the downloadable Latin Noto option (Noto Serif or
 // Noto Sans matching the chosen Style).
-func (s *State) latinSection(c *ui.Context, semantic theme.Theme) {
+func (s *State) latinSection(c *ui.Ctx, semantic theme.Theme) {
 	values := s.Data.AppearanceValues
 	row := s.row(values.Typeface, fonts.FormsLatin)
 	if row == nil {
@@ -131,7 +131,7 @@ func (s *State) latinSection(c *ui.Context, semantic theme.Theme) {
 		Description: locales.LatinNotoDescription(),
 		Last:        true,
 	}.View(c, semantic)
-	ui.Column(c).Key("latin-forms").WidthPercent(100).Padding(0, 0, theme.Space08.DIPs(scale), 0).Children(func() {
+	ui.Col(c).W(ui.Pct(1)).Pad(ui.PadTRBL(0, 0, theme.Space08.DIPs(scale), 0)).Body(func() {
 		f := row.Face
 		note := s.faceNote(*row, f.Family)
 		chosen := row.Wanted || (row.Kept && values.ProseFont == f.Family)
@@ -156,7 +156,7 @@ func (s *State) latinSection(c *ui.Context, semantic theme.Theme) {
 		}
 		s.choiceView(c, semantic, o)
 	})
-	ui.Row(c).WidthPercent(100).PaddingStart(theme.Space16.DIPs(scale)).Children(func() {
+	ui.Row(c).W(ui.Pct(1)).PadStart(theme.Space16.DIPs(scale)).Body(func() {
 		components.HorizontalDivider(c, semantic, components.VariantDivider)
 	})
 }
@@ -199,7 +199,7 @@ func (s *State) choose(style fonts.Style, forms string) {
 
 // styleRow chooses Serif or Sans, updating system fallback and pairing
 // downloadable Noto faces for Latin (when Noto is active) and CJK.
-func (s *State) styleRow(c *ui.Context, semantic theme.Theme) {
+func (s *State) styleRow(c *ui.Ctx, semantic theme.Theme) {
 	values := s.Data.AppearanceValues
 	components.SettingRow{
 		Label:       locales.Style(),
@@ -207,6 +207,7 @@ func (s *State) styleRow(c *ui.Context, semantic theme.Theme) {
 		Control: func() {
 			var options []components.SegmentOption
 			for _, style := range []fonts.Style{fonts.Serif, fonts.Sans} {
+				style := style
 				options = append(options, components.SegmentOption{
 					Key: "style-" + style.String(), Label: styleName(style), Selected: values.Typeface == style,
 					Action: func() {
@@ -235,7 +236,7 @@ func (s *State) styleRow(c *ui.Context, semantic theme.Theme) {
 // formsOption is one option of the glyph forms: the system's fonts for a
 // nil row, else a language and its face in the style chosen, how far its
 // download has come, and what can be done with it. Pressed, it is chosen.
-func (s *State) formsOption(c *ui.Context, semantic theme.Theme, forms string, row *FontRow) {
+func (s *State) formsOption(c *ui.Ctx, semantic theme.Theme, forms string, row *FontRow) {
 	values := s.Data.AppearanceValues
 	// The face chosen while not kept stands for the choice until it is.
 	wanting := slices.ContainsFunc(s.Fonts, func(r FontRow) bool { return !r.Face.IsLatin() && r.Wanted })
@@ -269,7 +270,7 @@ func (s *State) formsOption(c *ui.Context, semantic theme.Theme, forms string, r
 
 // optionActions are what can be done with an option's face beside
 // choosing it: Stop its download, or Remove what is kept of it.
-func (s *State) optionActions(c *ui.Context, semantic theme.Theme, row FontRow) {
+func (s *State) optionActions(c *ui.Ctx, semantic theme.Theme, row FontRow) {
 	act := func(a FontAct) func() {
 		return func() {
 			if s.Font != nil {
@@ -289,7 +290,7 @@ func (s *State) optionActions(c *ui.Context, semantic theme.Theme, row FontRow) 
 
 // heldRow is a face of the style not chosen this computer holds, whole or
 // in part: its language, how much it takes, and what can be done with it.
-func (s *State) heldRow(c *ui.Context, semantic theme.Theme, row FontRow, last bool) {
+func (s *State) heldRow(c *ui.Ctx, semantic theme.Theme, row FontRow, last bool) {
 	f := row.Face
 	scale := s.Theme.UIFontSize
 	language := formsLanguage(f.Forms)
@@ -306,8 +307,10 @@ func (s *State) heldRow(c *ui.Context, semantic theme.Theme, row FontRow, last b
 		Indent:      theme.Space16.DIPs(scale),
 		Last:        last,
 		Control: func() {
-			ui.Row(c).Key("held-" + f.ID).Gap(theme.Space08.DIPs(scale)).AlignItems(ui.Center).Children(func() {
-				s.heldControl(c, semantic, row)
+			ui.Key(c, f.ID, func() {
+				ui.Row(c).Gap(theme.Space08.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
+					s.heldControl(c, semantic, row)
+				})
 			})
 		},
 		Footer: func() {
@@ -320,7 +323,7 @@ func (s *State) heldRow(c *ui.Context, semantic theme.Theme, row FontRow, last b
 
 // heldControl is a held face's control: the download coming and Stop, or
 // Resume and Remove for one left part way, or Remove.
-func (s *State) heldControl(c *ui.Context, semantic theme.Theme, row FontRow) {
+func (s *State) heldControl(c *ui.Ctx, semantic theme.Theme, row FontRow) {
 	act := func(a FontAct) func() {
 		return func() {
 			if s.Font != nil {
@@ -347,7 +350,7 @@ func (s *State) heldControl(c *ui.Context, semantic theme.Theme, row FontRow) {
 }
 
 // progress is how far a face's download has come.
-func (s *State) progress(c *ui.Context, semantic theme.Theme, row FontRow) {
+func (s *State) progress(c *ui.Ctx, semantic theme.Theme, row FontRow) {
 	scale := s.Theme.UIFontSize
 	done := float32(0)
 	if row.Total > 0 {
@@ -359,13 +362,13 @@ func (s *State) progress(c *ui.Context, semantic theme.Theme, row FontRow) {
 }
 
 // failure is why a download did not finish, under its row.
-func (s *State) failure(c *ui.Context, semantic theme.Theme, why string) {
+func (s *State) failure(c *ui.Ctx, semantic theme.Theme, why string) {
 	s.failureAt(c, semantic, why, theme.Space16.DIPs(s.Theme.UIFontSize))
 }
 
-func (s *State) failureAt(c *ui.Context, semantic theme.Theme, why string, lead float32) {
+func (s *State) failureAt(c *ui.Ctx, semantic theme.Theme, why string, lead float32) {
 	scale := s.Theme.UIFontSize
 	components.Label(c, why, theme.TextSmall, semantic.Status.Danger.Foreground).
-		WidthPercent(100).MinWidth(0).
-		Padding(0, theme.Space16.DIPs(scale), theme.Space12.DIPs(scale), lead)
+		W(ui.Pct(1)).MinW(ui.Px(0)).
+		Pad(ui.PadTRBL(0, theme.Space16.DIPs(scale), theme.Space12.DIPs(scale), lead))
 }

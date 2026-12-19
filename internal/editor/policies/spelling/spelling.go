@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -39,7 +40,14 @@ type Issue struct {
 	Grammar  bool
 }
 
-var checker Checker
+var (
+	checker      Checker
+	checkerEpoch atomic.Uint64
+)
+
+// CheckerEpoch increments whenever Use swaps the global spell checker so
+// manifest compile caches do not reuse programs compiled with an earlier checker.
+func CheckerEpoch() uint64 { return checkerEpoch.Load() }
 
 // Use makes c the checker the policy asks, before a program is compiled;
 // nil, as where the system has none, checks nothing.
@@ -48,6 +56,7 @@ func Use(c Checker) {
 	if c != nil {
 		checker = &recent{Checker: c}
 	}
+	checkerEpoch.Add(1)
 }
 
 // recent remembers the checker's last answers by text. The system takes

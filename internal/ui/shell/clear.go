@@ -4,7 +4,9 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // statsClear ends the counts beside the pill while a query is written, or
@@ -13,44 +15,54 @@ import (
 // query finds, leaving the pill its room for what is written; it comes and
 // goes as the word count does, and takes no press while the place's
 // actions stand where the counts are (away).
-func (s *State) statsClear(c *ui.Context, semantic theme.Theme, size, lineH float32, ink ui.Color, spaceW, sepW, away float32, animate bool) {
-	target := map[bool]float32{true: 1}[s.queryWritten()]
-	sec := ui.Row(c).Key("stat-clear-group").Height(lineH).Shrink(0).AlignItems(ui.Center).Clip()
-	shown := target
-	if animate {
-		shown = sec.AnimateTo("shown", target, components.Glide(components.MotionPanel))
-	} else {
-		sec.Jump("shown", target)
+func (s *State) statsClear(c *ui.Ctx, semantic theme.Theme, size, lineH float32, ink ui.Color, spaceW, sepW, away float32, animate bool) {
+	target := float32(0)
+	if s.queryWritten() {
+		target = 1
 	}
+	sec := ui.Row(c).H(ui.Px(lineH)).Shrink(0).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect)
+	shown := followHandle(c, sec, "shown", target, components.MotionPanel, animate)
 	shown = max(0, min(1, shown))
 	sec.Opacity(shown)
 	if shown <= 0.001 {
-		sec.Width(0)
+		sec.W(ui.Px(0))
 		return
 	}
 	var clearW float32
-	sec.Children(func() {
-		ui.Text(c, "·").Font(theme.UIFontFamily).FontSize(size).FixedLineHeight(lineH).
-			TextColor(ink).NoWrap().Shrink(0).MarginStart(2 * spaceW).MarginEnd(2 * spaceW)
-		btn := ui.ButtonBase(c.Key("clear-search")).Height(lineH).Shrink(0).AlignItems(ui.Center).
-			FocusRing(false).KeepFocus().Cursor(ui.CursorDefault).Label(locales.ClearSearch()).
-			IgnoreInput(target < 1 || away > 0.5)
+	sec.Body(func() {
+		ui.Text(c, "·", text.Style{
+			Family:     theme.UIFontFamily,
+			Size:       size,
+			LineHeight: lineH / max(size, 1),
+		}).Fg(ink).NoWrap().Shrink(0).PadXY(2*spaceW, 0)
+
+		btn := ui.Row(c).H(ui.Px(lineH)).Shrink(0).Align(ui.AlignStart, ui.AlignCenter).
+			PreserveFocus().Cursor(input.CursorDefault).
+			Access(ui.Access{
+				Role:    input.RoleButton,
+				Label:   locales.ClearSearch(),
+				Actions: input.ActionPress,
+			})
+		if target < 1 || away > 0.5 {
+			btn.PassThrough().Disabled(true)
+		} else {
+			btn.OnClick(func(*ui.InputEvent) { s.goHome() })
+		}
 		components.Hint(c, semantic, btn, locales.ClearSearch(), s.binding(VerbHome), components.HintAbove)
-		if btn.Clicked() {
-			s.goHome()
-		}
 		red := semantic.Status.Danger.Foreground
-		hover := map[bool]float32{true: 1}[btn.Hovered()]
-		if animate {
-			hover = components.Follow(btn, "hover", hover, components.MotionQuick)
-		}
-		btn.Children(func() {
-			ui.Text(c, locales.ClearWord()).Font(theme.UIFontFamily).FontSize(size).FixedLineHeight(lineH).
-				TextColor(red.Alpha(0.8 + 0.2*hover)).NoWrap()
+		btn.Body(func() {
+			lbl := ui.Text(c, locales.ClearWord(), text.Style{
+				Family:     theme.UIFontFamily,
+				Size:       size,
+				LineHeight: lineH / max(size, 1),
+			}).Fg(red.ScaleAlpha(0.8)).NoWrap()
+			if target >= 1 && away <= 0.5 {
+				lbl.Interactive(ui.Style{}.Fg(red), components.HoverInSpring(animate))
+			}
 		})
-		clearW, _ = c.MeasureText(0, ui.Span{Text: locales.ClearWord(), Font: theme.UIFontFamily, Size: size})
+		clearW, _ = measureText(c, 0, locales.ClearWord(), text.Style{Family: theme.UIFontFamily, Size: size})
 	})
 	if shown < 0.999 {
-		sec.Width((4*spaceW + sepW + clearW) * shown)
+		sec.W(ui.Px((4*spaceW + sepW + clearW) * shown))
 	}
 }

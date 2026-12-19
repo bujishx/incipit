@@ -11,6 +11,7 @@ import (
 // joins the one before that, moving items out of a list the edit already
 // changed (the crash of 2026-11-23), and the one after.
 func TestIntoListJoinsAChainOfLists(t *testing.T) {
+	t.Parallel()
 	item := func(text string) *doc.Node {
 		return doc.NewNode(Item, doc.Attrs{}, doc.InlineSlot(doc.TextItem(text, nil)), doc.BlockSlot())
 	}

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/engine"
@@ -12,9 +13,12 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/page/table"
 	"github.com/caelyreth/incipit/internal/ui/pdf"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
 // A page prints as a document is read, not as it is written: the same
@@ -75,16 +79,41 @@ const printView uint64 = 1
 // printing is a page as it prints.
 type printing struct {
 	// tall is how much of it a sheet of paper holds, in DIPs.
-	tall float32
+	tall   float32
+	nextID uint64
+	images map[*DecodedImage]*pdf.ImageData
+}
+
+func (pr *printing) imageData(d *DecodedImage) *pdf.ImageData {
+	if pr == nil || d == nil || d.W <= 0 || d.H <= 0 || len(d.RGBA) < d.W*d.H*4 {
+		return nil
+	}
+	if pr.images == nil {
+		pr.images = map[*DecodedImage]*pdf.ImageData{}
+	}
+	if img, ok := pr.images[d]; ok {
+		return img
+	}
+	pr.nextID++
+	pix := make([]byte, d.W*d.H*4)
+	copy(pix, d.RGBA[:len(pix)])
+	img := &pdf.ImageData{
+		ID:     pr.nextID,
+		W:      d.W,
+		H:      d.H,
+		Stride: d.W * 4,
+		Pix:    pix,
+	}
+	pr.images[d] = img
+	return img
 }
 
 // Print lays e's page out as it prints, width DIPs wide and tall on a sheet
-// of paper, in the colors and prose given, and returns what it draws, as
-// vectors (ui.Record), over nothing, so the paper shows, and where it may
-// be cut: still and unfocused, so no
-// caret, hint or guide shows, nothing moving, every picture read as it is
-// drawn.
-func Print(e *engine.Engine, colors theme.Theme, prose theme.ProseStyle, pictures *Pictures, width, tall float32) (*ui.Drawing, *pdf.Flow) {
+// of paper, in the colors and prose given, and returns what it draws as a
+// vector drawing (*pdf.Drawing) and where it may be cut (*pdf.Flow): still
+// and unfocused, so no caret, hint or guide shows, nothing moving, every
+// picture read as it is drawn.
+func Print(e *engine.Engine, colors theme.Theme, prose theme.ProseStyle, pictures *Pictures, width, tall float32) (*pdf.Drawing, *pdf.Flow) {
 	ed := NewEditor(e, printView)
 	defer ed.Close()
 	el := NewElement(ed)
@@ -94,54 +123,51 @@ func Print(e *engine.Engine, colors theme.Theme, prose theme.ProseStyle, picture
 		pictures.Sync = true
 		el.Pictures = pictures
 	}
-	// Its height is known once it is laid out, which takes a text system:
-	// a first recording only lays it out.
-	var height float32
-	ui.Record(func(c *ui.Context) {
-		c.Root().Background(ui.Transparent)
-		ui.Box(c).Width(width).Height(1).Draw(func(*ui.Painter, ui.Rect) {
-			_, height = el.Still(width)
-		})
-	}, int(math.Ceil(float64(width))), 1)
-	h := int(math.Ceil(float64(height))) + 1
-	flow := &pdf.Flow{}
-	return ui.Record(func(c *ui.Context) {
-		c.Root().Background(ui.Transparent)
-		ui.Box(c).Width(width).Height(float32(h)).Draw(func(p *ui.Painter, r ui.Rect) {
-			el.Still(width)
-			el.paint(p, r, false)
-			*flow = flowOf(el.Editor.layout)
-		})
-	}, int(math.Ceil(float64(width))), h), flow
+	_, height := el.Still(width)
+	h := float32(math.Ceil(float64(height))) + 1
+	rec := pdf.NewRecorder()
+	r := text.Rect{W: width, H: h}
+	el.viewport = r
+	el.paintAt(rec, r, false, time.Time{}, false)
+	flow := flowOf(el.Editor.layout)
+	return &pdf.Drawing{
+		Width:      width,
+		Height:     h,
+		Recorder:   rec,
+		TextSystem: el.textSys(),
+	}, &flow
 }
 
 // Folios draws the numbers of pages pages, one under another, each centered
 // in width DIPs, as the feet of a printed page; nil for a single page,
 // which needs none.
-func Folios(pages int, colors theme.Theme, prose theme.ProseStyle, width float32) *ui.Drawing {
+func Folios(pages int, colors theme.Theme, prose theme.ProseStyle, width float32) *pdf.Drawing {
 	if pages < 2 {
 		return nil
 	}
 	size := prose.FontSize * 0.82
 	row := float32(math.Ceil(float64(size * 2)))
 	ink := colors.Text.Muted
-	return ui.Record(func(c *ui.Context) {
-		c.Root().Background(ui.Transparent)
-		ui.Box(c).Width(width).Height(row * float32(pages)).Draw(func(p *ui.Painter, r ui.Rect) {
-			for i := range pages {
-				lay := ui.ShapeRichTextWith([]ui.Span{{Text: strconv.Itoa(i + 1), Font: prose.Family, Size: size}},
-					ui.Font{Family: prose.Family, Size: size}, ui.TextShape{})
-				w, h := lay.Size()
-				p.TextLayout(lay, r.X+(r.W-w)/2, r.Y+row*float32(i)+(row-h)/2, ink)
-			}
-		})
-	}, int(math.Ceil(float64(width))), int(row)*pages)
+	sys := text.Shared()
+	rec := pdf.NewRecorder()
+	for i := range pages {
+		lay := shapeRichText(sys, []textSpan{{Text: strconv.Itoa(i + 1), Family: prose.Family, Size: size}},
+			text.Style{Family: prose.Family, Size: size}, table.TextShape{})
+		w, h := lay.Size()
+		paintText(rec, lay, (width-w)/2, row*float32(i)+(row-h)/2, ink)
+	}
+	return &pdf.Drawing{
+		Width:      width,
+		Height:     row * float32(pages),
+		Recorder:   rec,
+		TextSystem: sys,
+	}
 }
 
 // Inked is t, a light theme, as ink on white paper: text darker than a screen's,
 // which lights its own ground, and panels lighter.
 func Inked(t theme.Theme) theme.Theme {
-	black, white := ui.Color{A: 255}, ui.Color{R: 255, G: 255, B: 255, A: 255}
+	black, white := ui.RGBA(0, 0, 0, 1), ui.RGBA(1, 1, 1, 1)
 	t.Surface.Page, t.Surface.Background = white, white
 	t.Surface.Inset = components.Blend(t.Surface.Inset, white, 0.5)
 	t.Prose.Text = components.Blend(t.Prose.Text, black, 0.45)
@@ -190,7 +216,7 @@ func (pr *printing) text(p *present.Presentation, th present.Theme, m Metrics) M
 }
 
 // shape is how text unit p's lines are set within shape.
-func (pr *printing) shape(p *present.Presentation, shape ui.TextShape) ui.TextShape {
+func (pr *printing) shape(p *present.Presentation, shape table.TextShape) table.TextShape {
 	switch p.Role {
 	case "paragraph", "listitem":
 		shape.Justify = true
@@ -208,14 +234,19 @@ func (pr *printing) figure(shape profile.Shape, width float32, m Metrics, captio
 		pw, ph = width, width*9/16
 	}
 	tallest := pr.tall - 1
+	if tallest <= 0 {
+		tallest = width * 2
+	}
 	if captioned {
 		tallest -= captionGap(m) + 2*lineHeight(m, m.Body)
 	}
 	w := min(pw, width)
 	if shape.Span > 0 {
 		w = width * float32(shape.Span) / profile.SpanFull
-	} else if most := pr.tall * printFigure; w*ph/pw > most {
-		w = max(most*pw/ph, min(w, width*printFigureLeast))
+	} else if pr.tall > 0 {
+		if most := pr.tall * printFigure; w*ph/pw > most {
+			w = max(most*pw/ph, min(w, width*printFigureLeast))
+		}
 	}
 	w = min(w, max(tallest, m.Body)*pw/ph)
 	return figureFit{w: w, h: w * ph / pw, shown: 1}
@@ -224,7 +255,7 @@ func (pr *printing) figure(shape profile.Shape, width float32, m Metrics, captio
 // paintMarker draws the marker of an item printed, in the room its text
 // steps in by, on its first line: a bullet, by its depth; its number; or a
 // task's box.
-func (el *Element) paintMarker(p *ui.Painter, u *unitLayout, ux, uy float32) {
+func (el *Element) paintMarker(p components.VectorPainter, u *unitLayout, ux, uy float32) {
 	mark := u.pres.Context.Marker
 	if mark == nil || len(u.surfaces) == 0 {
 		return
@@ -239,38 +270,40 @@ func (el *Element) paintMarker(p *ui.Painter, u *unitLayout, ux, uy float32) {
 	end := ux - m.Body*markerGap
 	ink := el.Theme.Prose.Text
 	if marker.Task != profile.NoTask {
-		el.paintTask(p, ui.Rect{X: end - m.Body*0.82, Y: base - m.Body*0.76, W: m.Body * 0.82, H: m.Body * 0.82}, marker.Task == profile.TaskDone)
+		el.paintTask(p, text.Rect{X: end - m.Body*0.82, Y: base - m.Body*0.76, W: m.Body * 0.82, H: m.Body * 0.82}, marker.Task == profile.TaskDone)
 		return
 	}
-	text := "•"
+	label := "•"
 	switch {
 	case marker.Style == profile.Ordered:
-		text = strings.TrimSpace(string(marker.Spelling()))
+		label = strings.TrimSpace(string(marker.Spelling()))
 	case u.pres.Context.Depth%2 == 0:
-		text = "–"
+		label = "–"
 	}
-	sp := span(text, present.Style{Size: 1, Weight: 400}, m)
-	lay := ui.ShapeRichTextWith([]ui.Span{sp}, ui.Font{Family: sp.Font, Size: sp.Size}, ui.TextShape{})
+	sp := span(label, present.Style{Size: 1, Weight: 400}, m)
+	lay := shapeRichText(el.textSys(), []textSpan{sp}, text.Style{Family: sp.Family, Size: sp.Size}, table.TextShape{})
 	w, _ := lay.Size()
-	p.TextLayout(lay, end-w, base-lay.Lines()[0].Baseline, ink)
+	if ll := lay.Lines(); len(ll) > 0 {
+		paintText(p, lay, end-w, base-ll[0].Baseline, ink)
+	}
 }
 
 // paintTask draws a task's box, ticked where it is done.
-func (el *Element) paintTask(p *ui.Painter, box ui.Rect, done bool) {
+func (el *Element) paintTask(p components.VectorPainter, box text.Rect, done bool) {
 	line := max(box.W*0.08, 1)
 	radius := box.W * 0.18
 	ink := el.Theme.Text.Muted
 	if !done {
-		p.Stroke(box, ink, radius, line)
+		strokeRect(p, box, ink, radius, line)
 		return
 	}
-	p.Fill(box, el.Theme.Prose.Text, radius)
+	fillRect(p, box, el.Theme.Prose.Text, radius)
 	at := func(x, y float32) (float32, float32) { return box.X + box.W*x, box.Y + box.H*y }
-	tick := &ui.Path{}
-	tick.MoveTo(at(0.25, 0.53))
-	tick.LineTo(at(0.43, 0.70))
-	tick.LineTo(at(0.76, 0.32))
-	p.StrokePath(tick, box.W*0.12, el.Theme.Surface.Page)
+	var pb svg.PathBuilder
+	pb.MoveTo(at(0.25, 0.53))
+	pb.LineTo(at(0.43, 0.70))
+	pb.LineTo(at(0.76, 0.32))
+	p.StrokePath(svg.WrapPath(pb.Commands()), svg.StrokeStyle{Width: box.W * 0.12}, el.Theme.Surface.Page)
 }
 
 // flowOf is where a page laid out may be cut as it prints, the tables'
@@ -334,30 +367,6 @@ func (pr *printing) gap(above, p *present.Presentation, gap float32) float32 {
 	return gap
 }
 
-// paintStrikes draws the lines through a surface's struck text, which a
-// recording of the text leaves out.
-func (el *Element) paintStrikes(p *ui.Painter, s *surfaceLayout, sx, sy float32) {
-	m := el.Editor.metrics
-	for _, sg := range s.segs {
-		st := el.Editor.theme.Resolve(sg.groups)
-		if sg.kind != segText || !st.Strike {
-			continue
-		}
-		ink := styleColor(st)
-		if ink == (ui.Color{}) {
-			ink = el.Theme.Prose.Text
-		}
-		size := m.Body * st.Size
-		for _, r := range s.layout.SelectionRects(ui.TextInputRange{Start: sg.u0, End: sg.u1}) {
-			line, ok := lineAt(s, r)
-			if !ok {
-				continue
-			}
-			p.Fill(ui.Rect{X: sx + r.X, Y: sy + line.Baseline - size*0.31, W: r.W, H: max(size*0.06, 1)}, ink, 0)
-		}
-	}
-}
-
 // edgeOf is how deep the edge of a unit's frame is, clear of its text: a
 // code block's panel's, or a table's; 0 where it has none.
 func edgeOf(u *unitLayout) float32 {
@@ -372,7 +381,7 @@ func edgeOf(u *unitLayout) float32 {
 
 // paintQuotes draws a bar by each quote u is in, where the quote stands in
 // the lists and quotes around it.
-func (el *Element) paintQuotes(p *ui.Painter, u *unitLayout, ox, uy float32) {
+func (el *Element) paintQuotes(p components.VectorPainter, u *unitLayout, ox, uy float32) {
 	m := el.Editor.metrics
 	r := el.Editor.Engine.Snapshot()
 	var around []doc.Kind
@@ -389,7 +398,7 @@ func (el *Element) paintQuotes(p *ui.Painter, u *unitLayout, ox, uy float32) {
 	x := ox
 	for _, k := range slices.Backward(around) {
 		if k == profile.Quote {
-			p.Fill(ui.Rect{X: x + m.Indent*0.3, Y: uy - m.Gap/2, W: 2, H: u.h + m.Gap}, el.Theme.Prose.Subtle, 1)
+			fillRect(p, text.Rect{X: x + m.Indent*0.3, Y: uy - m.Gap/2, W: 2, H: u.h + m.Gap}, el.Theme.Prose.Subtle, 1)
 		}
 		x += m.Indent
 	}
@@ -409,8 +418,8 @@ func breakBetween(above, u *unitLayout) float32 {
 	if u.pres.Context.Marker != nil && u.pres.Context.Depth > 0 && above.pres.Context.Depth > 0 {
 		return breakItem
 	}
-	if text := strings.TrimSpace(above.pres.Node.Text()); above.kind == nil && u.pres.Role != "heading" &&
-		(strings.HasSuffix(text, ":") || strings.HasSuffix(text, "：")) {
+	if txt := strings.TrimSpace(above.pres.Node.Text()); above.kind == nil && u.pres.Role != "heading" &&
+		(strings.HasSuffix(txt, ":") || strings.HasSuffix(txt, "：")) {
 		return breakLead
 	}
 	return 0
@@ -451,19 +460,4 @@ func breaksWithin(u *unitLayout) []pdf.Break {
 		out = append(out, pdf.Break{End: y, Start: y, Cost: cost})
 	}
 	return out
-}
-
-// printPicture draws a picture in box with every pixel it has. A painter
-// hands over a picture already halved to about the size it is drawn at,
-// right for a screen and too coarse for paper; drawn at its own size under
-// a scale, it is handed over whole, for the file to thin as print needs.
-func printPicture(p *ui.Painter, bitmap *ui.Bitmap, box ui.Rect, opts ui.ImageOptions) {
-	bw, bh := bitmap.Size()
-	if bw <= 0 || bh <= 0 {
-		return
-	}
-	w, h := float32(bw), float32(bh)
-	p.Transform(ui.Scaling(box.W/w, box.H/h), box.X, box.Y, func() {
-		p.ImageRegion(bitmap, ui.Rect{}, ui.Rect{X: box.X, Y: box.Y, W: w, H: h}, opts)
-	})
 }

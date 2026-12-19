@@ -40,6 +40,7 @@ func must(t *testing.T, err error) {
 }
 
 func TestGroupsNestAndKeepTheirOrder(t *testing.T) {
+	t.Parallel()
 	l := New()
 	novel, _ := l.AddGroup(0, "Novel")
 	part, _ := l.AddGroup(novel, "Part one")
@@ -68,6 +69,7 @@ func TestGroupsNestAndKeepTheirOrder(t *testing.T) {
 }
 
 func TestSheetsAreFiledMovedAndCounted(t *testing.T) {
+	t.Parallel()
 	l := New()
 	novel, _ := l.AddGroup(0, "Novel")
 	part, _ := l.AddGroup(novel, "Part one")
@@ -91,6 +93,7 @@ func TestSheetsAreFiledMovedAndCounted(t *testing.T) {
 }
 
 func TestAddingExistingSheetLeavesLibraryUnchanged(t *testing.T) {
+	t.Parallel()
 	l := New()
 	other, err := l.AddGroup(0, "Other")
 	must(t, err)
@@ -109,6 +112,7 @@ func TestAddingExistingSheetLeavesLibraryUnchanged(t *testing.T) {
 }
 
 func TestAddAtPlacesEntriesOnceAndValidatesBeforeMutation(t *testing.T) {
+	t.Parallel()
 	l := New()
 	first, err := l.AddGroup(0, "First")
 	must(t, err)
@@ -139,6 +143,7 @@ func TestAddAtPlacesEntriesOnceAndValidatesBeforeMutation(t *testing.T) {
 }
 
 func TestAllUsesCreatedTimeWhileRecentUsesUpdatedTime(t *testing.T) {
+	t.Parallel()
 	l := New()
 	must(t, l.AddSheet(1, Inbox, now))
 	must(t, l.AddSheet(2, Inbox, now.Add(time.Hour)))
@@ -153,6 +158,7 @@ func TestAllUsesCreatedTimeWhileRecentUsesUpdatedTime(t *testing.T) {
 }
 
 func TestTheTrashKeepsWhatIsPutAwayUntilEmptied(t *testing.T) {
+	t.Parallel()
 	l := New()
 	novel, _ := l.AddGroup(0, "Novel")
 	part, _ := l.AddGroup(novel, "Part one")
@@ -191,6 +197,7 @@ func TestTheTrashKeepsWhatIsPutAwayUntilEmptied(t *testing.T) {
 }
 
 func TestTrashOrdersEqualTimesByID(t *testing.T) {
+	t.Parallel()
 	l := New()
 	for _, name := range []string{"One", "Two", "Three"} {
 		_, err := l.AddGroup(0, name)
@@ -216,6 +223,7 @@ func TestTrashOrdersEqualTimesByID(t *testing.T) {
 }
 
 func TestRestoringOutOfATrashedGroupComesBackToTheTop(t *testing.T) {
+	t.Parallel()
 	l := New()
 	novel, _ := l.AddGroup(0, "Novel")
 	part, _ := l.AddGroup(novel, "Part one")
@@ -234,6 +242,7 @@ func TestRestoringOutOfATrashedGroupComesBackToTheTop(t *testing.T) {
 }
 
 func TestRecordsRestoreTheLibrary(t *testing.T) {
+	t.Parallel()
 	l := New()
 	novel, _ := l.AddGroup(0, "Novel")
 	part, _ := l.AddGroup(novel, "Part one")
@@ -261,6 +270,7 @@ func TestRecordsRestoreTheLibrary(t *testing.T) {
 }
 
 func TestRestoreReadsBrokenRecordsForWhatTheyStillSay(t *testing.T) {
+	t.Parallel()
 	records := Records{
 		Groups: []GroupRecord{
 			{Group: Group{ID: 5, Parent: 6, Name: "loop a"}},
@@ -283,6 +293,7 @@ func TestRestoreReadsBrokenRecordsForWhatTheyStillSay(t *testing.T) {
 }
 
 func TestAGroupGoesWithAllItHolds(t *testing.T) {
+	t.Parallel()
 	l := New()
 	novel, _ := l.AddGroup(0, "Novel")
 	part, _ := l.AddGroup(novel, "Part one")
@@ -317,6 +328,7 @@ func sheetOrGroupLeft(l *Library, group GroupID, sheet SheetID) (Group, Sheet, b
 }
 
 func TestHeldIsEverySheetTrashedOrNot(t *testing.T) {
+	t.Parallel()
 	l := New()
 	at := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
 	g, _ := l.AddGroup(0, "Work")
@@ -334,6 +346,7 @@ func TestHeldIsEverySheetTrashedOrNot(t *testing.T) {
 }
 
 func TestATouchMovesTheRevisionButNotTheFiling(t *testing.T) {
+	t.Parallel()
 	l := New()
 	at := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
 	_ = l.AddSheet(1, Inbox, at)
@@ -349,6 +362,7 @@ func TestATouchMovesTheRevisionButNotTheFiling(t *testing.T) {
 }
 
 func TestASmartFolderHoldsNothingFiled(t *testing.T) {
+	t.Parallel()
 	l := New()
 	novel, _ := l.AddGroup(0, "Novel")
 	smart, err := l.AddSmartGroupAt(novel, "This week", "  $updated:this-week ", 0)
@@ -392,6 +406,7 @@ func TestASmartFolderHoldsNothingFiled(t *testing.T) {
 }
 
 func TestRecordsKeepASmartFolderEmpty(t *testing.T) {
+	t.Parallel()
 	l := New()
 	smart, _ := l.AddSmartGroupAt(0, "Work", "#work", 99)
 	records := l.Records()

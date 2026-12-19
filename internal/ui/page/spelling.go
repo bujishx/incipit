@@ -3,7 +3,7 @@ package page
 import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
-	"github.com/egoist/mygo/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
 )
 
 // The page's menu offers corrections over a word the spelling policy
@@ -39,7 +39,7 @@ func (el *Element) misspelledWord() string {
 // guessItems puts the corrections for the misspelled word at the caret
 // in the menu, each writing itself over the word; it reports whether it
 // put any.
-func (el *Element) guessItems(m *ui.Menu, services ui.Services) bool {
+func (el *Element) guessItems(m *components.Menu) bool {
 	word := el.misspelledWord()
 	if word == "" || el.Editor.Guesses == nil {
 		return false
@@ -49,9 +49,10 @@ func (el *Element) guessItems(m *ui.Menu, services ui.Services) bool {
 		el.guessed = guessed{word: word, guesses: guesses[:min(len(guesses), guessesShown)]}
 	}
 	for _, g := range el.guessed.guesses {
-		if m.Item(g).Chosen() {
-			el.run(profile.CorrectSpelling{Word: g}, services, el.Editor.now())
-		}
+		guess := g
+		m.Item(guess, func() {
+			el.run(profile.CorrectSpelling{Word: guess}, el.Editor.now())
+		})
 	}
 	return len(el.guessed.guesses) > 0
 }

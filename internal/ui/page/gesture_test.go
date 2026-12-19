@@ -8,7 +8,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/engine"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // pointAt is the element point at a laid-out offset in the first surface.
@@ -34,13 +35,11 @@ func newGestureHarness(t *testing.T) *gestureHarness {
 	return &gestureHarness{t: t, el: el, at: time.Unix(1000, 0)}
 }
 
-func (h *gestureHarness) event(kind ui.InputKind, offset int, clicks int, mods ui.Modifiers) bool {
+func (h *gestureHarness) event(kind ui.EventKind, offset int, clicks int, mods input.Modifiers) bool {
 	h.t.Helper()
 	x, y := pointAt(h.t, h.el, offset)
 	h.at = h.at.Add(time.Millisecond)
-	return h.el.handle(ui.InputEvent{
-		Kind: kind, X: x, Y: y, Time: h.at, Clicks: clicks, Mods: mods,
-	}, ui.Services{})
+	return sendPointer(h.el, kind, 0, x, y, clicks, mods, h.at)
 }
 
 func (h *gestureHarness) countPlace() []vocab.Place {
@@ -54,8 +53,9 @@ func (h *gestureHarness) countPlace() []vocab.Place {
 }
 
 func TestAPointerClickCommitsOnceOnRelease(t *testing.T) {
+	t.Parallel()
 	h := newGestureHarness(t)
-	if !h.event(ui.InputPointerDown, 5, 1, 0) {
+	if !h.event(ui.EventPointerDown, 5, 1, 0) {
 		t.Fatal("pointer down was refused")
 	}
 	if got := len(h.countPlace()); got != 0 {
@@ -67,7 +67,7 @@ func TestAPointerClickCommitsOnceOnRelease(t *testing.T) {
 	if got := h.el.Editor.Selection().Head.Pos.Offset; got == 5 {
 		t.Fatal("pointer down changed the engine selection")
 	}
-	if !h.event(ui.InputPointerUp, 5, 1, 0) {
+	if !h.event(ui.EventPointerUp, 5, 1, 0) {
 		t.Fatal("pointer up was refused")
 	}
 	if got := len(h.countPlace()); got != 1 {
@@ -79,10 +79,11 @@ func TestAPointerClickCommitsOnceOnRelease(t *testing.T) {
 }
 
 func TestAPointerDragUsesThePressAnchorAndOneCommit(t *testing.T) {
+	t.Parallel()
 	h := newGestureHarness(t)
-	h.event(ui.InputPointerDown, 2, 1, 0)
-	h.event(ui.InputPointerMove, 6, 1, 0)
-	h.event(ui.InputPointerMove, 9, 1, 0)
+	h.event(ui.EventPointerDown, 2, 1, 0)
+	h.event(ui.EventPointerMove, 6, 1, 0)
+	h.event(ui.EventPointerMove, 9, 1, 0)
 	h.el.previewGesture(h.el.Editor.layout)
 	if g := h.el.textGesture(); g == nil || len(selectionRows(h.el.Editor.layout, h.el.shownPaints(h.el.Editor.layout))) == 0 {
 		t.Fatal("drag preview has no selection covers")
@@ -90,7 +91,7 @@ func TestAPointerDragUsesThePressAnchorAndOneCommit(t *testing.T) {
 	if got := len(h.countPlace()); got != 0 {
 		t.Fatalf("drag committed %d Places", got)
 	}
-	h.event(ui.InputPointerUp, 9, 1, 0)
+	h.event(ui.EventPointerUp, 9, 1, 0)
 	places := h.countPlace()
 	if len(places) != 1 {
 		t.Fatalf("drag release committed %d Places, want 1", len(places))
@@ -105,12 +106,13 @@ func TestAPointerDragUsesThePressAnchorAndOneCommit(t *testing.T) {
 }
 
 func TestEscapeCancelsAPointerGesture(t *testing.T) {
+	t.Parallel()
 	h := newGestureHarness(t)
 	before := h.el.Editor.Selection()
-	h.event(ui.InputPointerDown, 2, 1, 0)
-	h.event(ui.InputPointerMove, 8, 1, 0)
+	h.event(ui.EventPointerDown, 2, 1, 0)
+	h.event(ui.EventPointerMove, 8, 1, 0)
 	h.at = h.at.Add(time.Millisecond)
-	if !h.el.handle(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEscape, Time: h.at}, ui.Services{}) {
+	if !sendKey(h.el, 0, input.KeyEscape, h.at) {
 		t.Fatal("Escape did not cancel the gesture")
 	}
 	if got := len(h.countPlace()); got != 0 {
@@ -122,13 +124,12 @@ func TestEscapeCancelsAPointerGesture(t *testing.T) {
 }
 
 func TestAPointerUpCancelNeverCommits(t *testing.T) {
+	t.Parallel()
 	h := newGestureHarness(t)
-	h.event(ui.InputPointerDown, 2, 1, 0)
+	h.event(ui.EventPointerDown, 2, 1, 0)
 	x, y := pointAt(t, h.el, 8)
 	h.at = h.at.Add(time.Millisecond)
-	if !h.el.handle(ui.InputEvent{
-		Kind: ui.InputPointerUp, X: x, Y: y, Time: h.at, Canceled: true,
-	}, ui.Services{}) {
+	if !sendPointer(h.el, ui.EventPointerCancel, 0, x, y, 0, 0, h.at) {
 		t.Fatal("canceled pointer up was refused")
 	}
 	if got := len(h.countPlace()); got != 0 {
@@ -137,9 +138,10 @@ func TestAPointerUpCancelNeverCommits(t *testing.T) {
 }
 
 func TestAPointerDoubleClickStillSelectsAWord(t *testing.T) {
+	t.Parallel()
 	h := newGestureHarness(t)
-	h.event(ui.InputPointerDown, 7, 2, 0)
-	h.event(ui.InputPointerUp, 7, 2, 0)
+	h.event(ui.EventPointerDown, 7, 2, 0)
+	h.event(ui.EventPointerUp, 7, 2, 0)
 	places := h.countPlace()
 	if len(places) != 1 || places[0].Clicks != 2 {
 		t.Fatalf("double click Places = %+v", places)
@@ -151,6 +153,7 @@ func TestAPointerDoubleClickStillSelectsAWord(t *testing.T) {
 }
 
 func TestAPointerDoubleClickInSpaceUsesTheWordsPolicy(test *testing.T) {
+	test.Parallel()
 	for _, nearby := range []bool{false, true} {
 		gesture := newGestureHarness(test)
 		program, err := manifest.Compile(policy.Values{"words.nearbyContent": nearby}, true)
@@ -160,9 +163,9 @@ func TestAPointerDoubleClickInSpaceUsesTheWordsPolicy(test *testing.T) {
 		gesture.el.Editor.Engine.SetProgram(program)
 		gesture.el.relayout()
 		pointerX, pointerY := pointAt(test, gesture.el, 6)
-		for _, kind := range []ui.InputKind{ui.InputPointerDown, ui.InputPointerUp} {
+		for _, kind := range []ui.EventKind{ui.EventPointerDown, ui.EventPointerUp} {
 			gesture.at = gesture.at.Add(time.Millisecond)
-			if !gesture.el.handle(ui.InputEvent{Kind: kind, X: pointerX - 1, Y: pointerY, Clicks: 2, Time: gesture.at}, ui.Services{}) {
+			if !sendPointer(gesture.el, kind, 0, pointerX-1, pointerY, 2, 0, gesture.at) {
 				test.Fatal("double click was refused")
 			}
 			want := [2]int{5, 6}
@@ -181,9 +184,10 @@ func TestAPointerDoubleClickInSpaceUsesTheWordsPolicy(test *testing.T) {
 }
 
 func TestAPointerDownPreviewDoesNotPublish(t *testing.T) {
+	t.Parallel()
 	h := newGestureHarness(t)
 	before := h.el.Editor.Engine.Snapshot()
-	h.event(ui.InputPointerDown, 4, 1, 0)
+	h.event(ui.EventPointerDown, 4, 1, 0)
 	if h.el.Editor.Engine.Snapshot() != before {
 		t.Fatal("pointer preview published a snapshot")
 	}

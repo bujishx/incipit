@@ -4,7 +4,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // Ambient cards are a few quiet cards the field shows when nothing is
@@ -63,7 +64,7 @@ type noteLine struct {
 	run  func()
 }
 
-func (n note) shape(_ *State, _ *ui.Context, m blockMetrics) shape {
+func (n note) shape(_ *State, _ *ui.Ctx, m blockMetrics) shape {
 	rows := make([]row, len(n.lines))
 	for i := range n.lines {
 		rows[i] = row{line: &n.lines[i], h: m.groupRow}
@@ -85,34 +86,36 @@ func (n note) drawsLive(*State) bool {
 	return false
 }
 
-func (n note) view(_ *State, c *ui.Context, semantic theme.Theme, box ui.Element, _ stageFrame, sh shape, _ bool, m blockMetrics, _ bool) {
-	box.Gap(m.headGap).Children(func() {
+func (n note) view(_ *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, _ stageFrame, sh shape, _ bool, m blockMetrics, animate bool) {
+	box.Gap(m.headGap).Body(func() {
 		cardHead(c, semantic, n.icon, n.title, m)
 		cardRows(c, sh, m, func(r row) {
 			if r.line == nil {
 				moreLabel(c, semantic, sh.more, r.h, m)
 				return
 			}
-			ink := semantic.Text.Muted
-			line := ui.Row(c)
-			if run := r.line.run; run != nil {
-				btn := ui.ButtonBase(c.Key("note-" + r.line.text)).Label(r.line.text).Cursor(ui.CursorDefault).FocusRing(false)
-				if btn.Clicked() {
-					run()
-				}
-				ink = semantic.Text.Default
-				if btn.Hovered() {
-					btn.Background(semantic.GhostElement.Hover).Radius(6 * m.k)
-				}
-				line = btn
+			drawLine := func(ink ui.Color, line ui.Handle) {
+				line.H(ui.Px(r.h)).W(ui.Pct(1)).PadXY(rowPad(m.scale), 0).Gap(8*m.k).
+					Align(ui.AlignStart, ui.AlignCenter).Body(func() {
+					components.CenteredLabel(c, r.line.text, theme.TextSmall, ink).W(ui.Flex(1)).MinW(ui.Px(0))
+					if len(r.line.keys) > 0 {
+						components.Keycaps(c, components.KeycapStyle(semantic, m.scale, true), r.line.keys, "").Shrink(0)
+					}
+				})
 			}
-			line.Height(r.h).WidthPercent(100).PaddingX(rowPad(m.scale)).Gap(8 * m.k).
-				AlignItems(ui.Center).Children(func() {
-				components.CenteredLabel(c, r.line.text, theme.TextSmall, ink).Grow(1).MinWidth(0)
-				if len(r.line.keys) > 0 {
-					components.Keycaps(c, components.KeycapStyle(semantic, m.scale, true), r.line.keys, "").Shrink(0)
-				}
-			})
+			if run := r.line.run; run != nil {
+				ui.Key(c, r.line.text, func() {
+					btn := ui.Row(c).
+						Cursor(input.CursorDefault).
+						Access(ui.Access{Role: input.RoleButton, Label: r.line.text, Actions: input.ActionPress}).
+						OnClick(func(*ui.InputEvent) { run() }).
+						Radius(6 * m.k).
+						Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
+					drawLine(semantic.Text.Default, btn)
+				})
+				return
+			}
+			drawLine(semantic.Text.Muted, ui.Row(c))
 		})
 	})
 }

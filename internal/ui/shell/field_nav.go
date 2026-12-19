@@ -8,28 +8,32 @@ import (
 	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // fieldHold is how long a scroll by hand keeps the field from pinning
 // itself to the end.
 const fieldHold = 650 * time.Millisecond
 
-// fieldInput scrolls the field up and down, as far as it holds, and pulls
-// it past its ends as the panels and tables are pulled. A notch of a mouse
-// wheel joins the wheel's spring, handed over frame by frame (fieldView); a
-// touchpad's precise gesture moves the field as it comes.
-func (s *State) fieldInput(ev ui.InputEvent) bool {
-	if ev.Kind != ui.InputScroll {
-		return false
+// fieldScroll handles scroll events on the field surface.
+func (s *State) fieldScroll(c *ui.Ctx, ev *ui.InputEvent) {
+	if ev == nil {
+		return
 	}
+	now := s.frameNow(c)
 	s.field.home, s.field.homing = false, false
 	if ev.DX != 0 || ev.DY != 0 {
-		s.field.manual = ev.Time.Add(fieldHold)
+		s.field.manual = now.Add(fieldHold)
 	}
-	s.field.scroll = components.OverscrollPanel.Scroll(&s.field.wheel, &s.field.over, s.field.scroll, ev.DY, s.field.lo, s.field.hi,
-		s.field.viewH, s.Settings.UIFontSize, ev)
-	return true
+	prevScroll := s.field.scroll
+	prevOver := s.field.over.Offset()
+	s.field.scroll = components.OverscrollPanel.ScrollAt(&s.field.wheel, &s.field.over, s.field.scroll, ev.DY, s.field.lo, s.field.hi,
+		s.field.viewH, s.Settings.UIFontSize, surfaceEventFromInput(ev), now)
+	nextOver := s.field.over.Offset()
+	if s.field.scroll != prevScroll || nextOver != prevOver || prevOver != 0 || s.field.wheel.Moving() || ev.DX != 0 || ev.DY != 0 {
+		c.RequestFrame()
+	}
+	ev.StopPropagation()
 }
 
 // comeHome brings the field back to its horizon at the window's middle on
@@ -164,7 +168,7 @@ func (s *State) scopeGroup() (GroupItem, bool) {
 }
 
 // fieldMenu is what the field's ground offers.
-func (s *State) fieldMenu(m *ui.Menu) {
+func (s *State) fieldMenu(m *components.Menu) {
 	if s.Library == nil {
 		return
 	}

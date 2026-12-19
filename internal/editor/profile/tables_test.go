@@ -39,6 +39,7 @@ func aligns(n *doc.Node) string {
 // Every grid edit at every edge leaves a valid table, its columns' shape
 // moving with its cells.
 func TestGridEditsKeepTheTable(t *testing.T) {
+	t.Parallel()
 	const ab = "table(row(cell(a) cell(b) cell(c)) row(cell(d) cell(e) cell(f)))"
 	for _, tc := range []struct {
 		name   string
@@ -76,6 +77,7 @@ func TestGridEditsKeepTheTable(t *testing.T) {
 // A grid keeps a row and a column, and an edit out of its range is
 // refused whole.
 func TestGridEditsOutOfRangeAreRefused(t *testing.T) {
+	t.Parallel()
 	for name, e := range map[string]func(doc.ID) vocab.Edit{
 		"every row":     func(id doc.ID) vocab.Edit { return vocab.RemoveRows(id, 0, 1) },
 		"every column":  func(id doc.ID) vocab.Edit { return RemoveColumns(id, 0, 1) },
@@ -96,6 +98,7 @@ func TestGridEditsOutOfRangeAreRefused(t *testing.T) {
 // A cell is located by its row and column, and clearing cells empties
 // their text and keeps them.
 func TestCellsAreLocatedAndCleared(t *testing.T) {
+	t.Parallel()
 	s := page(t, grid([]string{"a", "b"}, []string{"c", "d"}))
 	table := s.Root().Slot(0).Child(0)
 	g, _ := vocab.GridOf(s, table.ID())
@@ -114,6 +117,7 @@ func TestCellsAreLocatedAndCleared(t *testing.T) {
 // A table checks its rows' cells, so taking a cell from one row alone is
 // refused, though the table itself is not touched.
 func TestARowShortOfItsColumnsIsRefused(t *testing.T) {
+	t.Parallel()
 	s := page(t, grid([]string{"a", "b"}, []string{"c", "d"}))
 	g, _ := vocab.GridOf(s, s.Root().Slot(0).Child(0).ID())
 	tx := s.Begin(doc.Origin{Class: doc.OriginCommand})

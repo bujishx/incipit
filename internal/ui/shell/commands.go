@@ -6,7 +6,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // The app's commands are a source of the field's: a query written after
@@ -97,7 +98,7 @@ type commandList struct {
 	commands []Command
 }
 
-func (l commandList) shape(_ *State, _ *ui.Context, m blockMetrics) shape {
+func (l commandList) shape(_ *State, _ *ui.Ctx, m blockMetrics) shape {
 	rows := make([]row, len(l.commands))
 	for i := range l.commands {
 		rows[i] = row{command: &l.commands[i], h: m.groupRow}
@@ -117,8 +118,8 @@ func (commandList) ground() bool { return true }
 
 func (commandList) drawsLive(*State) bool { return false }
 
-func (l commandList) view(s *State, c *ui.Context, semantic theme.Theme, box ui.Element, _ stageFrame, sh shape, _ bool, m blockMetrics, animate bool) {
-	box.Gap(m.headGap).Children(func() {
+func (l commandList) view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, _ stageFrame, sh shape, _ bool, m blockMetrics, animate bool) {
+	box.Gap(m.headGap).Body(func() {
 		cardHead(c, semantic, components.IconCommand, l.group, m)
 		cardRows(c, sh, m, func(r row) {
 			if r.command != nil {
@@ -131,19 +132,19 @@ func (l commandList) view(s *State, c *ui.Context, semantic theme.Theme, box ui.
 }
 
 // commandRow is one of the app's commands: pressed, it runs.
-func (s *State) commandRow(c *ui.Context, semantic theme.Theme, cmd Command, m blockMetrics, animate bool) {
+func (s *State) commandRow(c *ui.Ctx, semantic theme.Theme, cmd Command, m blockMetrics, animate bool) {
 	id := "command:" + cmd.ID
-	btn := ui.ButtonBase(c.Key("row-" + id)).WidthPercent(100).Height(m.groupRow).PaddingX(rowPad(m.scale)).
-		Gap(8 * m.k).AlignItems(ui.Center).Radius(theme.DefaultControls.Scaled(m.scale).Radius).
-		FocusRing(false).KeepFocus().Label(cmd.Label)
-	s.rowFill(c, semantic, btn, id, animate)
-	if btn.Clicked() {
-		s.activate(id, false)
-	}
-	btn.Children(func() {
-		components.CenteredLabel(c, cmd.Label, theme.TextSmall, semantic.Text.Default).Grow(1).MinWidth(0)
-		if len(cmd.Keys) > 0 {
-			components.Keycaps(c, components.KeycapStyle(semantic, m.scale, true), cmd.Keys, cmd.Binding).Shrink(0)
-		}
+	ui.Key(c, id, func() {
+		btn := ui.Row(c).W(ui.Pct(1)).H(ui.Px(m.groupRow)).PadXY(rowPad(m.scale), 0).
+			Gap(8*m.k).Align(ui.AlignStart, ui.AlignCenter).Radius(theme.DefaultControls.Scaled(m.scale).Radius).
+			Access(ui.Access{Role: input.RoleButton, Label: cmd.Label, Actions: input.ActionPress}).
+			OnClick(func(*ui.InputEvent) { s.activate(id, false) })
+		s.rowFill(c, semantic, btn, id, animate)
+		btn.Body(func() {
+			components.CenteredLabel(c, cmd.Label, theme.TextSmall, semantic.Text.Default).W(ui.Flex(1)).MinW(ui.Px(0))
+			if len(cmd.Keys) > 0 {
+				components.Keycaps(c, components.KeycapStyle(semantic, m.scale, true), cmd.Keys, cmd.Binding).Shrink(0)
+			}
+		})
 	})
 }

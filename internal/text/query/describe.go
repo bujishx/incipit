@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/i18n"
+	"ekesti.dev/etch/i18n"
 )
 
 // Describe says a key's value in words, as a filter shows it: 7d as "in
@@ -30,8 +30,6 @@ func Describe(k *Key, v string) string {
 	return v
 }
 
-// datePresets are the named dates as CLDR says them: this one, or the one
-// before, of a unit.
 var datePresets = map[string]struct {
 	ago  float64
 	unit i18n.RelativeTimeUnit
@@ -87,7 +85,7 @@ func describeDates(v string) string {
 	case "<=":
 		return locales.UpTo(point)
 	}
-	if _, named := datePresets[v]; named {
+	if _, named := datePresetWords(v); named {
 		return point
 	}
 	if len(v) == len("2006-01-02") {

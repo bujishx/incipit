@@ -1,6 +1,9 @@
 package page
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"ekesti.dev/etch/gfx/text"
+)
 
 // The page's text fades out at the top and bottom of its view, so a line
 // scrolled out leaves softly and the view reads as going on. The fades are
@@ -19,7 +22,7 @@ func (el *Element) edgeFades() (top, bottom float32) {
 	return el.Top / 2, min(el.Dock, el.Bottom)
 }
 
-func (el *Element) paintEdges(p *ui.Painter, view ui.Rect) {
+func (el *Element) paintEdges(p components.VectorPainter, view text.Rect) {
 	top, bottom := el.edgeFades()
-	el.edges.Paint(p, view, el.Theme.Surface.Page, top, bottom)
+	el.edges.Paint(p, rectF(view), el.Theme.Surface.Page, top, bottom)
 }

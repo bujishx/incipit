@@ -1,6 +1,7 @@
 package page
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -11,11 +12,11 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/transfer"
 )
 
 func TestPastedPrefersAStructuredSlice(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "**bold** and code")
 	el.Editor.Do(vocab.SelectScope{}, time.Unix(600, 0))
@@ -38,6 +39,7 @@ func TestPastedPrefersAStructuredSlice(t *testing.T) {
 }
 
 func TestPastedFallsBackToTextWhenTheSliceIsBad(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	data := transfer.New(transfer.NewItem(
 		transfer.Bytes(transfer.Format(clipboard.Format), []byte("not a slice")),
@@ -50,19 +52,17 @@ func TestPastedFallsBackToTextWhenTheSliceIsBad(t *testing.T) {
 }
 
 func TestCopyWritesStructureAndTextToTheClipboard(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "**bold** and code")
 	el.Editor.Do(vocab.SelectScope{}, time.Unix(601, 0))
-	var services ui.Services
-	tester := ui.NewTester(func(c *ui.Context) {
-		services = c.Services()
-		el.View(c)
-	}, 900, 600)
-	tester.Frame()
-	if !el.command("copy", services, time.Unix(602, 0)) {
+	stored := fakeClipboard(el.Editor)
+	tt := newTester(t, el.View, 900, 600)
+	tt.Frame()
+	if !el.command("copy", time.Unix(602, 0)) {
 		t.Fatal("copy was refused")
 	}
-	data := tester.ClipboardData()
+	data := *stored
 	if _, err := data.Read(transfer.Format(clipboard.Format)); err != nil {
 		t.Fatalf("structured clipboard: %v", err)
 	}
@@ -72,21 +72,19 @@ func TestCopyWritesStructureAndTextToTheClipboard(t *testing.T) {
 }
 
 func TestCopyEmitsMarkdownWholeTableAndTSVCellRange(t *testing.T) {
+	t.Parallel()
 	el, table := tablePage(t, 2, 2, "a", "b", "c", "d")
 	tableID := table().pres.Unit
-	var services ui.Services
-	tester := ui.NewTester(func(c *ui.Context) {
-		services = c.Services()
-		el.View(c)
-	}, 900, 480)
-	tester.Frame()
+	stored := fakeClipboard(el.Editor)
+	tt := newTester(t, el.View, 900, 480)
+	tt.Frame()
 
 	// Selecting the whole table emits a Markdown pipe table in plain text.
 	el.Editor.Do(vocab.Place{Node: tableID}, time.Unix(610, 0))
-	if !el.command("copy", services, time.Unix(611, 0)) {
+	if !el.command("copy", time.Unix(611, 0)) {
 		t.Fatal("whole-table copy was refused")
 	}
-	data := tester.ClipboardData()
+	data := *stored
 	wantMD := "| a | b |\n| --- | --- |\n| c | d |"
 	if text, err := data.Read(transfer.Text); err != nil || string(text) != wantMD {
 		t.Fatalf("whole-table text clipboard = %q (want %q), %v", text, wantMD, err)
@@ -102,10 +100,10 @@ func TestCopyEmitsMarkdownWholeTableAndTSVCellRange(t *testing.T) {
 	if sel := el.Editor.Selection(); sel.Kind != doc.SelectCells {
 		t.Fatalf("selection = %+v, want SelectCells", sel)
 	}
-	if !el.command("copy", services, time.Unix(614, 0)) {
+	if !el.command("copy", time.Unix(614, 0)) {
 		t.Fatal("cell-range copy was refused")
 	}
-	data = tester.ClipboardData()
+	data = *stored
 	if text, err := data.Read(transfer.Text); err != nil || string(text) != "a\tb\nc\td" {
 		t.Fatalf("cell-range text clipboard = %q (want TSV), %v", text, err)
 	}
@@ -115,6 +113,7 @@ func TestCopyEmitsMarkdownWholeTableAndTSVCellRange(t *testing.T) {
 // a figure captioned by its alt text, which assistive technology reads as
 // the picture's name; one it could not keep stays the text it was.
 func TestPastedMarkdownPicturesBecomeCaptionedFigures(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	el.Editor.Keep = func(pictures []Incoming, then func([]profile.Picture)) {
 		kept := make([]profile.Picture, len(pictures))
@@ -125,14 +124,11 @@ func TestPastedMarkdownPicturesBecomeCaptionedFigures(t *testing.T) {
 		}
 		then(kept)
 	}
-	var services ui.Services
-	tester := ui.NewTester(func(c *ui.Context) {
-		services = c.Services()
-		el.View(c)
-	}, 900, 600)
-	tester.Frame()
-	tester.SetClipboard("Low tide\n![The bay at dawn](/photos/bay.png)\n![Gone](/photos/missing.png)")
-	if !el.command("paste", services, time.Unix(700, 0)) {
+	stored := fakeClipboard(el.Editor)
+	tt := newTester(t, el.View, 900, 600)
+	tt.Frame()
+	*stored = transfer.TextData("Low tide\n![The bay at dawn](/photos/bay.png)\n![Gone](/photos/missing.png)")
+	if !el.command("paste", time.Unix(700, 0)) {
 		t.Fatal("paste was refused")
 	}
 	var got []string
@@ -155,6 +151,7 @@ func TestPastedMarkdownPicturesBecomeCaptionedFigures(t *testing.T) {
 }
 
 func TestPasteTranslatesHTMLAndMarkdownAndMatchStyleStaysLiteral(t *testing.T) {
+	t.Parallel()
 	t.Run("prefers rich HTML over plain text", func(t *testing.T) {
 		el := newElement(t)
 		data := transfer.New(transfer.NewItem(
@@ -197,14 +194,11 @@ func TestPasteTranslatesHTMLAndMarkdownAndMatchStyleStaysLiteral(t *testing.T) {
 
 	t.Run("plain text Markdown pastes as structure", func(t *testing.T) {
 		el := newElement(t)
-		var services ui.Services
-		tester := ui.NewTester(func(c *ui.Context) {
-			services = c.Services()
-			el.View(c)
-		}, 900, 600)
-		tester.Frame()
-		tester.SetClipboard("## Notes\n\nWith *em*, ~~strike~~, and $E = mc^2$")
-		if !el.command("paste", services, time.Unix(710, 0)) {
+		stored := fakeClipboard(el.Editor)
+		tt := newTester(t, el.View, 900, 600)
+		tt.Frame()
+		*stored = transfer.TextData("## Notes\n\nWith *em*, ~~strike~~, and $E = mc^2$")
+		if !el.command("paste", time.Unix(710, 0)) {
 			t.Fatal("paste was refused")
 		}
 		children := el.Editor.Engine.Snapshot().Root().Slot(0).Children()
@@ -218,17 +212,14 @@ func TestPasteTranslatesHTMLAndMarkdownAndMatchStyleStaysLiteral(t *testing.T) {
 
 	t.Run("Paste and Match Style pastes literal characters", func(t *testing.T) {
 		el := newElement(t)
-		var services ui.Services
-		tester := ui.NewTester(func(c *ui.Context) {
-			services = c.Services()
-			el.View(c)
-		}, 900, 600)
-		tester.Frame()
-		tester.SetClipboardData(transfer.New(transfer.NewItem(
+		stored := fakeClipboard(el.Editor)
+		tt := newTester(t, el.View, 900, 600)
+		tt.Frame()
+		*stored = transfer.New(transfer.NewItem(
 			transfer.Bytes(transfer.HTML, []byte(`<p><b>**not bold**</b></p>`)),
 			transfer.Bytes(transfer.Text, []byte("# literal **text**")),
-		)))
-		if !el.command("pasteAndMatchStyle", services, time.Unix(720, 0)) {
+		))
+		if !el.command("pasteAndMatchStyle", time.Unix(720, 0)) {
 			t.Fatal("pasteAndMatchStyle was refused")
 		}
 		children := el.Editor.Engine.Snapshot().Root().Slot(0).Children()
@@ -254,4 +245,36 @@ func TestPasteTranslatesHTMLAndMarkdownAndMatchStyleStaysLiteral(t *testing.T) {
 			t.Fatalf("code text = %q, want literal # comment", got)
 		}
 	})
+}
+
+func TestCutAbortsAndReportsWhenClipboardWriteFails(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	typeText(el, "keep this text")
+	el.Editor.Do(vocab.SelectScope{}, time.Unix(740, 0))
+	writeErr := errors.New("clipboard busy")
+	var gotErr error
+	el.Editor.WriteClipboard = func(transfer.Data) error { return writeErr }
+	el.Editor.OnClipboardError = func(err error) { gotErr = err }
+	tt := newTester(t, el.View, 900, 600)
+	tt.Frame()
+
+	if el.command("cut", time.Unix(741, 0)) {
+		t.Fatal("cut succeeded despite clipboard write failure")
+	}
+	if !errors.Is(gotErr, writeErr) {
+		t.Fatalf("OnClipboardError = %v, want %v", gotErr, writeErr)
+	}
+	children := el.Editor.Engine.Snapshot().Root().Slot(0).Children()
+	if len(children) != 1 || children[0].Slot(0).Content().Text() != "keep this text" {
+		t.Fatalf("cut deleted text despite clipboard write failure: %q", children[0].Slot(0).Content().Text())
+	}
+
+	gotErr = nil
+	if el.command("copy", time.Unix(742, 0)) {
+		t.Fatal("copy succeeded despite clipboard write failure")
+	}
+	if !errors.Is(gotErr, writeErr) {
+		t.Fatalf("copy OnClipboardError = %v, want %v", gotErr, writeErr)
+	}
 }

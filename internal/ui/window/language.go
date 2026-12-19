@@ -1,26 +1,30 @@
 package window
 
-import "github.com/egoist/mygo"
+import (
+	"github.com/caelyreth/incipit/locales"
+	syslocale "ekesti.dev/etch/sys/locale"
+	"ekesti.dev/etch/sys/menu"
+)
 
-// chooseLanguage has the app shown in the language of tag, "" for the
-// system's: MyGo keeps it for the next launches and tells the app once it
-// shows it (localeChanged).
+// chooseLanguage switches the active application language ("" follows System)
+// and updates Settings state.
 func (a *AppState) chooseLanguage(tag string) {
 	a.language = tag
-	mygo.App.SetLocale(tag)
+	syslocale.SetLocale(tag)
 	a.refreshSettingsData()
 }
 
-// localeChanged has what the app says drawn anew in the language it now
-// shows: the menu, built again, the settings and the field. The windows
-// draw anew of themselves.
+// localeChanged rebuilds the menu bar, Settings data, and shell state after
+// the active locale changes.
 func (a *AppState) localeChanged() {
-	a.language = mygo.App.ChosenLocale()
-	mygo.App.SetMenu(a.MainMenu())
+	a.language = syslocale.ChosenLocale()
+	menu.SetAppMenu(a.MainMenu())
 	a.syncMenu()
+	a.Settings.Languages = locales.Languages()
 	if a.updater != nil {
 		a.updater.RefreshLocale()
 	}
 	a.refreshSettingsData()
 	a.refreshShell()
+	a.redraw()
 }

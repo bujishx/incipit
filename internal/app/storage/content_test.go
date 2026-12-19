@@ -10,6 +10,7 @@ import (
 )
 
 func TestPageContentSavesAsRowsAndLoads(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	s := openStore(t, root)
 	snap, err := profile.EmptyPage(1, 7, doc.NewInterner())
@@ -42,6 +43,7 @@ func TestPageContentSavesAsRowsAndLoads(t *testing.T) {
 
 // A page the notebook has not written yet has no content to load.
 func TestUnwrittenPageLoadsEmpty(t *testing.T) {
+	t.Parallel()
 	s := openStore(t, t.TempDir())
 	defer s.Close()
 	snap, err := s.LoadPage(42, profile.Schema(), doc.NewInterner())
@@ -53,6 +55,7 @@ func TestUnwrittenPageLoadsEmpty(t *testing.T) {
 // A page saved before pages kept their tags, tasks and picture has them
 // read from its content once, as the notebook loads.
 func TestTagsTasksAndPictureSavedBeforeAreReadOnce(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	s := openStore(t, root)
 	snap, err := profile.EmptyPage(1, 7, doc.NewInterner())
@@ -106,6 +109,7 @@ func TestTagsTasksAndPictureSavedBeforeAreReadOnce(t *testing.T) {
 // disk at the last good save, while the rest is written; its next good
 // change is written as ever.
 func TestAPageThatWouldNotLoadBackIsHeld(t *testing.T) {
+	t.Parallel()
 	s := openStore(t, t.TempDir())
 	defer s.Close()
 	page := func(text string) *doc.Snapshot {

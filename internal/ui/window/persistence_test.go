@@ -15,6 +15,7 @@ import (
 )
 
 func TestSettingsSurviveARestart(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
 	app.setPresentation(appsettings.PresentationTypewriter, true)
@@ -52,9 +53,10 @@ func TestSettingsSurviveARestart(t *testing.T) {
 }
 
 func TestEveryPageKeepsItsSelection(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	tester.Type("one")
 	tester.Frame()
 	selectPageText(t, app.pageElement(), 2, 0)
@@ -110,6 +112,7 @@ func selectPageText(t *testing.T, el *page.Element, anchor, head int) {
 }
 
 func TestNewerSettingsPreservedWithoutOverwritingDisk(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	futureJSON := []byte(`{"version":999,"theme":"starfield","uiFontSize":15}`)
 	first := openNotebookApp(t, root)

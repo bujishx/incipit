@@ -1,11 +1,9 @@
 package shell
 
 import (
-	"time"
-
-	"github.com/egoist/mygo/ui"
-
 	"github.com/caelyreth/incipit/internal/ui/components"
+	rtmotion "ekesti.dev/etch/motion"
+	"ekesti.dev/etch/ui"
 )
 
 // The library answers at the speed of a click: the field is something
@@ -17,58 +15,23 @@ import (
 // motionArm turns a button to ask for its second click.
 const motionArm = components.MotionQuick
 
-// listTransition is how rows come, go and make room: gliding, as a row
-// folding open past its height and back would only wobble.
-func listTransition(animate, size bool) ui.ElementTransition {
+func listSpring(animate bool) ui.SpringSpec {
 	if !animate {
-		return ui.ElementTransition{Duration: 1}
+		return ui.SpringSpec{Instant: true}
 	}
-	glide := components.Glide(components.MotionNormal)
-	return ui.ElementTransition{
-		Animation: &glide,
-		Position:  true, Size: size,
-		Enter: collapsing, Exit: collapsing,
-	}
-}
-
-// collapsing is a row folding open as it comes and shut as it goes,
-// shared by every row as MyGo only reads it.
-var collapsing = &ui.Motion{Collapse: true}
-
-// appearing is a transition that only brings an element in and takes it
-// out. MyGo animates an element's place, size and colors when none of
-// them is chosen, so one choosing nothing would also trail behind every
-// move of its parent, as a pane opening: it chooses colors, which stay.
-func appearing(d time.Duration, enter, exit *ui.Motion) ui.ElementTransition {
-	return ui.ElementTransition{Duration: d, Colors: true, Enter: enter, Exit: exit}
-}
-
-// popTransition lets something small appear where it stands, a little
-// past its size and back, and leave quickly.
-func popTransition(animate bool) ui.ElementTransition {
-	if !animate {
-		return ui.ElementTransition{Duration: 1}
-	}
-	spring := components.Settle(components.MotionPanel)
-	gone := &ui.Motion{Scale: 0.9, Opacity: 0}
-	return ui.ElementTransition{Animation: &spring, ExitDuration: components.MotionQuick, Colors: true, Enter: gone, Exit: gone}
-}
-
-func unfoldAnimation() ui.Animation {
 	return components.Glide(components.MotionNormal)
 }
 
-// unfoldTransition opens something called up in a list, pushing the rows
-// below aside, and folds it away.
-func unfoldTransition(animate bool) ui.ElementTransition {
+func unfoldSpring(animate bool) ui.SpringSpec {
+	return listSpring(animate)
+}
+
+func popTransitionSpec(animate bool) rtmotion.TransitionSpec {
 	if !animate {
-		return ui.ElementTransition{Duration: 1}
+		return rtmotion.TransitionSpec{Instant: true}
 	}
-	animation := unfoldAnimation()
-	return ui.ElementTransition{
-		Animation: &animation,
-		Position:  true,
-		Enter:     &ui.Motion{Collapse: true, Opacity: 0},
-		Exit:      &ui.Motion{Collapse: true, Opacity: 0},
+	return rtmotion.TransitionSpec{
+		Duration: components.MotionPanel,
+		Curve:    components.SettleEase,
 	}
 }

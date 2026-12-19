@@ -4,16 +4,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 // What writing adds to the pages is written today, less what it takes
 // away; a copy writes nothing; and the day's words come back with the
 // notebook.
 func TestTheWordsWrittenTodayAreWhatWritingChanged(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	for _, r := range "one two three" {
 		tester.Type(string(r))
 		tester.Frame()
@@ -21,12 +22,12 @@ func TestTheWordsWrittenTodayAreWhatWritingChanged(t *testing.T) {
 	if got := app.written.on(time.Now()); got != 3 {
 		t.Fatalf("Three words were written today: %d.", got)
 	}
-	tester.Key(0, ui.KeyBackspace)
-	tester.Key(0, ui.KeyBackspace)
-	tester.Key(0, ui.KeyBackspace)
-	tester.Key(0, ui.KeyBackspace)
-	tester.Key(0, ui.KeyBackspace)
-	tester.Key(0, ui.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
 	tester.Frame()
 	if got := app.written.on(time.Now()); got != 2 {
 		t.Fatalf("A word taken away is no longer written: %d.", got)

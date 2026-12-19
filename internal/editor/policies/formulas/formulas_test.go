@@ -90,6 +90,7 @@ func findNode(r doc.Reader, kind doc.Kind) *doc.Node {
 }
 
 func TestGlobalDialectAppliesToNewlyCreatedFormulasAndBlocks(t *testing.T) {
+	t.Parallel()
 	tex := newHarness(t, nil)
 	tex.typeText("E = $mc^2")
 	tex.tab()
@@ -126,6 +127,7 @@ func TestGlobalDialectAppliesToNewlyCreatedFormulasAndBlocks(t *testing.T) {
 }
 
 func TestToggleAndSetMathDialectPreserveCaretAndSiblingDialects(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.typeText("a $x^2")
 	h.tab()

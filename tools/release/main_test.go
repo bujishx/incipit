@@ -22,6 +22,7 @@ func shaHex(b []byte) string {
 }
 
 func TestPrepareDraftFlattensMergesAndVerifiesChecksums(t *testing.T) {
+	t.Parallel()
 	inDir := t.TempDir()
 	outDir := t.TempDir()
 
@@ -116,6 +117,7 @@ func TestPrepareDraftFlattensMergesAndVerifiesChecksums(t *testing.T) {
 }
 
 func TestDeployVerifiesChecksumsAndUploadsInStrictOrder(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	dmg := []byte("dmg bytes")
 	delta := []byte("delta bytes")
@@ -125,11 +127,11 @@ func TestDeployVerifiesChecksumsAndUploadsInStrictOrder(t *testing.T) {
 	manifest := []byte(fmt.Sprintf(`{"v":2,"payload":%q,"signatures":[{"kid":"k1","sig":"c2ln"},{"kid":"k2","sig":"c2lnMg=="}]}`, payload))
 
 	for name, data := range map[string][]byte{
-		"incipit-1.0.0-alpha.1-arm64.dmg":                       dmg,
-		"incipit-1.0.0-to-1.0.0-alpha.1-darwin-arm64.delta":     delta,
-		"install.sh":                                            installSh,
-		"history-darwin-arm64.json":                             history,
-		"update-darwin-arm64.json":                              manifest,
+		"incipit-1.0.0-alpha.1-arm64.dmg":                   dmg,
+		"incipit-1.0.0-to-1.0.0-alpha.1-darwin-arm64.delta": delta,
+		"install.sh":                installSh,
+		"history-darwin-arm64.json": history,
+		"update-darwin-arm64.json":  manifest,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
 			t.Fatal(err)
@@ -138,7 +140,7 @@ func TestDeployVerifiesChecksumsAndUploadsInStrictOrder(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, checksumsName), formatChecksums(map[string]string{
 		"incipit-1.0.0-alpha.1-arm64.dmg":                   "0000000000000000000000000000000000000000000000000000000000000000",
 		"incipit-1.0.0-to-1.0.0-alpha.1-darwin-arm64.delta": shaHex(delta),
-		"install.sh":                                        shaHex(installSh),
+		"install.sh": shaHex(installSh),
 	}), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +194,7 @@ func TestDeployVerifiesChecksumsAndUploadsInStrictOrder(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, checksumsName), formatChecksums(map[string]string{
 		"incipit-1.0.0-alpha.1-arm64.dmg":                   shaHex(dmg),
 		"incipit-1.0.0-to-1.0.0-alpha.1-darwin-arm64.delta": shaHex(delta),
-		"install.sh":                                        shaHex(installSh),
+		"install.sh": shaHex(installSh),
 	}), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -220,6 +222,7 @@ func TestDeployVerifiesChecksumsAndUploadsInStrictOrder(t *testing.T) {
 }
 
 func TestPruneProtectsLiveKVHistoryLocksAndRespectsKeepLimits(t *testing.T) {
+	t.Parallel()
 	objects := map[string]string{
 		"incipit/install.sh":                                        "#!/bin/sh\n",
 		"incipit/prerelease/history-darwin-arm64.json":              `{"history":[{"version":"1.3.0-alpha.4"},{"version":"1.3.0-alpha.1"}]}`,

@@ -7,7 +7,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
 )
 
 // A table's shape is changed where it is, by the controls it offers the
@@ -70,20 +71,20 @@ func AreaRooms(h Host) (gap, inner, step, between float32) {
 }
 
 // Box returns the table's box in page coordinates.
-func Box(u *Unit) ui.Rect { return tableBox(u) }
+func Box(u *Unit) text.Rect { return tableBox(u) }
 
 // GripLines returns the row and column indices currently targeted by grips.
 func GripLines(h Host, u *Unit) (int, int) { return gripLines(h, u) }
 
 // GripRects returns the row, column, and corner grip rects in page coordinates.
-func GripRects(h Host, u *Unit, row, column int) (ui.Rect, ui.Rect, ui.Rect) {
+func GripRects(h Host, u *Unit, row, column int) (text.Rect, text.Rect, text.Rect) {
 	return gripRects(h, u, row, column)
 }
 
 // Area is a visible table insertion area.
 type Area struct {
 	Part  Part
-	Box   ui.Rect
+	Box   text.Rect
 	Alpha float32
 }
 
@@ -106,27 +107,27 @@ func areaRooms(h Host) (gap, inner, step, between float32) {
 }
 
 // tableBox is a table's box in the page.
-func tableBox(u *Unit) ui.Rect {
-	return ui.Rect{X: u.X + u.Box.X, Y: u.Y + u.Box.Y, W: u.Box.W, H: u.Box.H}
+func tableBox(u *Unit) text.Rect {
+	return text.Rect{X: u.X + u.Box.X, Y: u.Y + u.Box.Y, W: u.Box.W, H: u.Box.H}
 }
 
 // gripRects are a table's grips in the page: its row's before row, its
 // column's above column, and its corner's.
-func gripRects(h Host, u *Unit, row, column int) (ui.Rect, ui.Rect, ui.Rect) {
+func gripRects(h Host, u *Unit, row, column int) (text.Rect, text.Rect, text.Rect) {
 	t, b, scale := u.Table, tableBox(u), h.ChromeScale()
 	long, short, off := gripLong*scale, gripShort*scale, gripOff*scale
-	var rr, cr ui.Rect
+	var rr, cr text.Rect
 	if row >= 0 && row < len(t.rows) {
-		rr = ui.Rect{X: b.X - off - short, Y: u.Y + t.rows[row] + (t.heights[row]-long)/2, W: short, H: long}
+		rr = text.Rect{X: b.X - off - short, Y: u.Y + t.rows[row] + (t.heights[row]-long)/2, W: short, H: long}
 	}
 	if column >= 0 && column < len(t.columns) {
-		c := t.cell(doc.CellCoord{Column: column})
+		c := t.CellRect(doc.CellCoord{Column: column})
 		// A column scrolled partly out of the table keeps its grip in it.
 		x := max(b.X, min(u.X+c.X+(c.W-long)/2, b.X+b.W-long))
-		cr = ui.Rect{X: x, Y: b.Y - off - short, W: long, H: short}
+		cr = text.Rect{X: x, Y: b.Y - off - short, W: long, H: short}
 	}
 	size := cornerSize * scale
-	return rr, cr, ui.Rect{X: b.X + b.W - size/2, Y: b.Y + b.H - size/2, W: size, H: size}
+	return rr, cr, text.Rect{X: b.X + b.W - size/2, Y: b.Y + b.H - size/2, W: size, H: size}
 }
 
 // tableArea is an area as it shows over the page: its box, how far it
@@ -134,7 +135,7 @@ func gripRects(h Host, u *Unit, row, column int) (ui.Rect, ui.Rect, ui.Rect) {
 // in from the side, and whether it shows its icon alone.
 type tableArea struct {
 	Part               Part
-	box                ui.Rect
+	box                text.Rect
 	alpha, icon, label float32
 	shift              float32
 	compact            bool
@@ -150,22 +151,22 @@ func areas(h Host, u *Unit) []tableArea {
 	if b := t.below; b.H > 1 {
 		reveal := min(1, b.H/step)
 		out = append(out, tableArea{Part: partBelow, alpha: reveal, icon: reveal, label: components.Smoothstep(reveal),
-			box: ui.Rect{X: u.X + b.X, Y: u.Y + b.Y + gap, W: b.W, H: max(1, b.H-gap)}})
+			box: text.Rect{X: u.X + b.X, Y: u.Y + b.Y + gap, W: b.W, H: max(1, b.H-gap)}})
 	}
 	if reveal := h.SpringValue(springKey(u.Pres.Unit, "beside", ShareValue)); reveal > 0.001 {
 		b := tableBox(u)
 		out = append(out, tableArea{Part: partBeside, alpha: reveal, icon: 1, label: 1, shift: (1 - reveal) * -gap, compact: true,
-			box: ui.Rect{X: b.X + b.W + gap, Y: b.Y, W: h.ControlMetrics().Height, H: b.H}})
+			box: text.Rect{X: b.X + b.W + gap, Y: b.Y, W: h.ControlMetrics().Height, H: b.H}})
 	}
 	if g := t.rowGap; g.H > 1 {
 		reveal := min(1, g.H/between)
 		out = append(out, tableArea{Part: partRowArea, alpha: reveal, icon: reveal, label: components.Smoothstep(reveal),
-			box: ui.Rect{X: u.X + g.X, Y: u.Y + g.Y + inner, W: g.W, H: max(1, g.H-2*inner)}})
+			box: text.Rect{X: u.X + g.X, Y: u.Y + g.Y + inner, W: g.W, H: max(1, g.H-2*inner)}})
 	}
 	if g := t.across(t.columnGap); g.W > 1 {
 		reveal := min(1, g.W/between)
 		out = append(out, tableArea{Part: partColumnArea, alpha: reveal, icon: reveal, label: 1, compact: true,
-			box: ui.Rect{X: u.X + g.X + inner, Y: u.Y + g.Y, W: max(1, g.W-2*inner), H: g.H}})
+			box: text.Rect{X: u.X + g.X + inner, Y: u.Y + g.Y, W: max(1, g.W-2*inner), H: g.H}})
 	}
 	return out
 }
@@ -200,13 +201,13 @@ func (Kind) Controls(h Host, u *Unit) []Control {
 	b := tableBox(u)
 	out := []Control{{Key: key(partCells, 0), Rect: b, Menu: h.PlaceForMenu}}
 	for c := range t.columns {
-		cell := t.cell(doc.CellCoord{Column: c})
+		cell := t.CellRect(doc.CellCoord{Column: c})
 		edge := u.X + cell.X + cell.W
 		if edge < b.X || edge > b.X+b.W+1 {
 			continue
 		}
-		out = append(out, Control{Key: key(partBorder, c), Cursor: ui.CursorResizeEW,
-			Rect: ui.Rect{X: edge - borderGrab*scale, Y: b.Y, W: 2 * borderGrab * scale, H: b.H},
+		out = append(out, Control{Key: key(partBorder, c), Cursor: input.CursorResizeEW,
+			Rect: text.Rect{X: edge - borderGrab*scale, Y: b.Y, W: 2 * borderGrab * scale, H: b.H},
 			Press: func(x, y float32, clicks int, extend bool, at time.Time) Drag {
 				return &borderDrag{tablePress: newPress(h, key(partBorder, c), x, y, clicks, extend), w0: t.widths[c]}
 			}})
@@ -215,7 +216,7 @@ func (Kind) Controls(h Host, u *Unit) []Control {
 		if a.alpha <= 0.5 {
 			continue
 		}
-		out = append(out, Control{Key: key(a.Part, 0), Rect: a.box, Cursor: ui.CursorPointer,
+		out = append(out, Control{Key: key(a.Part, 0), Rect: a.box, Cursor: input.CursorPointer,
 			Press: func(x, y float32, clicks int, extend bool, at time.Time) Drag {
 				return &areaPress{tablePress: newPress(h, key(a.Part, 0), x, y, clicks, extend)}
 			}})
@@ -225,12 +226,12 @@ func (Kind) Controls(h Host, u *Unit) []Control {
 	}
 	row, column := gripLines(h, u)
 	rr, cr, corner := gripRects(h, u, row, column)
-	out = append(out, Control{Key: key(partCorner, 0), Rect: grown(corner, 3*scale, 3*scale), Cursor: ui.CursorResizeNWSE,
+	out = append(out, Control{Key: key(partCorner, 0), Rect: grown(corner, 3*scale, 3*scale), Cursor: input.CursorResizeNWSE,
 		Press: func(x, y float32, clicks int, extend bool, at time.Time) Drag {
 			return &cornerDrag{tablePress: newPress(h, key(partCorner, 0), x, y, clicks, extend), rows: len(t.rows), columns: len(t.columns)}
 		}})
 	for _, g := range []struct {
-		rect ui.Rect
+		rect text.Rect
 		Part Part
 		at   int
 		rows bool
@@ -238,7 +239,7 @@ func (Kind) Controls(h Host, u *Unit) []Control {
 		if g.rect.W <= 0 {
 			continue
 		}
-		out = append(out, Control{Key: key(g.Part, g.at), Rect: g.rect, Cursor: ui.CursorGrab,
+		out = append(out, Control{Key: key(g.Part, g.at), Rect: g.rect, Cursor: input.CursorGrab,
 			Press: func(x, y float32, clicks int, extend bool, at time.Time) Drag {
 				return newLineDrag(h, u, g.rows, newPress(h, key(g.Part, g.at), x, y, clicks, extend), at)
 			},
@@ -252,10 +253,10 @@ func (Kind) Controls(h Host, u *Unit) []Control {
 // reach is where the pointer is by a table: the table and the gutters its
 // grips and areas stand in, wider while an area of its edges is open.
 // menu is a table's commands, as a cell's menu offers them.
-func (Kind) Reach(h Host, u *Unit) ui.Rect {
+func (Kind) Reach(h Host, u *Unit) text.Rect {
 	t := u.Table
 	if t == nil {
-		return ui.Rect{}
+		return text.Rect{}
 	}
 	scale := h.ChromeScale()
 	reach := tableReach * scale
@@ -324,8 +325,8 @@ func (Kind) Follow(h Host, c components.Clock, u *Unit) {
 		}
 		edge := tableEdge * scale
 		bottom, right := b.Y+b.H, b.X+b.W
-		foot := ui.Rect{X: b.X - edge, Y: bottom - edge, W: b.W + 2*edge, H: edge + t.below.H + hold(0)}
-		end := ui.Rect{X: right - edge, Y: b.Y - edge, W: edge + beside + hold(1), H: b.H + 2*edge}
+		foot := text.Rect{X: b.X - edge, Y: bottom - edge, W: b.W + 2*edge, H: edge + t.below.H + hold(0)}
+		end := text.Rect{X: right - edge, Y: b.Y - edge, W: edge + beside + hold(1), H: b.H + 2*edge}
 		inFoot, inEnd := contains(foot, x, y), contains(end, x, y)
 		switch {
 		case inFoot && inEnd && nearOpen:
@@ -343,12 +344,12 @@ func (Kind) Follow(h Host, c components.Clock, u *Unit) {
 		gutter, border := tableReach*scale, tableBorder*scale
 		inRows := x >= b.X-gutter && x < b.X
 		inColumns := y >= b.Y-gutter && y < b.Y && x >= b.X && x <= b.X+b.W
-		var rowGap, columnGap ui.Rect
+		var rowGap, columnGap text.Rect
 		if g := t.rowGap; g.H > 0 {
-			rowGap = grown(ui.Rect{X: u.X + g.X - gutter, Y: u.Y + g.Y, W: g.W + gutter, H: g.H}, 0, border)
+			rowGap = grown(text.Rect{X: u.X + g.X - gutter, Y: u.Y + g.Y, W: g.W + gutter, H: g.H}, 0, border)
 		}
 		if g := t.across(t.columnGap); g.W > 0 {
-			columnGap = grown(ui.Rect{X: u.X + g.X, Y: u.Y + g.Y - gutter, W: g.W, H: g.H + gutter}, border, 0)
+			columnGap = grown(text.Rect{X: u.X + g.X, Y: u.Y + g.Y - gutter, W: g.W, H: g.H + gutter}, border, 0)
 		}
 		for r := 1; r < len(t.rows); r++ {
 			at := u.Y + t.rows[r]
@@ -358,7 +359,7 @@ func (Kind) Follow(h Host, c components.Clock, u *Unit) {
 			}
 		}
 		for col := 1; col < len(t.columns); col++ {
-			at := u.X + t.cell(doc.CellCoord{Column: col}).X
+			at := u.X + t.CellRect(doc.CellCoord{Column: col}).X
 			if inColumns && abs32(x-at) <= border || contains(columnGap, x, y) && t.columnGap.X < t.columns[col] {
 				columnAt, columnNear = col, abs32(x-at)
 				break

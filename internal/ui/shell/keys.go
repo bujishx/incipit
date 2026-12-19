@@ -3,7 +3,9 @@ package shell
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // The keys go along the field two ways (field-and-desk.md §4.7.7): the
@@ -15,28 +17,65 @@ import (
 // lets the row go (picks.go). Return opens the row; Cmd-Return opens it
 // alongside.
 
+type cardRowPlace struct {
+	id  string
+	box *geom.RectF
+}
+
 // cardPlace is where the card being drawn stands in the field, its scale,
 // and its box as laid out, before it is moved there.
 type cardPlace struct {
 	rect  stageRect
 	scale float32
-	box   ui.Rect
+	box   geom.RectF
+	rows  []cardRowPlace
 }
 
-// rowPlace keeps where the row id, drawn as el in the card being drawn,
-// stands in the field, as it was last laid out.
-func (s *State) rowPlace(el ui.Element, id string) {
-	b, card := el.LayoutBounds(), s.field.drawing
-	if b.W <= 0 || card.box.W <= 0 {
+func (s *State) syncRowPlace(card *cardPlace, id string, b geom.RectF) {
+	if id == "" || card == nil || b.W <= 0 || card.box.W <= 0 {
 		return
 	}
 	if s.field.rowRects == nil {
 		s.field.rowRects = map[string]stageRect{}
 	}
 	s.field.rowRects[id] = stageRect{
-		X: card.rect.X + (b.X-card.box.X)*card.scale, Y: card.rect.Y + (b.Y-card.box.Y)*card.scale,
-		W: b.W * card.scale, H: b.H * card.scale,
+		X: card.rect.X + (float32(b.X)-float32(card.box.X))*card.scale,
+		Y: card.rect.Y + (float32(b.Y)-float32(card.box.Y))*card.scale,
+		W: float32(b.W) * card.scale,
+		H: float32(b.H) * card.scale,
 	}
+}
+
+func (s *State) syncCardRowPlaces(card *cardPlace) {
+	if card == nil || card.box.W <= 0 {
+		return
+	}
+	for _, r := range card.rows {
+		if r.box != nil {
+			s.syncRowPlace(card, r.id, *r.box)
+		}
+	}
+}
+
+// rowPlace keeps where the row id, drawn as el in the card being drawn,
+// stands in the field, as it was last laid out.
+func (s *State) rowPlace(c *ui.Ctx, el ui.Handle, id string) {
+	if id == "" {
+		return
+	}
+	card := s.field.drawingPlace
+	if card == nil {
+		return
+	}
+	rowBox := ui.Use(c, func() *geom.RectF { return new(geom.RectF) })
+	card.rows = append(card.rows, cardRowPlace{id: id, box: rowBox})
+	if rowBox.W > 0 && card.box.W > 0 {
+		s.syncRowPlace(card, id, *rowBox)
+	}
+	el.OnLayout(func(b, _ geom.RectF) {
+		*rowBox = b
+		s.syncRowPlace(card, id, b)
+	})
 }
 
 // keepRowPlaces lets go of where rows stood that the field no longer
@@ -113,52 +152,62 @@ func gapBetween(a, aLen, b, bLen float32) float32 {
 	return max(0, max(b-(a+aLen), a-(b+bLen)))
 }
 
-// spaceKey takes Space back from the pill's words, where the input wrote
-// it, while the keys are on a group or a sheet, and selects it or lets it
-// go, where it can be: the input shows no key that writes text before it
-// does.
-func (s *State) spaceKey() {
-	filed := strings.HasPrefix(s.field.chosen, "group:") || strings.HasPrefix(s.field.chosen, "sheet:")
-	if s.field.words == s.field.wordsBefore+" " && filed {
+// interceptSpaceKey toggles selection when Space is pressed while keyboard
+// navigation rests on a group or sheet row, consuming the text input before
+// the pill's buffer is mutated.
+func (s *State) interceptSpaceKey() bool {
+	if strings.HasPrefix(s.field.chosen, "group:") || strings.HasPrefix(s.field.chosen, "sheet:") {
 		s.pickToggle(s.field.chosen)
-		s.setWords(s.field.wordsBefore)
+		return true
 	}
-	s.field.wordsBefore = s.field.words
+	return false
 }
 
 // fieldKey is what a key does to the field from the pill, before the pill
 // takes it as writing, reporting whether it took it.
-func (s *State) fieldKey(key ui.TextKey) bool {
+func (s *State) fieldKey(ev *ui.InputEvent) bool {
+	if ev == nil {
+		return false
+	}
 	onRow := s.field.chosen != ""
+	mods := ev.Mods & shortcutModMask
 	// ⌥ and the arrows move the row along the list's order, as filed.
-	if key.Mods == ui.Alt {
-		switch key.Key {
-		case ui.KeyLeft, ui.KeyUp:
+	if mods == input.ModAlt {
+		switch ev.Key {
+		case input.KeyLeft, input.KeyUp:
 			return s.nudge(-1)
-		case ui.KeyRight, ui.KeyDown:
+		case input.KeyRight, input.KeyDown:
 			return s.nudge(1)
 		}
 	}
-	switch key.Key {
-	case ui.KeyTab:
-		switch key.Mods {
+	switch ev.Key {
+	case input.KeyTab:
+		switch mods {
 		case 0:
 			s.choose(1)
-		case ui.Shift:
+		case input.ModShift:
 			s.choose(-1)
 		default:
 			return false
 		}
-	case ui.KeyUp, ui.KeyDown:
-		if key.Mods != 0 {
+	case input.KeyUp, input.KeyDown:
+		if mods != 0 {
 			return false
 		}
-		s.chooseToward(0, map[ui.Key]float32{ui.KeyUp: -1, ui.KeyDown: 1}[key.Key])
-	case ui.KeyLeft, ui.KeyRight:
-		if key.Mods != 0 || !onRow {
+		dy := float32(1)
+		if ev.Key == input.KeyUp {
+			dy = -1
+		}
+		s.chooseToward(0, dy)
+	case input.KeyLeft, input.KeyRight:
+		if mods != 0 || !onRow {
 			return false
 		}
-		s.chooseToward(map[ui.Key]float32{ui.KeyLeft: -1, ui.KeyRight: 1}[key.Key], 0)
+		dx := float32(1)
+		if ev.Key == input.KeyLeft {
+			dx = -1
+		}
+		s.chooseToward(dx, 0)
 	default:
 		return false
 	}

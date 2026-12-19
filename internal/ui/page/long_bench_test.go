@@ -9,7 +9,6 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/engine"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
 )
 
 const longParagraph = "Some **marked** text, a #tag and `code`, and plain words after it to fill a line or two. "
@@ -109,7 +108,7 @@ func BenchmarkFirstFrameOnALongPage(b *testing.B) {
 				el.Theme, el.Prose = th, prose
 				el.RestoreScroll(0)
 				el.Editor.CancelReveal()
-				tt := ui.NewTester(el.View, 900, 600)
+				tt := newTester(&testing.T{}, el.View, 900, 600)
 				tt.Frame()
 				laidUnits += float64(len(ed.cache.measured))
 				relayouts += float64(ed.relayouts)

@@ -6,15 +6,18 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policies/spelling"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
+	"ekesti.dev/etch/sys/menu"
+	sysspelling "ekesti.dev/etch/sys/spelling"
 )
 
-// systemSpelling is the system's spelling checker, as the spelling policy
-// asks it.
+// systemSpelling adapts the host OS spelling checker to the spelling policy.
 type systemSpelling struct{}
 
 func (systemSpelling) Check(text string, grammar bool) []spelling.Issue {
-	found := mygo.Spelling.Check(text, grammar)
+	found := sysspelling.Check(text, grammar)
+	if len(found) == 0 {
+		return nil
+	}
 	out := make([]spelling.Issue, len(found))
 	for i, is := range found {
 		out[i] = spelling.Issue{From: is.From, To: is.To, Grammar: is.Grammar}
@@ -23,21 +26,25 @@ func (systemSpelling) Check(text string, grammar bool) []spelling.Issue {
 }
 
 func (systemSpelling) Correction(text string, from, to int) string {
-	return mygo.Spelling.Correction(text, from, to)
+	return sysspelling.Correction(text, from, to)
 }
+
+func spellingAvailable() bool { return sysspelling.Available() }
 
 // spellingGuesses are the system's corrections for word, where it checks
 // spelling.
-func spellingGuesses(word string) []string { return mygo.Spelling.Guesses(word, 0, len(word)) }
-
-func spellingPredict(text string, at int, cb func(string)) {
-	mygo.Spelling.Predict(text, at, cb)
+func spellingGuesses(word string) []string {
+	return sysspelling.Guesses(word, 0, len(word))
 }
 
-// useSystemSpelling has the spelling policy ask the system's checker,
-// where there is one: before any program is compiled.
+func spellingPredict(text string, at int, cb func(string)) {
+	sysspelling.Predict(text, at, cb)
+}
+
+// useSystemSpelling attaches the system spellchecker when available, before any
+// program is compiled.
 func useSystemSpelling() {
-	if mygo.Spelling.Available() {
+	if sysspelling.Available() {
 		spelling.Use(systemSpelling{})
 	}
 }
@@ -51,15 +58,14 @@ var (
 	predictSpellingKey = spelling.ID + ".predict"
 )
 
-// spellingMenu is Edit's Spelling and Grammar, where the system has a
-// checker.
-func (a *AppState) spellingMenu(command func(keymap.CommandID) *mygo.MenuItem) []*mygo.MenuItem {
-	if !mygo.Spelling.Available() {
+// spellingMenu returns Edit's Spelling and Grammar submenu when supported.
+func (a *AppState) spellingMenu(command func(keymap.CommandID) *menu.MenuItem) []*menu.MenuItem {
+	if !sysspelling.Available() {
 		return nil
 	}
-	return []*mygo.MenuItem{mygo.Separator(), {
+	return []*menu.MenuItem{menu.Separator(), {
 		Label: locales.MenuSpelling(),
-		Submenu: []*mygo.MenuItem{
+		Submenu: []*menu.MenuItem{
 			command(keymap.CheckSpelling),
 			command(keymap.CheckGrammar),
 			command(keymap.CorrectSpelling),

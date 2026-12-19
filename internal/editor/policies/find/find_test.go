@@ -62,6 +62,7 @@ func (p *page) selected() [2]int {
 }
 
 func TestSeekShowsEveryMatchAndSelectsTheNextFromTheSelection(t *testing.T) {
+	t.Parallel()
 	p := open(t, "Budget plan, and the budget.")
 	pub := p.do(find.Seek{Query: "budget"})
 	if got := p.matches(); len(got) != 2 || got[0].From != 0 || got[1].From != 21 {
@@ -90,6 +91,7 @@ func TestSeekShowsEveryMatchAndSelectsTheNextFromTheSelection(t *testing.T) {
 }
 
 func TestStepGoesRoundTheMatches(t *testing.T) {
+	t.Parallel()
 	p := open(t, "one two one two one")
 	p.do(find.Seek{Query: "one"})
 	var got [][2]int
@@ -108,6 +110,7 @@ func TestStepGoesRoundTheMatches(t *testing.T) {
 }
 
 func TestMatchesFollowTheTextAndTheQuery(t *testing.T) {
+	t.Parallel()
 	p := open(t, "a tide")
 	p.do(find.Seek{Query: "tide"})
 	slot := p.matches()[0].Slot
@@ -130,6 +133,7 @@ func TestMatchesFollowTheTextAndTheQuery(t *testing.T) {
 }
 
 func TestAKeysWordsMatchOnlyInWhatTheKeyNames(t *testing.T) {
+	t.Parallel()
 	p := open(t, "plans")
 	p.do(vocab.Break{})
 	p.do(vocab.Type{Text: "the plans ahead"})

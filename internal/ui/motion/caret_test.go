@@ -8,6 +8,7 @@ import (
 // The caret is solid a moment after input, then breathes through fully
 // transparent at the middle of its period and back.
 func TestTheCaretBreathes(t *testing.T) {
+	t.Parallel()
 	at := time.Unix(100, 0)
 	for _, c := range []struct {
 		after time.Duration

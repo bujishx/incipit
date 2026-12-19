@@ -14,6 +14,7 @@ func kinds(q Query) map[string]IssueKind {
 }
 
 func TestAQueryPrintsBackAsWritten(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{
 		"budget review",
 		`"weekly notes" -draft`,
@@ -30,6 +31,7 @@ func TestAQueryPrintsBackAsWritten(t *testing.T) {
 }
 
 func TestPartsJoinByAllBeforeAny(t *testing.T) {
+	t.Parallel()
 	q := Parse("a b | c")
 	or, ok := q.Root.(*Any)
 	if !ok || len(or.Parts) != 2 {
@@ -41,6 +43,7 @@ func TestPartsJoinByAllBeforeAny(t *testing.T) {
 }
 
 func TestTheWordBeingTypedIsOpen(t *testing.T) {
+	t.Parallel()
 	q := Parse("budget rev")
 	parts := q.Root.(*All).Parts
 	if parts[0].(*Term).Open || !parts[1].(*Term).Open {
@@ -52,6 +55,7 @@ func TestTheWordBeingTypedIsOpen(t *testing.T) {
 }
 
 func TestUnfinishedAndWrongPartsAreIssuesNotErrors(t *testing.T) {
+	t.Parallel()
 	q := Parse(`$tag: $nope:x $updated:someday $inbox:x "open phrase`)
 	got := kinds(q)
 	want := map[string]IssueKind{"$tag:": Pending, "$nope:x": Unknown, "someday": Invalid, "x": Invalid, `"open phrase`: Pending}
@@ -75,6 +79,7 @@ func TestUnfinishedAndWrongPartsAreIssuesNotErrors(t *testing.T) {
 }
 
 func TestSheetRunsAQueryInTheSheetAndDatesGoInert(t *testing.T) {
+	t.Parallel()
 	q := Parse("$sheet budget $updated:7d $heading:plan")
 	if q.Scope != InSheet {
 		t.Fatal("$sheet runs the query in the sheet")
@@ -89,6 +94,7 @@ func TestSheetRunsAQueryInTheSheetAndDatesGoInert(t *testing.T) {
 }
 
 func TestKeyFindsInSettingsAlone(t *testing.T) {
+	t.Parallel()
 	if kinds(Parse("$key:⌘K"))["$key:⌘K"] != Inert {
 		t.Fatal("$key means nothing across the notebook")
 	}
@@ -99,6 +105,7 @@ func TestKeyFindsInSettingsAlone(t *testing.T) {
 }
 
 func TestHashWritesATagAsTextWritesIt(t *testing.T) {
+	t.Parallel()
 	f, ok := Parse("#work").Root.(*Filter)
 	if !ok || f.Key.Name != "tag" || f.Value != "work" || !f.Hash {
 		t.Fatalf("filter %#v", Parse("#work").Root)
@@ -109,6 +116,7 @@ func TestHashWritesATagAsTextWritesIt(t *testing.T) {
 }
 
 func TestDatesReadAtNow(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 14, 15, 0, 0, 0, time.UTC) // a Saturday
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
 	for v, want := range map[string]Dates{
@@ -137,6 +145,7 @@ func TestDatesReadAtNow(t *testing.T) {
 }
 
 func TestCountsRead(t *testing.T) {
+	t.Parallel()
 	for v, want := range map[string]Counts{
 		"500":     {Min: 500, HasMin: true},
 		">500":    {Min: 501, HasMin: true},
@@ -151,6 +160,7 @@ func TestCountsRead(t *testing.T) {
 }
 
 func TestALiteralIsFoundAsItIsWritten(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"budget", "budget review", "#tag", "$sheet", "-not", `say "hi"`} {
 		q := Parse(Literal(text))
 		if len(q.Issues) != 0 {

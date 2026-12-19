@@ -28,6 +28,7 @@ func kinds(s vocab.Slice) []string {
 }
 
 func TestAPasteTakesTheRichestFormatHeldAndReadsEachOnce(t *testing.T) {
+	t.Parallel()
 	ours, _ := Encode(testSlice(t))
 	c, reads := clip(t, map[string]string{Format: string(ours), FormatHTML: "<h1>No</h1>", FormatText: "no"}, nil)
 	if len(c.Paste.Slice.Nodes) != 2 || reads[FormatHTML] != 0 {
@@ -57,6 +58,7 @@ func TestAPasteTakesTheRichestFormatHeldAndReadsEachOnce(t *testing.T) {
 }
 
 func TestLocalPicturesWaitToBeKept(t *testing.T) {
+	t.Parallel()
 	accept := func(string) bool { return true }
 	c, _ := clip(t, map[string]string{FormatText: "Intro\n\n![tide](/tmp/a.png)\n\n![moon](/tmp/b.png)"}, accept)
 	if len(c.Pictures) != 2 {

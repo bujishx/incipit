@@ -13,6 +13,7 @@ import (
 // it found the common ends by walking the items: kept here as the
 // reference.
 func TestMinimalTextChangesMatchCellByCellComparison(t *testing.T) {
+	t.Parallel()
 	marks := doc.NewInterner()
 	sets := []*doc.MarkSet{marks.Empty(), marks.Intern([]doc.Mark{{Kind: 1}}), marks.Intern([]doc.Mark{{Kind: 2}})}
 	nodes := []*doc.Node{doc.NewNode(1, doc.Attrs{}), doc.NewNode(1, doc.Attrs{})}

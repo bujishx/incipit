@@ -15,7 +15,12 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/gpu"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/sys/transfer"
+	"ekesti.dev/etch/ui"
+	"ekesti.dev/etch/ui/uitest"
 )
 
 // figurePage is "above", a figure of a 400×300 picture, and "below", in
@@ -40,6 +45,7 @@ func figurePage(t *testing.T) (*Element, *unitLayout) {
 // empty caption takes no room until the figure is selected; one with text
 // keeps its line.
 func TestAFigureLaysOutFromItsShape(t *testing.T) {
+	t.Parallel()
 	el, u := figurePage(t)
 	if u.box.W != 400 || u.box.H != 300 {
 		t.Fatalf("box %v, want 400×300", u.box)
@@ -69,6 +75,7 @@ func TestAFigureLaysOutFromItsShape(t *testing.T) {
 // A click on the picture selects the figure, which opens its caption's
 // line; a click there is in the caption.
 func TestClicksSelectAFigureOrEnterItsCaption(t *testing.T) {
+	t.Parallel()
 	el, u := figurePage(t)
 	el.Editor.Do(vocab.Place{Node: u.pres.Unit}, time.Unix(300, 0))
 	pl := el.relayout()
@@ -86,6 +93,7 @@ func TestClicksSelectAFigureOrEnterItsCaption(t *testing.T) {
 // Down passes through a figure row by row: its caption, open as the caret
 // arrives, then the text below; Up retraces it.
 func TestVerticalMotionPassesThroughAFigure(t *testing.T) {
+	t.Parallel()
 	for _, caption := range []string{"", "Dawn"} {
 		el, u := figurePage(t)
 		ed := el.Editor
@@ -130,6 +138,7 @@ func TestVerticalMotionPassesThroughAFigure(t *testing.T) {
 
 // A resize grows a centered figure from both sides and commits one span.
 func TestAResizeCommitsOneSpan(t *testing.T) {
+	t.Parallel()
 	el, u := figurePage(t)
 	el.Editor.Do(vocab.Place{Node: u.pres.Unit}, time.Unix(300, 0))
 	el.focused = true
@@ -159,6 +168,7 @@ func TestAResizeCommitsOneSpan(t *testing.T) {
 // ones to the column, tall ones narrowed to a bound, long ones cropped
 // under it, and a writer's span kept.
 func TestFigureSizesReadWell(t *testing.T) {
+	t.Parallel()
 	m := Metrics{Body: 18, Spacing: 1.6, Window: 1280}
 	const col = 640
 	tall := float32(1280 * figureTall) // 640, over 6 lines of 28.8
@@ -206,6 +216,7 @@ func TestFigureSizesReadWell(t *testing.T) {
 // commands, and a menu opened from the keyboard offers those where the
 // selection is, a figure's as a table's, and in text only Look Up.
 func TestMenusOfferWhatIsSelected(t *testing.T) {
+	t.Parallel()
 	el, u := figurePage(t)
 	el.readyMenu(u.x+u.box.X+u.box.W/2, u.y+u.box.Y+u.box.H/2, time.Unix(300, 0))
 	if got := el.menuGroups(); len(got) == 0 || got[0][0] != "figures.copy" {
@@ -235,8 +246,9 @@ func TestMenusOfferWhatIsSelected(t *testing.T) {
 // stands on the line's baseline, as the text typed will; and the keys that
 // take the caret out are gone as it arrives where they pointed.
 func TestAnEmptyCaptionsHintsStandWhereTheyAct(t *testing.T) {
+	t.Parallel()
 	el, _ := figurePage(t)
-	tt := ui.NewTester(el.View, 700, 520)
+	tt := newTester(t, el.View, 700, 520)
 	el.Focus()
 	el.Editor.Do(vocab.Move{Unit: vocab.ToSlotEdge, Dir: vocab.Backward}, time.Unix(300, 0))
 	tt.Frame()
@@ -251,18 +263,18 @@ func TestAnEmptyCaptionsHintsStandWhereTheyAct(t *testing.T) {
 	if into == nil {
 		t.Fatal("no guide marks where the caption opens")
 	}
-	if bottom := u.y + u.box.Y + u.box.H; into.to.Y != bottom || into.to.X != u.x+u.box.X+u.box.W/2 || into.align != ui.Center {
+	if bottom := u.y + u.box.Y + u.box.H; into.to.Y != bottom || into.to.X != u.x+u.box.X+u.box.W/2 || into.align != text.Center {
 		t.Fatalf("guide at %v (%v), want under the picture's middle at %v", into.to, into.align, bottom)
 	}
 
-	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Key(input.ModShift, input.KeyTab)
 	tt.Advance(time.Second)
 	u = el.Editor.layout.units[1]
 	s := u.surfaces[0]
 	if !el.hinted(u) {
 		t.Fatal("the caret is not in the empty caption")
 	}
-	lay, _ := hintOf(u, el.Editor.theme, el.Editor.metrics)
+	lay, _ := el.hintOf(u, el.Editor.theme, el.Editor.metrics)
 	line, _ := lineAt(s, s.caretRect(0))
 	if got := hintTop(s, lay) + lay.Lines()[0].Baseline; got != line.Baseline {
 		t.Fatalf("hint's baseline %v, line's %v", got, line.Baseline)
@@ -277,7 +289,7 @@ func TestAnEmptyCaptionsHintsStandWhereTheyAct(t *testing.T) {
 		t.Fatal("no guide out of the caption")
 	}
 
-	tt.Key(0, ui.KeyTab)
+	tt.Key(0, input.KeyTab)
 	tt.Frame()
 	if a := el.springs.value(guideKey(out, "shown", shareValue)); a != 0 {
 		t.Fatalf("the guide out still shows at %v where the caret arrived", a)
@@ -287,6 +299,7 @@ func TestAnEmptyCaptionsHintsStandWhereTheyAct(t *testing.T) {
 // A figure selected whole opens its empty caption's line with its hint,
 // never a blank line; unheld, the line closes with it.
 func TestAnOpenCaptionLineShowsItsHint(t *testing.T) {
+	t.Parallel()
 	el, u := figurePage(t)
 	el.focused = true
 	if el.hinted(u) {
@@ -333,6 +346,7 @@ func jpegWithOrientation(t *testing.T, w, h, orientation int) []byte {
 // Existing notebooks holding un-rotated 400x200 metadata for an EXIF-oriented
 // portrait JPEG reconcile cleanly to a portrait layout once decoded (#23).
 func TestTransposedStoredFigureReconcilesWithUprightBitmap(t *testing.T) {
+	t.Parallel()
 	jpg := jpegWithOrientation(t, 400, 200, 6) // upright is 200x400
 
 	// Synchronous decoding (used by Print / still layouts): portrait on first layout.
@@ -380,7 +394,126 @@ func TestTransposedStoredFigureReconcilesWithUprightBitmap(t *testing.T) {
 	}
 }
 
+func TestPicturesSetWakeIfNilRaceFree(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 8, 8)), nil); err != nil {
+		t.Fatal(err)
+	}
+	jpg := buf.Bytes()
+	done := make(chan struct{}, 16)
+	pics := &Pictures{
+		Read: func(string) ([]byte, error) { return jpg, nil },
+	}
+	for i := range 8 {
+		pics.Picture(fmt.Sprintf("img-%d", i), time.Unix(int64(300+i), 0))
+		pics.SetWakeIfNil(func() {
+			select {
+			case done <- struct{}{}:
+			default:
+			}
+		})
+	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for SetWakeIfNil callback")
+	}
+	// Once Wake is set, a subsequent SetWakeIfNil must not overwrite it.
+	overwritten := false
+	pics.SetWakeIfNil(func() { overwritten = true })
+	pics.Picture("img-after", time.Unix(400, 0))
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for existing Wake callback")
+	}
+	if overwritten {
+		t.Fatal("SetWakeIfNil overwrote an existing Wake callback")
+	}
+}
+
+type countingImageStore struct {
+	*ui.View
+	uploads int
+	deletes int
+}
+
+func (s *countingImageStore) UploadImageBytes(w, h int, data []byte, format gpu.TextureFormat) (gpu.ImageHandle, error) {
+	hnd, err := s.View.UploadImageBytes(w, h, data, format)
+	if err == nil && hnd.Valid() {
+		s.uploads++
+	}
+	return hnd, err
+}
+
+func (s *countingImageStore) DeleteImage(h gpu.ImageHandle) bool {
+	if s.View.DeleteImage(h) {
+		s.deletes++
+		return true
+	}
+	return false
+}
+
+func TestPicturesReleaseStore(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 4, 4)), nil); err != nil {
+		t.Fatal(err)
+	}
+	jpg := buf.Bytes()
+	pics := &Pictures{
+		Read: func(string) ([]byte, error) { return jpg, nil },
+		Sync: true,
+	}
+	bmp, state := pics.Picture("m1", time.Unix(100, 0))
+	if state != PictureReady || bmp == nil {
+		t.Fatalf("Picture state=%v bmp=%v, want ready", state, bmp)
+	}
+
+	v1 := ui.New(nil)
+	defer v1.Detach()
+	v2 := ui.New(nil)
+	defer v2.Detach()
+	s1 := &countingImageStore{View: v1}
+	s2 := &countingImageStore{View: v2}
+
+	h1, ok := bmp.HandleFor(s1)
+	if !ok || !h1.Valid() {
+		t.Fatalf("HandleFor(s1) = (%+v, %v), want valid handle", h1, ok)
+	}
+	h2, ok := bmp.HandleFor(s2)
+	if !ok || !h2.Valid() {
+		t.Fatalf("HandleFor(s2) = (%+v, %v), want valid handle", h2, ok)
+	}
+	// Cached hit should not re-upload.
+	if again, ok := bmp.HandleFor(s1); !ok || again != h1 || s1.uploads != 1 {
+		t.Fatalf("cached HandleFor(s1) = (%+v, %v) uploads=%d, want %+v uploads=1", again, ok, s1.uploads, h1)
+	}
+
+	pics.ReleaseStore(s1)
+	if s1.deletes != 1 {
+		t.Fatalf("s1.deletes = %d, want 1", s1.deletes)
+	}
+	if s2.deletes != 0 {
+		t.Fatalf("s2.deletes = %d, want 0 (other store untouched)", s2.deletes)
+	}
+	// Releasing s1 again is a no-op.
+	pics.ReleaseStore(s1)
+	if s1.deletes != 1 {
+		t.Fatalf("second ReleaseStore(s1) deletes = %d, want 1", s1.deletes)
+	}
+	// Subsequent HandleFor(s1) re-uploads cleanly, while s2 stays cached.
+	if h1b, ok := bmp.HandleFor(s1); !ok || !h1b.Valid() || s1.uploads != 2 {
+		t.Fatalf("re-upload HandleFor(s1) = (%+v, %v) uploads=%d, want valid uploads=2", h1b, ok, s1.uploads)
+	}
+	if again, ok := bmp.HandleFor(s2); !ok || again != h2 || s2.uploads != 1 {
+		t.Fatalf("cached HandleFor(s2) = (%+v, %v) uploads=%d, want %+v uploads=1", again, ok, s2.uploads, h2)
+	}
+}
+
 func TestEditorMarksGIFPreview(t *testing.T) {
+	t.Parallel()
 	frame := image.NewPaletted(image.Rect(0, 0, 400, 300), color.Palette{color.RGBA{R: 160, A: 255}})
 	var animated, still bytes.Buffer
 	if err := gif.EncodeAll(&animated, &gif.GIF{Image: []*image.Paletted{frame, frame}, Delay: []int{10, 10}}); err != nil {
@@ -389,13 +522,13 @@ func TestEditorMarksGIFPreview(t *testing.T) {
 	if err := png.Encode(&still, frame); err != nil {
 		t.Fatal(err)
 	}
-	draw := func(data []byte, forPrint bool) (*image.RGBA, ui.Rect) {
+	draw := func(data []byte, forPrint bool) (*image.NRGBA, text.Rect) {
 		el, _ := figurePage(t)
 		el.Pictures = &Pictures{Sync: true, Read: func(string) ([]byte, error) { return data, nil }}
 		if forPrint {
 			el.print = &printing{}
 		}
-		tt := ui.NewTester(el.View, 900, 700)
+		tt := newTester(t, el.View, 900, 700)
 		tt.Advance(time.Second)
 		u := el.Editor.layout.units[1]
 		box := u.box
@@ -403,10 +536,10 @@ func TestEditorMarksGIFPreview(t *testing.T) {
 		box.Y += u.y
 		return tt.Image(), el.fromPage(box)
 	}
-	differs := func(a, b *image.RGBA, r image.Rectangle) bool {
+	differs := func(a, b *image.NRGBA, r image.Rectangle) bool {
 		for y := r.Min.Y; y < r.Max.Y; y++ {
 			for x := r.Min.X; x < r.Max.X; x++ {
-				if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+				if a.NRGBAAt(x, y) != b.NRGBAAt(x, y) {
 					return true
 				}
 			}
@@ -424,5 +557,52 @@ func TestEditorMarksGIFPreview(t *testing.T) {
 	printCorner := image.Rect(int(printBox.X)+5, int(printBox.Y)+5, int(printBox.X)+65, int(printBox.Y)+35)
 	if differs(gifPrint, pngPrint, printCorner) {
 		t.Fatal("GIF badge should not appear in print mode")
+	}
+}
+
+func TestDropImageFilesOntoEditorPlacesFigure(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	var kept []Incoming
+	el.Editor.Keep = func(pictures []Incoming, then func([]profile.Picture)) {
+		kept = append(kept, pictures...)
+		out := make([]profile.Picture, len(pictures))
+		for i, p := range pictures {
+			out[i] = profile.Picture{Media: p.Name, Width: 64, Height: 48}
+		}
+		then(out)
+	}
+	tt := newTester(t, el.View, 900, 600)
+	tt.Frame()
+
+	// FileDragOver + FileDrop (used by Wayland and Windows legacy link fallback).
+	if out := tt.SendEvent(uitest.Event{Kind: uitest.FileDragOver, X: 200, Y: 120}); !out.Consumed() {
+		t.Fatalf("FileDragOver outcome = %v, want consumed", out)
+	}
+	if !el.drop.showing {
+		t.Fatal("expected drop indicator while dragging image over editor")
+	}
+	if out := tt.SendEvent(uitest.Event{Kind: uitest.FileDrop, X: 200, Y: 120, Files: []string{"/tmp/photo.png"}}); !out.Consumed() {
+		t.Fatalf("FileDrop outcome = %v, want consumed", out)
+	}
+	if el.drop.showing {
+		t.Fatal("expected drop indicator cleared after drop")
+	}
+	if len(kept) != 1 || kept[0].Path != "/tmp/photo.png" {
+		t.Fatalf("kept = %+v, want [/tmp/photo.png]", kept)
+	}
+
+	// picturesOf must also decode transfer.Data FileList/URIList (used by macOS/Windows DataDrop) and PNG bytes.
+	fd, err := transfer.FileData("/tmp/second.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := picturesOf(fd, fd.Formats())
+	if len(got) != 1 || got[0].Path != "/tmp/second.jpg" {
+		t.Fatalf("picturesOf(FileData) = %+v, want [/tmp/second.jpg]", got)
+	}
+	pngData := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, []byte{0x89, 'P', 'N', 'G'})))
+	if got := picturesOf(pngData, pngData.Formats()); len(got) != 1 || len(got[0].Data) != 4 {
+		t.Fatalf("picturesOf(PNG) = %+v, want 4-byte PNG", got)
 	}
 }

@@ -4,14 +4,23 @@
 package settings
 
 import (
+	"sync/atomic"
+
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/app/themes"
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
+
+// FontFamily describes one installed or bundled font family available to pick.
+type FontFamily struct {
+	Name       string
+	Registered bool
+	Monospaced bool
+}
 
 type State struct {
 	// Query is the words the sections are found by, as last drawn.
@@ -24,7 +33,12 @@ type State struct {
 	// Appearance is the theme mode chosen, System among them, which Theme shows
 	// resolved.
 	Appearance appsettings.ThemeChoice
-	Apply      func(appsettings.Change)
+	// Languages are the application's supported language tags, Language the
+	// chosen override ("" for System), and SetLanguage changes it.
+	Languages   []string
+	Language    string
+	SetLanguage func(string)
+	Apply       func(appsettings.Change)
 	// Themes are all available color schemes (built-in and custom) and any
 	// load issues found in the custom themes folder.
 	Themes           []themes.Entry
@@ -50,14 +64,16 @@ type State struct {
 	// prose font picker.
 	Fonts       []FontRow
 	Font        func(id string, act FontAct)
-	SystemFonts []ui.FontFamily
+	SystemFonts []FontFamily
 
-	// Languages are those the app is written in, its own first; Language
-	// is the one chosen, "" while the app follows the system's, and
-	// SetLanguage chooses one, "" for the system's.
-	Languages   []string
-	Language    string
-	SetLanguage func(tag string)
+	// Notebook holds the active notebook location, verified backups, and
+	// user actions for revealing, relocating, or restoring a backup.
+	NotebookRoot   string
+	PendingRoot    string
+	Backups        []BackupOption
+	RevealNotebook func()
+	ChangeNotebook func()
+	RestoreBackup  func(BackupOption)
 
 	// Updates holds the current updater state and callbacks wired to the
 	// background updater service.
@@ -72,22 +88,12 @@ type State struct {
 	UpdateSetChannel       func(string)
 	UpdateOpenURL          func(string)
 
-	// Notebook holds the active notebook location, verified backups, and
-	// user actions for revealing, relocating, or restoring a backup.
-	NotebookRoot   string
-	PendingRoot    string
-	Backups        []BackupOption
-	RevealNotebook func()
-	ChangeNotebook func()
-	RestoreBackup  func(BackupOption)
-
 	// In any section, the command whose shortcut is being recorded and the
 	// row or sentence it was started from, and a recorded shortcut another
 	// command already holds, awaiting a decision there.
 	keyEditing  keymap.CommandID
 	keyHost     string
 	keyReturn   string
-	keyQuiet    string
 	keyConflict *keyConflict
 	// recorders is what each open or closing recorder shows, by host.
 	recorders map[string]recorderView
@@ -96,6 +102,7 @@ type State struct {
 	fontPicker  fontPickerState
 	themePicker themePickerState
 	backupsOpen bool
+	rev         atomic.Pointer[ui.State[uint64]]
 }
 
 // BackupOption describes one verified notebook backup selectable in Settings.
@@ -121,8 +128,34 @@ func (s *State) apply(change appsettings.Change) {
 	if s.Apply != nil {
 		s.Apply(change)
 	}
+	s.Bump()
 }
 
-func (s *State) motion(c *ui.Context) bool {
+func (s *State) motion(c *ui.Ctx) bool {
 	return s != nil && components.MotionEnabled(c, s.Animate)
+}
+
+func (s *State) stateRev() *ui.State[uint64] {
+	if st := s.rev.Load(); st != nil {
+		return st
+	}
+	st := ui.NewState(uint64(0))
+	if s.rev.CompareAndSwap(nil, st) {
+		return st
+	}
+	return s.rev.Load()
+}
+
+// Bump invalidates the reactive settings view state so setting changes redraw.
+func (s *State) Bump() {
+	if s == nil {
+		return
+	}
+	if st := s.rev.Load(); st != nil {
+		st.Touch()
+	}
+}
+
+func mixColor(a, b ui.Color, t float32) ui.Color {
+	return a.Mix(b, max(0, min(t, 1)))
 }

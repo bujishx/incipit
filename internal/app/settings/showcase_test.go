@@ -40,6 +40,7 @@ func showcaseScripts(t *testing.T) map[string]policy.Showcase {
 // Every story plays to its end under the default values: the engine
 // answers each beat.
 func TestEveryScriptPlaysThrough(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1000, 0)
 	for id, script := range showcaseScripts(t) {
 		p := NewShowcasePlayer(script, id, nil, showcaseOpen, now)
@@ -52,6 +53,7 @@ func TestEveryScriptPlaysThrough(t *testing.T) {
 
 // A story loops: it fades out after its hold and starts over.
 func TestAStoryLoops(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1000, 0)
 	p := NewShowcasePlayer(showcaseScripts(t)["history"], "history", nil, showcaseOpen, now)
 	for at := now; at.Before(now.Add(30 * time.Second)); at = at.Add(50 * time.Millisecond) {

@@ -9,6 +9,7 @@ import (
 // The words written each day are kept as last handed over, a day at a
 // time, and come back with the notebook.
 func TestTheWordsWrittenEachDayAreKept(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store := openStore(t, root)
 	saver := store.Autosave()
@@ -37,6 +38,7 @@ func TestTheWordsWrittenEachDayAreKept(t *testing.T) {
 
 // A day is named by its date where it falls.
 func TestADayIsItsLocalDate(t *testing.T) {
+	t.Parallel()
 	east := time.FixedZone("east", 9*60*60)
 	at := time.Date(2026, 11, 20, 23, 30, 0, 0, time.UTC)
 	if got := DayOf(at); got != "2026-11-20" {

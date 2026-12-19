@@ -3,6 +3,7 @@ package query
 import "testing"
 
 func TestConditionsAreTheFiltersAtTheTop(t *testing.T) {
+	t.Parallel()
 	text := `budget #work -$has:image ($tag:a | $tag:b) $words:<100 $nope "a phrase"`
 	got := Conditions(Parse(text))
 	want := []string{"#work", "-$has:image", "$words:<100"}
@@ -26,6 +27,7 @@ func TestConditionsAreTheFiltersAtTheTop(t *testing.T) {
 }
 
 func TestAConditionWritesItself(t *testing.T) {
+	t.Parallel()
 	tag, _ := KeyNamed("tag")
 	title, _ := KeyNamed("title")
 	sort, _ := KeyNamed("sort")
@@ -49,6 +51,7 @@ func TestAConditionWritesItself(t *testing.T) {
 }
 
 func TestEditsKeepWhatTheyDoNotTouch(t *testing.T) {
+	t.Parallel()
 	text := `budget  #work  $words:<100 "a phrase"`
 	cs := Conditions(Parse(text))
 	if got := Replace(text, cs[0].Span, "-#work"); got != `budget  -#work  $words:<100 "a phrase"` {
@@ -63,6 +66,7 @@ func TestEditsKeepWhatTheyDoNotTouch(t *testing.T) {
 }
 
 func TestAndAddsAConditionOfTheWholeQuery(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]string{
 		"":                 "$inbox",
 		"budget ":          "budget $inbox",
@@ -84,6 +88,7 @@ func TestAndAddsAConditionOfTheWholeQuery(t *testing.T) {
 }
 
 func TestASettingCannotBeTurned(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"-$sort:title", "-$trash", "-$sheet"} {
 		if kinds(Parse(text))[text[1:]] != Invalid {
 			t.Errorf("%s is not invalid: %+v", text, Parse(text).Issues)

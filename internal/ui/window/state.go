@@ -2,7 +2,6 @@ package window
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -26,8 +25,11 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/sys/menu"
+	systheme "ekesti.dev/etch/sys/theme"
+	"ekesti.dev/etch/ui"
 )
 
 // AppState owns one main-window notebook and its app-wide settings.
@@ -44,17 +46,18 @@ type AppState struct {
 	// anew, and as the shell is refreshed; projected keeps the shell's view
 	// of the library while it and the library are unchanged. Sessions come
 	// and go through putSession and dropSession.
-	sessionsRev uint64
-	projected   *projections
-	mainWindow  *mygo.Window
+	sessionsRev    uint64
+	projected      *projections
+	mainView       *ui.View
+	mainWindow     *etch.Window
+	mainImageStore page.ImageStore
 	// exporting is the export its window shows, while it is open;
 	// exportDir is the folder last exported into this session,
 	// exportFrontMatter whether front matter was last asked for, and
-	// exportPDF whether PDF was; exportPage is the paper it is laid
-	// out on, none until an export is first opened, and exportColors the
-	// colors it is in.
+	// exportPDF whether PDF was.
 	exporting         *exportJob
-	exportWindow      *mygo.Window
+	exportUI          *ui.View
+	exportWindow      *etch.Window
 	exportDir         string
 	exportFrontMatter bool
 	exportPDF         bool
@@ -63,8 +66,8 @@ type AppState struct {
 	// menu is the application menu; recording stands its keys down while
 	// the settings record a shortcut (recordingKey) or the pill takes the
 	// keys pressed (pressingKey).
-	menu       *mygo.Menu
-	systemKeys map[*mygo.MenuItem]string
+	menu       *menu.Menu
+	systemKeys map[*menu.MenuItem]string
 	// menuItems are the menu's items by the command each runs,
 	// offerItems the Format menu's for what the rules offer, menuShown
 	// what each was last given (syncMenu), menuKeys the keymap their keys
@@ -72,13 +75,13 @@ type AppState struct {
 	// filled again.
 	menuItems  map[keymap.CommandID]*commandItem
 	offerItems []offerItem
-	menuShown  map[*mygo.MenuItem]menuShown
+	menuShown  map[*menu.MenuItem]menuShown
 	menuKeys   *keymap.Keymap
 	menuOffers map[vocab.CommandID]engine.Offered
 	// fresh are the sheets made this run, which go if closed empty.
 	fresh map[workspace.PageID]bool
 	// undoItem and redoItem are Edit's Undo and Redo for the field.
-	undoItem, redoItem *mygo.MenuItem
+	undoItem, redoItem *menu.MenuItem
 	// undoField is whether Undo and Redo were last the field's.
 	undoField *bool
 	// recording is whether the menu's keys stand down (standKeysDown).
@@ -89,17 +92,16 @@ type AppState struct {
 	// System theme follows, as last read while it was chosen; running is
 	// set once the app runs and can ask.
 	systemDark, running bool
+	uiReady             atomic.Bool
 	closing             atomic.Bool
 	quitConfirmed       bool
 	quitAsking          bool
 	userDataDir         string
 	// fonts are the faces for Chinese and Japanese, kept and coming.
-	fonts *fontState
+	fonts   *fontState
+	fontsWg sync.WaitGroup
 	// themes holds built-in and custom user color schemes.
 	themes *themeState
-	// language is the language the app chose to show (mygo.App.ChosenLocale),
-	// "" while it follows the system's, as the app last heard once ready.
-	language string
 	// sessions are the pages' sessions by identity, which the notebook
 	// saves.
 	sessions map[workspace.PageID]*sheetSession
@@ -135,7 +137,10 @@ type AppState struct {
 	backupsCached []settings.BackupOption
 	backupsRoot   string
 	backupsSeq    uint64
+	// settingsShown records whether settings have been opened.
 	settingsShown bool
+	// language is the chosen language tag ("" for System).
+	language string
 	// shownPictures decodes the notebook's pictures for every page, and
 	// cardPictures them small for the cards in the field.
 	shownPictures, cardPictures *page.Pictures
@@ -144,9 +149,22 @@ type AppState struct {
 	// sought is the column a sheet's find last ran in, while seeking.
 	sought  workspace.ColumnID
 	seeking bool
-	// shortcutMap caches globalShortcut resolution while Product.Keymap is unchanged.
-	shortcutMap *keymap.Keymap
-	shortcuts   []globalShortcut
+	// shortcutMap caches globalShortcut resolution while Product.Keymap, scene,
+	// recording state, and menu visibility are unchanged.
+	shortcutMap        *keymap.Keymap
+	shortcutOS         string
+	shortcutMenu       *menu.Menu
+	shortcutDesk       bool
+	shortcutRecording  bool
+	shortcutVis        uint64
+	shortcuts          []globalShortcut
+	menuOS             string
+	quitFn             func()
+	closeWindowFn      func()
+	toggleFullScreenFn func()
+	onUIHook           func(func())
+	rev                atomic.Pointer[ui.State[uint64]]
+	exportRev          atomic.Pointer[ui.State[uint64]]
 }
 
 // NewAppState is a notebook held in memory alone, as tests use.
@@ -169,7 +187,6 @@ func newAppState(store *storage.Store) (*AppState, error) {
 		fonts:    openFonts(""),
 		themes:   openThemes(""),
 	}
-	app.updater = app.newUpdaterService("")
 	sessions, layout, err := app.openNotebook(store)
 	if err != nil {
 		return nil, err
@@ -185,6 +202,7 @@ func newAppState(store *storage.Store) (*AppState, error) {
 	app.Settings = *settings.New()
 	app.Shell = shell.New()
 	app.Shell.Colors = &app.colors
+	app.updater = app.newUpdaterService("")
 	if err := app.loadSettings(store); err != nil {
 		return nil, err
 	}
@@ -261,7 +279,7 @@ func (a *AppState) BindShell() {
 		}
 		return last
 	}
-	a.Shell.KeyOf = func(id string) (ui.Modifiers, ui.Key, bool) {
+	a.Shell.KeyOf = func(id string) (input.Modifiers, input.Key, bool) {
 		chord, ok := a.Product.Keymap.ChordFor(keymap.CommandID(id))
 		if !ok {
 			return 0, 0, false
@@ -306,41 +324,62 @@ func (a *AppState) BindShell() {
 // in the column, set as frame says. A column whose page takes the
 // keyboard comes to the front, as clicking into a sheet open beside
 // others on the desk does.
-func (a *AppState) sheetView(c *ui.Context, open shell.Page, frame shell.SheetFrame) {
+func (a *AppState) sheetView(c *ui.Ctx, open shell.Page, frame shell.SheetFrame) {
 	session, ok := a.sessionOf(open.ID)
 	col, isColumn := columnOf(open.Column)
 	if !ok || !isColumn {
 		return
 	}
-	semantic, moving := a.sheetTheme(session, open.ID, c.Now())
-	if moving {
-		c.AnimationFrame()
-	}
-	box := ui.Column(c).Key("page-" + open.Column).Role(ui.RoleGroup).Label(locales.Page()).FillHeight().WidthPercent(100)
-	box.Children(func() {
-		el := a.columnElement(session, col)
-		if el == nil {
-			return
+	var boxRef *ui.Ref
+	var prevFocusWithin *bool
+	ui.Key(c, open.Column, func() {
+		semantic, moving := a.sheetTheme(session, open.ID, session.colors.FrameNow(c))
+		if moving {
+			c.RequestFrame()
 		}
-		el.Theme = semantic
-		el.Prose = frame.Prose
-		el.Top, el.Bottom, el.Dock = frame.Top, frame.Bottom, frame.Dock
-		el.LayoutWidth, el.Inset = frame.LayoutWidth, frame.Inset
-		el.Typewriter = a.Product.Presentation.Typewriter
-		el.CaretMotion = pageCaretMotion(a.Product.Appearance.CaretMotion)
-		el.Keys = a.Product.Keymap
-		el.UIFontSize = frame.UIFontSize
-		// A press on what takes no focus, as a pane's background, leaves
-		// the focus nowhere: typing belongs to the page then, its caret
-		// shown, unless a field of the shell is taking it.
-		if frame.Claim || frame.Focus && !a.Shell.FocusWithin(c) && !a.Shell.Typing() {
-			el.Focus()
-		}
-		ui.Box(c).Key(fmt.Sprintf("editor-%d", el.Editor.View)).WidthPercent(100).Grow(1).Clip().Children(func() {
-			el.View(c)
+		boxRef = ui.UseRef(c)
+		prevFocusWithin = ui.Use(c, func() *bool { return new(bool) })
+		box := ui.Col(c).
+			Ref(boxRef).
+			Access(ui.Access{Role: input.RoleGroup, Label: locales.Page()}).
+			Size(ui.Pct(1), ui.Pct(1))
+		box.Body(func() {
+			el := a.columnElement(session, col)
+			if el == nil {
+				return
+			}
+			el.Theme = semantic
+			el.Prose = frame.Prose
+			el.Top, el.Bottom, el.Dock = frame.Top, frame.Bottom, frame.Dock
+			el.LayoutWidth, el.Inset = frame.LayoutWidth, frame.Inset
+			el.Typewriter = a.Product.Presentation.Typewriter
+			el.CaretMotion = pageCaretMotion(a.Product.Appearance.CaretMotion)
+			el.Keys = a.Product.Keymap
+			el.UIFontSize = frame.UIFontSize
+			el.Inactive = !a.Shell.OnDesk()
+			el.ReduceMotion = a.reduceMotion
+			// A press on what takes no focus, as a pane's background, leaves
+			// the focus nowhere: typing belongs to the page then, its caret
+			// shown, unless a field of the shell is taking it.
+			if frame.Claim || frame.Focus && !a.Shell.FocusWithin(c) && !a.Shell.Typing() {
+				el.Focus()
+			}
+			ui.Key(c, el.Editor.View, func() {
+				ui.Box(c).W(ui.Pct(1)).H(ui.Flex(1)).Clip(ui.ClipRect).Body(func() {
+					ui.Scope(c, func(c *ui.Ctx) {
+						el.View(c)
+						a.syncEditorSelection(el)
+					})
+				})
+			})
 		})
 	})
-	if front, ok := a.Workspace.Front(); box.FocusWithin() && (!ok || front != col) {
+	focusWithin := boxRef != nil && boxRef.FocusWithin()
+	wasFocusWithin := prevFocusWithin != nil && *prevFocusWithin
+	if prevFocusWithin != nil {
+		*prevFocusWithin = focusWithin
+	}
+	if front, ok := a.Workspace.Front(); focusWithin && !wasFocusWithin && (!ok || front != col) {
 		if err := a.Workspace.Focus(col); err != nil {
 			a.fail(locales.CouldntGoToSheet(), err)
 			return
@@ -513,11 +552,11 @@ func (a *AppState) refreshSettingsData() {
 	a.Settings.Animate = a.Product.Presentation.Motion
 	a.Settings.Recording = a.setRecording
 	a.Settings.Reserved = a.reservedKey
+	a.Settings.Languages, a.Settings.Language, a.Settings.SetLanguage = locales.Languages(), a.language, a.chooseLanguage
 	a.Settings.Fonts, a.Settings.Font = a.fonts.rows(), a.fontAct
-	a.Settings.SystemFonts = a.fonts.families()
+	a.Settings.SystemFonts = a.fonts.cachedFamilies()
 	a.bindThemeSettings()
 	a.bindNotebookSettings()
-	a.Settings.Languages, a.Settings.Language, a.Settings.SetLanguage = mygo.App.Languages(), a.language, a.chooseLanguage
 	a.bindUpdaterSettings()
 	a.Settings.Apply = func(change appsettings.Change) {
 		outcome, err := a.Product.Apply(change)
@@ -540,7 +579,10 @@ func (a *AppState) refreshSettingsData() {
 		}
 		a.settingsChanged()
 		a.refreshSettingsData()
+		a.Settings.Bump()
+		a.bump()
 	}
+	a.Settings.Bump()
 }
 
 // settingsChanged queues the settings record; the saver writes it after
@@ -571,7 +613,7 @@ func (a *AppState) saveSettings() {
 // window backgrounds and traffic lights follow the new scheme.
 func (a *AppState) applyAppearance() {
 	if a.running {
-		mygo.Theme.SetSource(themeSource(a.Product.Appearance.Appearance))
+		systheme.SetSource(themeSource(a.Product.Appearance.Appearance))
 	}
 	a.readSystem()
 	a.showAppearance()
@@ -583,14 +625,17 @@ func (a *AppState) showAppearance() {
 	a.Shell.Settings = a.appearanceSettings()
 	target := a.Shell.Settings.Semantic()
 	if a.Product.Presentation.Motion {
-		a.colors.Retarget(target, time.Now())
+		a.colors.Retarget(target, a.colors.Now())
 	} else {
 		a.colors.Jump(target)
 	}
-	if window := a.mainWindow; window != nil && !window.IsDestroyed() {
-		_ = window.SetBackgroundColor(colorHex(target.Surface.Background))
-		window.Invalidate()
+	bg := colorHex(target.Surface.Background)
+	for _, window := range []*etch.Window{a.mainWindow, a.exportWindow} {
+		if window != nil && !window.IsDestroyed() {
+			_ = window.SetBackgroundColor(bg)
+		}
 	}
+	a.redraw()
 	a.refreshAppearance()
 }
 
@@ -617,14 +662,14 @@ func (a *AppState) setPresentation(mode appsettings.Presentation, on bool) {
 
 // themeSource is the native appearance of the theme chosen, so traffic
 // lights, menus and window chrome agree with the painted theme.
-func themeSource(choice appsettings.ThemeChoice) mygo.ThemeSource {
+func themeSource(choice appsettings.ThemeChoice) systheme.Mode {
 	switch choice {
 	case appsettings.Daybreak:
-		return mygo.ThemeLight
+		return systheme.Light
 	case appsettings.System:
-		return mygo.ThemeSystem
+		return systheme.System
 	}
-	return mygo.ThemeDark
+	return systheme.Dark
 }
 
 // followSystem reads the system's appearance and follows it from then on:
@@ -638,11 +683,11 @@ func (a *AppState) followSystem() {
 	a.refreshSettingsData()
 	// It is told as the system's appearance changes, and as the app sets
 	// its own (applyAppearance), which this must not set again.
-	mygo.Theme.OnUpdated(func() {
+	systheme.OnUpdated(func() {
 		if a.Product.Appearance.Appearance != appsettings.System {
 			return
 		}
-		dark := mygo.Theme.IsDark()
+		dark := systheme.SystemIsDark()
 		if dark == a.systemDark {
 			return
 		}
@@ -657,7 +702,7 @@ func (a *AppState) followSystem() {
 // others forcing their own.
 func (a *AppState) readSystem() {
 	if a.running && a.Product.Appearance.Appearance == appsettings.System {
-		a.systemDark = mygo.Theme.IsDark()
+		a.systemDark = systheme.SystemIsDark()
 	}
 }
 
@@ -674,22 +719,115 @@ func (a *AppState) appearanceSettings() theme.Settings {
 	return settings
 }
 
-// View composes the shell and the notices.
-func (a *AppState) View(c *ui.Context) {
+func (a *AppState) stateRev() *ui.State[uint64] {
+	if st := a.rev.Load(); st != nil {
+		return st
+	}
+	st := ui.NewState(uint64(0))
+	if a.rev.CompareAndSwap(nil, st) {
+		return st
+	}
+	return a.rev.Load()
+}
+
+func (a *AppState) bump() {
+	if a == nil {
+		return
+	}
+	if st := a.rev.Load(); st != nil {
+		st.Touch()
+	}
+}
+
+func (a *AppState) exportStateRev() *ui.State[uint64] {
+	if st := a.exportRev.Load(); st != nil {
+		return st
+	}
+	st := ui.NewState(uint64(0))
+	if a.exportRev.CompareAndSwap(nil, st) {
+		return st
+	}
+	return a.exportRev.Load()
+}
+
+func (a *AppState) bumpExport() {
+	if a == nil {
+		return
+	}
+	if st := a.exportRev.Load(); st != nil {
+		st.Touch()
+	}
+}
+
+func (a *AppState) reduceMotion() bool {
+	return a != nil && !a.Product.Presentation.Motion
+}
+
+// onEditorChanged runs whenever an editor mutates its document inside the
+// page ui.Scope so saves, summaries, menu state, find counts, and search
+// indexing never wait on an outer shell rebuild.
+func (a *AppState) onEditorChanged() {
 	if a == nil || a.Shell == nil {
 		return
 	}
+	prevStats := a.Shell.Statistics
+	prevFind := a.Shell.FindCount
+	prevRev := a.sessionsRev
+	prevOutline := a.Shell.Outline
+	a.summarize()
+	a.save()
+	a.followFind()
 	a.refreshEditorChrome()
-	semantic, _ := a.colors.At(a.Shell.Settings, c.Now())
-	animate := components.MotionEnabled(c, a.Shell.Appearance.Motion)
+	a.syncMenu()
+	a.reindex()
+	if a.Shell.Statistics != prevStats ||
+		a.Shell.FindCount != prevFind ||
+		a.sessionsRev != prevRev ||
+		!slices.Equal(a.Shell.Outline, prevOutline) {
+		a.bump()
+	}
+}
+
+// syncEditorSelection keeps menu offers and selection-dependent footer chrome
+// in sync when caret/selection changes rebuild only the page ui.Scope.
+func (a *AppState) syncEditorSelection(el *page.Element) {
+	if a == nil || a.Shell == nil || el == nil || a.frontEditor() != el {
+		return
+	}
+	prevStats := a.Shell.Statistics
+	prevFind := a.Shell.FindCount
+	prevKey := a.chrome
+	a.refreshEditorChrome()
+	if a.chrome != prevKey {
+		a.syncMenu()
+		if a.Shell.Statistics != prevStats || a.Shell.FindCount != prevFind {
+			a.bump()
+		}
+	}
+}
+
+// View composes the shell and the notices.
+func (a *AppState) View(c *ui.Ctx) {
+	if a == nil || a.Shell == nil {
+		return
+	}
+	a.mainImageStore = c.Resources()
+	a.stateRev().Get(c)
+	a.refreshEditorChrome()
+	semantic, changing := a.colors.At(a.Shell.Settings, a.colors.FrameNow(c))
+	if changing {
+		c.RequestFrame()
+	}
 	inSettings := a.Shell.InSettings() && !a.Shell.OnDesk()
 	if inSettings {
 		a.syncBackupsToSettings()
+		a.Settings.SystemFonts = a.fonts.cachedFamilies()
 		if !a.settingsShown {
 			a.settingsShown = true
 			if a.themes.store != nil {
 				a.reloadThemes()
 			}
+			a.refreshFontsAsync()
 			if a.notebook != nil && a.notebook.store != nil {
 				a.refreshBackupsAsync(a.notebook.store.Root())
 			}
@@ -697,8 +835,25 @@ func (a *AppState) View(c *ui.Context) {
 	} else {
 		a.settingsShown = false
 	}
-	a.pressedCommands(c)
-	a.Shell.View(c)
+	components.ProvideReducedMotion(c, a.reduceMotion(), func() {
+		animate := components.MotionEnabled(c, a.Shell.Appearance.Motion)
+		root := ui.Box(c).Fill().
+			OnKeyDown(func(ev *ui.InputEvent) {
+				if a.pressedCommands(c, ev) {
+					ev.StopPropagation()
+				}
+			})
+		root.Body(func() {
+			a.Shell.View(c)
+			// The toasts stand above the foot, and over all else.
+			scale := a.Shell.Settings.UIFontSize / theme.DefaultUIFontSize
+			theme.Provide(c, a.Shell.Settings, semantic, func() {
+				components.Menus(c, semantic, a.Shell.Settings.DrawnMenus, func() {
+					a.Notices.View(c, semantic, animate, theme.DefaultLayout.Status*scale)
+				})
+			})
+		})
+	})
 	// The menu follows the scene in front and what it holds.
 	a.syncMenu()
 	// An open find follows the page in front.
@@ -706,11 +861,8 @@ func (a *AppState) View(c *ui.Context) {
 	// What this frame changed names its page and goes to the notebook.
 	a.summarize()
 	a.save()
-	a.noteViewed(time.Now(), c.WindowActive())
+	a.noteViewed(time.Now(), c.Env().Active)
 	a.reindex()
-	// The toasts stand above the foot, and over all else.
-	scale := a.Shell.Settings.UIFontSize / theme.DefaultUIFontSize
-	a.Notices.View(c, semantic, animate, theme.DefaultLayout.Status*scale)
 	a.openingDrawn()
 }
 

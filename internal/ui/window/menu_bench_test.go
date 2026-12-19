@@ -3,9 +3,6 @@ package window
 import (
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // BenchmarkMenuSync is the menu's share of a frame the window draws anew:
@@ -18,11 +15,7 @@ func BenchmarkMenuSync(b *testing.B) {
 	}
 	b.Cleanup(func() { app.Close() })
 	app.MainMenu()
-	// A running app reads its locale from what it shows, kept once worked
-	// out; a test's MyGo, which never runs, works it out at every read.
-	locale := i18n.Locale()
-	i18n.SetLocaleFunc(func() string { return locale })
-	tester := ui.NewTester(app.View, 1200, 800)
+	tester := newWindowTester(b, app.View, 1200, 800)
 	tester.Frame()
 	app.selectMounted()
 	app.Shell.ShowDesk()

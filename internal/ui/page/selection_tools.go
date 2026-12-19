@@ -1,7 +1,6 @@
 package page
 
 import (
-	"github.com/egoist/mygo/i18n"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
@@ -10,7 +9,10 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // The page's tools (field-and-desk.md §4.2) are the commands the rules
@@ -76,6 +78,7 @@ func (el *Element) ToggleSelectionTools() {
 	t := &el.tools
 	if t.shown && t.armed {
 		t.summoned, t.armed, t.dismissed, t.open = false, false, true, ""
+		el.wake()
 		return
 	}
 	t.at, t.summoned, t.armed, t.dismissed = el.Editor.Selection(), true, true, false
@@ -116,7 +119,7 @@ func (el *Element) Tools(surface vocab.Surface) []components.ToolGroup {
 // RunTool runs a tool's command as its chord would, the tools staying.
 func (el *Element) RunTool(id string) {
 	el.tools.byTool = true
-	el.run(vocab.Command{ID: vocab.CommandID(id)}, ui.Services{}, time.Now())
+	el.run(vocab.Command{ID: vocab.CommandID(id)}, el.eventTime())
 }
 
 // toolShape is how the bar draws a group of a shape.
@@ -168,10 +171,10 @@ func (el *Element) binding(id vocab.CommandID) string {
 // toolsAnchor is what the tools stand over, in the page, and whether they
 // show now: over a text selection at rest, or the selection they were
 // called up at, while the page has the keyboard and nothing else holds it.
-func (el *Element) toolsAnchor(c *ui.Context, pl *pageLayout, focused bool) (ui.Rect, bool) {
+func (el *Element) toolsAnchor(c *ui.Ctx, pl *pageLayout, focused bool) (text.Rect, time.Duration, bool) {
 	t := &el.tools
 	ed := el.Editor
-	now := c.Now()
+	now := time.Unix(0, 0).Add(c.Now())
 	sel := ed.Selection()
 	if sel != t.at {
 		// Another selection: one a tool made keeps the tools as they are;
@@ -185,13 +188,12 @@ func (el *Element) toolsAnchor(c *ui.Context, pl *pageLayout, focused bool) (ui.
 	ranged := sel.Kind == doc.SelectText && !sel.IsCollapsed()
 	if !focused || t.dismissed || !(ranged || t.summoned) || pl == nil ||
 		ed.deco.Composition != nil || el.drag != nil || el.textGesture() != nil || el.tags.open() {
-		return ui.Rect{}, false
+		return text.Rect{}, 0, false
 	}
 	if wait := toolsRest - now.Sub(t.since); !t.shown && !t.summoned && wait > 0 {
-		c.After(wait)
-		return ui.Rect{}, false
+		return text.Rect{}, wait, false
 	}
-	var r ui.Rect
+	var r text.Rect
 	if ranged {
 		for i, row := range selectionRows(pl, el.shownPaints(pl)) {
 			if i == 0 {
@@ -204,13 +206,13 @@ func (el *Element) toolsAnchor(c *ui.Context, pl *pageLayout, focused bool) (ui.
 		r = box
 	}
 	if r.W <= 0 && r.H <= 0 {
-		return ui.Rect{}, false
+		return text.Rect{}, 0, false
 	}
 	// Scrolled out of the page's view, they go with it.
 	if shown := el.fromPage(r); shown.Y+shown.H < 0 || shown.Y > el.viewport.H {
-		return ui.Rect{}, false
+		return text.Rect{}, 0, false
 	}
-	return r, true
+	return r, 0, true
 }
 
 // toolKey answers a key the tools take while they show: Escape closes an
@@ -218,13 +220,13 @@ func (el *Element) toolsAnchor(c *ui.Context, pl *pageLayout, focused bool) (ui.
 // tools picks it and any other key closes it; armed, a tool's key runs it
 // and a choice's opens its menu. Another key disarms them and goes on to
 // the page, as do keys held with any modifier.
-func (el *Element) toolKey(ev ui.InputEvent) bool {
+func (el *Element) toolKey(ev *ui.InputEvent) bool {
 	t := &el.tools
 	if !t.keyed() || ev.Mods != 0 {
 		return false
 	}
 	t.took = true
-	if ev.Key == ui.KeyEscape {
+	if ev.Key == input.KeyEscape {
 		if t.open != "" {
 			t.open = ""
 		} else {
@@ -276,8 +278,8 @@ func (el *Element) toolText(text string) bool {
 }
 
 // union is the least rectangle holding a and b.
-func union(a, b ui.Rect) ui.Rect {
+func union(a, b text.Rect) text.Rect {
 	x0, y0 := min(a.X, b.X), min(a.Y, b.Y)
 	x1, y1 := max(a.X+a.W, b.X+b.W), max(a.Y+a.H, b.Y+b.H)
-	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+	return text.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }

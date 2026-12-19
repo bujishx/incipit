@@ -10,10 +10,11 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 func TestObjectGaps(t *testing.T) {
+	t.Parallel()
 	schema := profile.Schema()
 	p := profile.NewParagraph()
 	table := profile.NewTable(1, 1)
@@ -85,10 +86,10 @@ func TestObjectGaps(t *testing.T) {
 
 			ed.Do(vocab.Place{Stop: path[0]}, at)
 			el.relayout()
-			press := func(key ui.Key, want doc.Caret) {
+			press := func(key input.Key, want doc.Caret) {
 				t.Helper()
 				from := ed.Selection().Head
-				el.handle(ui.InputEvent{Kind: ui.InputKeyDown, Key: key, Time: at}, ui.Services{})
+				sendKey(el, 0, key, at)
 				el.relayout()
 				if got := ed.Selection(); got != doc.Collapsed(want) {
 					t.Fatalf("%v from %v: selection %+v, want caret %v", key, from, got, want)
@@ -98,13 +99,13 @@ func TestObjectGaps(t *testing.T) {
 				t.Fatalf("starting selection %+v, want caret %v", got, path[0])
 			}
 			for _, stop := range path[1:] {
-				press(ui.KeyDown, stop)
+				press(input.KeyDown, stop)
 			}
-			press(ui.KeyDown, path[len(path)-1])
+			press(input.KeyDown, path[len(path)-1])
 			for i := len(path) - 2; i >= 0; i-- {
-				press(ui.KeyUp, path[i])
+				press(input.KeyUp, path[i])
 			}
-			press(ui.KeyUp, path[0])
+			press(input.KeyUp, path[0])
 			if !reflect.DeepEqual(ed.Engine.Snapshot().Root(), root) {
 				t.Fatal("moving the caret changed the document")
 			}

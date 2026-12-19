@@ -26,6 +26,7 @@ func (p *page) selectText(ref doc.SlotRef, from, to int) {
 // A selection's span is recognised by the slot's own words and
 // sentences: a word, a sentence, other text, the block's whole text.
 func TestASpanIsRecognisedByItsText(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("Tide pools. Shore birds.")
 	ref, _ := vocab.FirstTextSlot(p.e.Snapshot().Root())
@@ -49,6 +50,7 @@ func TestASpanIsRecognisedByItsText(t *testing.T) {
 // A range across a list's items spans each item as a block of its own,
 // each in the list.
 func TestASpanAcrossItemsHoldsEachItem(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- a")
 	p.do(vocab.Break{})

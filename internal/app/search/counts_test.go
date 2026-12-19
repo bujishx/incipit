@@ -8,6 +8,7 @@ import (
 )
 
 func TestCountsAreWhatEachValueWouldFind(t *testing.T) {
+	t.Parallel()
 	x := notebook(t)
 	groups := env().Groups
 	e := env()
@@ -50,6 +51,7 @@ func TestCountsAreWhatEachValueWouldFind(t *testing.T) {
 }
 
 func TestSettingsAndSheetsHaveNoCounts(t *testing.T) {
+	t.Parallel()
 	x := notebook(t)
 	if c, _ := x.Counts(query.Parse(""), "sort", []string{"title"}, env()); c != nil {
 		t.Fatalf("a setting counted %v", c)
@@ -62,6 +64,7 @@ func TestSettingsAndSheetsHaveNoCounts(t *testing.T) {
 // The sites offered are those the pages link to, each with the sites it
 // is under, most linked first.
 func TestSitesAreThoseThePagesLinkTo(t *testing.T) {
+	t.Parallel()
 	x := notebook(t)
 	sites, err := x.Sites(10, env())
 	if err != nil {

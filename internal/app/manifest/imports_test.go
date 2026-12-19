@@ -20,6 +20,7 @@ const repoModule = "github.com/caelyreth/incipit/"
 //   - internal/app/clipboard imports only doc, vocab, profile, store and
 //     the two readers it chooses between (markdown, html).
 func TestD14ImportBoundary(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join("..", "..", "..")
 	checks := []struct {
 		dir        string

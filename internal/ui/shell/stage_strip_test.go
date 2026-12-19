@@ -3,6 +3,7 @@ package shell
 import "testing"
 
 func TestAWindowShowsOneSheetWholeAndMoreByHalvesOrThirds(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		count       int
 		inner, page float32
@@ -22,6 +23,7 @@ func TestAWindowShowsOneSheetWholeAndMoreByHalvesOrThirds(t *testing.T) {
 }
 
 func TestColumnsShareTheRoomLessTheGaps(t *testing.T) {
+	t.Parallel()
 	if w := stageColumnWidth(1001, 2, 1); w != 500 {
 		t.Fatalf("Two columns of 1001 with a gap of 1 should be 500 wide, not %v.", w)
 	}
@@ -31,6 +33,7 @@ func TestColumnsShareTheRoomLessTheGaps(t *testing.T) {
 }
 
 func TestTheStripRestsAtTheNearestColumnWithinReach(t *testing.T) {
+	t.Parallel()
 	spans := []stageSpan{{0, 500}, {501, 500}, {1002, 300}}
 	maxX := float32(1302 - 1000)
 	if rest, ok := stageNearRest(spans, maxX, 280, 72); !ok || rest != maxX {

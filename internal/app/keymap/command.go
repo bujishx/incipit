@@ -8,7 +8,6 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 // CommandID is a command's stable identity: how menus, the palette, the
@@ -186,78 +185,9 @@ func DeclaredFor(catalog policy.Catalog, platform Platform) []Command {
 	return append(out, app...)
 }
 
-// textActionsFor maps standard editing intents to MyGo's platform text actions.
-func textActionsFor(intent vocab.Intent) []ui.TextAction {
-	switch in := intent.(type) {
-	case vocab.Move:
-		back := in.Dir == vocab.Backward
-		switch in.Unit {
-		case vocab.ByGrapheme:
-			return pickAction(back, ui.TextMoveLeft, ui.TextMoveRight)
-		case vocab.ByWord:
-			return pickAction(back, ui.TextMoveWordLeft, ui.TextMoveWordRight)
-		case vocab.ByParagraph:
-			return pickAction(back, ui.TextMoveParagraphUp, ui.TextMoveParagraphDown)
-		case vocab.ToPageEdge:
-			return pickAction(back, ui.TextMoveDocStart, ui.TextMoveDocEnd)
-		}
-	case vocab.VisualMove:
-		switch in.Dir {
-		case vocab.Up:
-			return []ui.TextAction{ui.TextMoveUp}
-		case vocab.Down:
-			return []ui.TextAction{ui.TextMoveDown}
-		case vocab.LineStart:
-			return []ui.TextAction{ui.TextMoveLineStart}
-		case vocab.LineEnd:
-			return []ui.TextAction{ui.TextMoveLineEnd}
-		case vocab.PageUp:
-			return []ui.TextAction{ui.TextMovePageUp}
-		case vocab.PageDown:
-			return []ui.TextAction{ui.TextMovePageDown}
-		}
-	case vocab.Delete:
-		back := in.Dir == vocab.Backward
-		switch in.Unit {
-		case vocab.ByGrapheme:
-			return pickAction(back, ui.TextDeleteBackward, ui.TextDeleteForward)
-		case vocab.ByWord:
-			return pickAction(back, ui.TextDeleteWordBackward, ui.TextDeleteWordForward)
-		case vocab.ToSlotEdge:
-			if back {
-				return []ui.TextAction{ui.TextDeleteLineStart}
-			}
-			return []ui.TextAction{ui.TextDeleteLineEnd, ui.TextDeleteParagraphEnd}
-		}
-	case vocab.Break:
-		return []ui.TextAction{ui.TextInsertNewline}
-	case vocab.SoftBreak:
-		return []ui.TextAction{ui.TextInsertSoftBreak}
-	}
-	return nil
-}
-
-func pickAction(first bool, a, b ui.TextAction) []ui.TextAction {
-	if first {
-		return []ui.TextAction{a}
-	}
-	return []ui.TextAction{b}
-}
-
 func defaultChordsFor(c policy.Command, platform Platform) (Chord, []Chord) {
-	if actions := textActionsFor(c.Intent); len(actions) > 0 {
-		style := platform.style()
-		var all []Chord
-		for _, action := range actions {
-			for _, native := range style.TextBindings(action) {
-				name, ok := native.Key.Name()
-				if !ok {
-					panic("keymap: unnamed key in TextBindings")
-				}
-				all = append(all, NewChord(name, NormalizeModifiers(native.Mods, platform)))
-			}
-		}
-		return all[0], all[1:]
+	if chords := intentChordsFor(c.Intent, platform); len(chords) > 0 {
+		return chords[0], chords[1:]
 	}
 	primary, _ := ParseChord(c.Key)
 	var alternates []Chord
@@ -270,6 +200,129 @@ func defaultChordsFor(c policy.Command, platform Platform) (Chord, []Chord) {
 		}
 	}
 	return primary, alternates
+}
+
+func intentChordsFor(intent vocab.Intent, platform Platform) []Chord {
+	p := platform.resolved()
+	switch in := intent.(type) {
+	case vocab.Move:
+		back := in.Dir == vocab.Backward
+		key := "right"
+		if back {
+			key = "left"
+		}
+		switch in.Unit {
+		case vocab.ByGrapheme:
+			if p == PlatformDarwin {
+				if back {
+					return []Chord{NewChord("left", ModifiersNone), NewChord("b", ModifiersControl)}
+				}
+				return []Chord{NewChord("right", ModifiersNone), NewChord("f", ModifiersControl)}
+			}
+			return []Chord{NewChord(key, ModifiersNone)}
+		case vocab.ByWord:
+			if p == PlatformDarwin {
+				return []Chord{NewChord(key, ModifiersAlt)}
+			}
+			return []Chord{NewChord(key, ModifiersPrimary)}
+		case vocab.ByParagraph:
+			key = "down"
+			if back {
+				key = "up"
+			}
+			if p == PlatformDarwin {
+				return []Chord{NewChord(key, ModifiersAlt)}
+			}
+			return []Chord{NewChord(key, ModifiersPrimary)}
+		case vocab.ToPageEdge:
+			if p == PlatformDarwin {
+				if back {
+					return []Chord{NewChord("up", ModifiersPrimary), NewChord("home", ModifiersControl)}
+				}
+				return []Chord{NewChord("down", ModifiersPrimary), NewChord("end", ModifiersControl)}
+			}
+			key = "end"
+			if back {
+				key = "home"
+			}
+			return []Chord{NewChord(key, ModifiersPrimary)}
+		}
+	case vocab.VisualMove:
+		switch in.Dir {
+		case vocab.Up:
+			if p == PlatformDarwin {
+				return []Chord{NewChord("up", ModifiersNone), NewChord("p", ModifiersControl)}
+			}
+			return []Chord{NewChord("up", ModifiersNone)}
+		case vocab.Down:
+			if p == PlatformDarwin {
+				return []Chord{NewChord("down", ModifiersNone), NewChord("n", ModifiersControl)}
+			}
+			return []Chord{NewChord("down", ModifiersNone)}
+		case vocab.LineStart:
+			if p == PlatformDarwin {
+				return []Chord{NewChord("left", ModifiersPrimary), NewChord("home", ModifiersNone)}
+			}
+			return []Chord{NewChord("home", ModifiersNone)}
+		case vocab.LineEnd:
+			if p == PlatformDarwin {
+				return []Chord{NewChord("right", ModifiersPrimary), NewChord("end", ModifiersNone)}
+			}
+			return []Chord{NewChord("end", ModifiersNone)}
+		case vocab.PageUp:
+			if p == PlatformDarwin {
+				return []Chord{NewChord("pageup", ModifiersNone), NewChord("pageup", ModifiersAlt)}
+			}
+			return []Chord{NewChord("pageup", ModifiersNone)}
+		case vocab.PageDown:
+			if p == PlatformDarwin {
+				return []Chord{NewChord("pagedown", ModifiersNone), NewChord("pagedown", ModifiersAlt)}
+			}
+			return []Chord{NewChord("pagedown", ModifiersNone)}
+		}
+	case vocab.Delete:
+		back := in.Dir == vocab.Backward
+		switch in.Unit {
+		case vocab.ByGrapheme:
+			if back {
+				if p == PlatformDarwin {
+					return []Chord{NewChord("backspace", ModifiersNone), NewChord("h", ModifiersControl)}
+				}
+				return []Chord{NewChord("backspace", ModifiersNone)}
+			}
+			if p == PlatformDarwin {
+				return []Chord{NewChord("delete", ModifiersNone), NewChord("d", ModifiersControl)}
+			}
+			return []Chord{NewChord("delete", ModifiersNone)}
+		case vocab.ByWord:
+			if back {
+				if p == PlatformDarwin {
+					return []Chord{NewChord("backspace", ModifiersAlt)}
+				}
+				return []Chord{NewChord("backspace", ModifiersPrimary)}
+			}
+			if p == PlatformDarwin {
+				return []Chord{NewChord("delete", ModifiersAlt)}
+			}
+			return []Chord{NewChord("delete", ModifiersPrimary)}
+		case vocab.ToSlotEdge:
+			if back {
+				if p == PlatformDarwin {
+					return []Chord{NewChord("backspace", ModifiersPrimary)}
+				}
+				return []Chord{NewChord("backspace", ModifiersPrimary|ModifiersShift)}
+			}
+			if p == PlatformDarwin {
+				return []Chord{NewChord("delete", ModifiersPrimary), NewChord("k", ModifiersControl)}
+			}
+			return []Chord{NewChord("delete", ModifiersPrimary|ModifiersShift)}
+		}
+	case vocab.Break:
+		return []Chord{NewChord("enter", ModifiersNone)}
+	case vocab.SoftBreak:
+		return []Chord{NewChord("enter", ModifiersShift)}
+	}
+	return nil
 }
 
 // Label is the command's name in the language the app shows now: read

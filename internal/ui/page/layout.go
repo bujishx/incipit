@@ -10,7 +10,9 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/page/table"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // Metrics are the page's measures, in DIPs.
@@ -78,8 +80,8 @@ type seg struct {
 // segFace is how a box's or a ghost's text is drawn, as it was measured,
 // and shaped is it shaped.
 type segFace struct {
-	face   ui.Span
-	shaped *ui.TextLayout
+	face   textSpan
+	shaped *textLayout
 	// lines are a ghost's further lines, where its spelling breaks the
 	// line, as a code block's fence stands on its own.
 	lines []ghostLine
@@ -89,13 +91,13 @@ type segFace struct {
 // surface's text, and it shaped.
 type ghostLine struct {
 	u      int
-	shaped *ui.TextLayout
+	shaped *textLayout
 }
 
 // decoSpec records a surface decoration range and its highlight groups so
 // colors resolve dynamically at paint time without re-shaping on theme changes.
 type decoSpec struct {
-	rg     ui.TextInputRange
+	rg     input.TextRange
 	groups []vocab.Group
 	hash   uint64
 }
@@ -116,9 +118,10 @@ func groupsHash(groups []vocab.Group) uint64 {
 // same are one run, signs and text alike, so nothing seams where spans
 // meet; a highlight's range is one too.
 type deco struct {
-	rg   ui.TextInputRange
-	bg   ui.Color
-	line present.LineKind
+	rg     input.TextRange
+	bg     ui.Color
+	line   present.LineKind
+	strike bool
 	// ink is the line's color; zero is the text's.
 	ink ui.Color
 	// outline is drawn around an object the decoration holds whole.
@@ -127,8 +130,8 @@ type deco struct {
 
 // decoOf is what a style asks the page to draw for a range: its
 // background and its line, in the line's color, or else the text's.
-func decoOf(rg ui.TextInputRange, s present.Style) deco {
-	d := deco{rg: rg, line: s.Line}
+func decoOf(rg input.TextRange, s present.Style) deco {
+	d := deco{rg: rg, line: s.Line, strike: s.Strike}
 	if s.Set&present.SetBackground != 0 {
 		d.bg = unpack(s.Background)
 	}
@@ -137,7 +140,7 @@ func decoOf(rg ui.TextInputRange, s present.Style) deco {
 		d.outline = unpack(s.Outline)
 	}
 	switch {
-	case d.line == present.LineNone:
+	case d.line == present.LineNone && !d.strike:
 	case s.Set&present.SetLineColor != 0:
 		d.ink = unpack(s.LineColor)
 	case s.Set&present.SetColor != 0:
@@ -147,21 +150,21 @@ func decoOf(rg ui.TextInputRange, s present.Style) deco {
 }
 
 func (d deco) drawn() bool {
-	return d.bg != (ui.Color{}) || d.line != present.LineNone || d.outline != (ui.Color{})
+	return d.bg != (ui.Color{}) || d.line != present.LineNone || d.strike || d.outline != (ui.Color{})
 }
 
 func (d deco) same(o deco) bool {
-	return d.bg == o.bg && d.line == o.line && d.ink == o.ink && d.outline == o.outline
+	return d.bg == o.bg && d.line == o.line && d.strike == o.strike && d.ink == o.ink && d.outline == o.outline
 }
 
 // invisible paints nothing; a zero color would take the layout's default.
-var invisible = ui.Color{R: 1}
+var invisible = ui.Transparent()
 
 // surfaceHint is a virtual hint drawn beside a surface's marker without
 // holding stops or taking text room.
 type surfaceHint struct {
 	u      int
-	shaped *ui.TextLayout
+	shaped *textLayout
 	groups []vocab.Group
 }
 
@@ -191,7 +194,7 @@ type surfaceLayout struct {
 	// active dialect when this surface is an inline formula's card.
 	cardFormula doc.ID
 	cardDialect profile.MathDialect
-	layout      *ui.TextLayout
+	layout      *textLayout
 	decos       []decoSpec
 	text        string
 	segs        []seg
@@ -214,7 +217,7 @@ type surfaceLayout struct {
 	open, shown bool
 	// marked is the composition's UTF-16 range, when it is in this
 	// surface.
-	marked    ui.TextInputRange
+	marked    input.TextRange
 	hasMarked bool
 	compSel   int
 	suggEnd   int
@@ -259,28 +262,15 @@ type unitLayout struct {
 	// where text stands beside it (present.UnitRef.Gaps); box is what it
 	// draws, in the unit, and the text it holds (a figure's caption) is its
 	// surfaces, under the box.
-	gaps [2]*stopAt
-	box  ui.Rect
-	// drawn is all an object draws, which an outline goes around held
-	// whole: its box, or more where its renderer draws more around it.
-	// frame, when set, is the corner radius of a frame the object draws on
-	// drawn's edge, as an open math block's: an outline then lies on that
-	// frame, the frame taking the paint's look (paints.go).
-	drawn ui.Rect
-	frame float32
-	// math is a math block's display over its source panel.
-	math *mathLayout
-	// figure is a figure's shape, as it is laid out, and crop the share of
-	// its picture's height its box shows.
+	gaps   [2]*stopAt
+	box    text.Rect
+	drawn  text.Rect
+	frame  float32
+	math   *mathLayout
 	figure *profile.Shape
 	crop   float32
-	// table is a table's grid.
-	table *table.Layout
-	// view, when set, is what the unit shows of what it lays out, in the
-	// unit, as a table scrolled across: whatever is past it, its surfaces'
-	// text and what covers them, is clipped, and a point past it is read
-	// at its edge.
-	view ui.Rect
+	table  *table.Layout
+	view   text.Rect
 	// across is how far a text unit on a panel, as a code block, whose
 	// lines are not wrapped, runs past what its panel shows: as far as it
 	// scrolls across (code_scroll.go).
@@ -401,12 +391,12 @@ type layoutCache struct {
 	// changed, until a paint takes it up (sizes.go).
 	resized map[doc.ID]resize
 	// good is each formula's last source that set soundly.
-	good     map[lastGood]string
-	sugg     *policy.Suggestion
-	themeID  uintptr
-	pictures *Pictures
-	// print, when set, lays the page out to print (print.go).
-	print *printing
+	good       map[lastGood]string
+	sugg       *policy.Suggestion
+	themeID    uintptr
+	pictures   *Pictures
+	print      *printing
+	textSystem *text.System
 }
 
 func newLayoutCache() *layoutCache {

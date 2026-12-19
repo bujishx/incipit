@@ -7,17 +7,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/caelyreth/incipit/locales"
+	"ekesti.dev/etch/ui"
 )
 
 // The window opens on the field, the sheets open waiting on the desk past
 // its edge; a sheet opened goes to the desk, and the desk's last sheet
 // closed comes back to the field.
 func TestTheWindowOpensOnTheFieldAndGoesToTheDeskToWrite(t *testing.T) {
+	t.Parallel()
 	state := New()
 	state.Open = []Page{{ID: "1", Column: "1", Title: "Untitled"}}
 	inFront(state, "1")
-	tester := ui.NewTester(state.View, 1260, 850)
+	tester := newShellTester(t, state.View, 1260, 850)
 	settle(tester)
 	if state.OnDesk() {
 		t.Fatal("The window should open on the field.")
@@ -43,6 +45,7 @@ func TestTheWindowOpensOnTheFieldAndGoesToTheDeskToWrite(t *testing.T) {
 // clicked narrows the query to it and shows what it holds, its ribbon
 // pressed takes it away again.
 func TestAGroupClickedNarrowsTheQueryAndItsRibbonBroadensIt(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	if got := shownBlocks(state); !slices.Equal(got, []string{"group:1", "group:2"}) {
 		t.Fatalf("The field should show the groups, but shows %v.", got)
@@ -68,6 +71,7 @@ func TestAGroupClickedNarrowsTheQueryAndItsRibbonBroadensIt(t *testing.T) {
 
 // A smart folder clicked runs its query.
 func TestASmartFolderRunsItsQuery(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	library.smart = "$words:>1000"
 	library.rev++
@@ -84,6 +88,7 @@ func TestASmartFolderRunsItsQuery(t *testing.T) {
 // Content reaching the top title band still takes clicks while the blank
 // top band around it keeps field scrolling and context menu intact.
 func TestFieldTopBandLetsTopContentStayInteractive(t *testing.T) {
+	t.Parallel()
 	for _, drawn := range []bool{false, true} {
 		t.Run(fmt.Sprintf("drawn=%t", drawn), func(t *testing.T) {
 			state, library, tester := onField(t, 1260, 700)
@@ -105,7 +110,7 @@ func TestFieldTopBandLetsTopContentStayInteractive(t *testing.T) {
 			tester.ClickAt(state.laneRoom()+12, 16)
 			settle(tester)
 
-			var novel ui.Rect
+			var novel testRect
 			ok := false
 			for h := 700; h >= 300; h -= 10 {
 				tester.SetSize(1260, h)
@@ -139,6 +144,7 @@ func TestFieldTopBandLetsTopContentStayInteractive(t *testing.T) {
 // out with the pointer on it: a bookmark pressed is the pill's query; the
 // query held is kept as one.
 func TestKeptQueriesAreBookmarksInTheKeptBox(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	library.smart = "$tag:work"
 	library.rev++
@@ -189,6 +195,7 @@ func TestKeptQueriesAreBookmarksInTheKeptBox(t *testing.T) {
 // keep their places, and the ribbons go with the pill frame by frame,
 // never trailing it; scrolled back, nothing has moved for it.
 func TestScrollingLeavesThePillAndItsRibbonsSteady(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	groups := []GroupItem{{ID: "1", Name: "Inbox", Inbox: true}}
 	for i := range 40 {
@@ -240,6 +247,7 @@ func TestScrollingLeavesThePillAndItsRibbonsSteady(t *testing.T) {
 // A notch of a mouse wheel glides the field to its distance over a few
 // frames, as it scrolls the page, rather than jumping the whole notch.
 func TestWheelNotchesGlideTheField(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	groups := []GroupItem{{ID: "1", Name: "Inbox", Inbox: true}}
 	for i := range 40 {
@@ -275,6 +283,7 @@ func TestWheelNotchesGlideTheField(t *testing.T) {
 // taken from it by the next scroll up at once: the end pin must not pull
 // it back while the wheel still turns.
 func TestWheelUpFromTheFieldsEndTakesItAtOnce(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	groups := []GroupItem{{ID: "1", Name: "Inbox", Inbox: true}}
 	for i := range 40 {
@@ -300,6 +309,7 @@ func TestWheelUpFromTheFieldsEndTakesItAtOnce(t *testing.T) {
 // Clicking a group title narrows the field to it without focusing the
 // search pill when the pill was unfocused.
 func TestClickingGroupTitleDoesNotFocusSearchPill(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	tester.ClickAt(120, 16)
 	settle(tester)
@@ -319,12 +329,13 @@ func TestClickingGroupTitleDoesNotFocusSearchPill(t *testing.T) {
 }
 
 func TestKeptBoxStaysInLowerLaneAndCapsHeight(t *testing.T) {
+	t.Parallel()
 	state, library := nestedGroupState()
 	library.desk = state
 	state.ShowField()
 	library.groupTree[""] = append(library.groupTree[""], GroupItem{ID: "s1", Name: "Mark 1", Query: "$tag:a"})
 	library.rev++
-	tester := ui.NewTester(state.View, 1260, 850)
+	tester := newShellTester(t, state.View, 1260, 850)
 	settle(tester)
 
 	oneBox, ok := tester.Find("Kept searches")
@@ -395,6 +406,7 @@ func TestKeptBoxStaysInLowerLaneAndCapsHeight(t *testing.T) {
 }
 
 func TestHomeButtonClearsFiltersAndRecentersPill(t *testing.T) {
+	t.Parallel()
 	state, library := nestedGroupState()
 	library.desk = state
 	var groups []GroupItem
@@ -408,7 +420,7 @@ func TestHomeButtonClearsFiltersAndRecentersPill(t *testing.T) {
 	library.groupTree["2"] = append(library.groupTree["2"], novelSubs...)
 	library.rev++
 	state.ShowField()
-	tester := ui.NewTester(state.View, 1260, 850)
+	tester := newShellTester(t, state.View, 1260, 850)
 	tester.SetTitleBar(ui.TitleBar{Height: 40, Left: 76})
 	settle(tester)
 
@@ -495,6 +507,7 @@ func TestHomeButtonClearsFiltersAndRecentersPill(t *testing.T) {
 // Where the pill stays at the window's top, what the field holds passes
 // under it with the backdrop active; at rest nothing is laid over it.
 func TestAStuckPillStandsOverTheField(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 900, 460)
 	var groups []GroupItem
 	for i := range 24 {
@@ -513,5 +526,205 @@ func TestAStuckPillStandsOverTheField(t *testing.T) {
 	pill, _ := tester.Find("Search")
 	if state.field.stuck != 1 || pill.Y > 48 {
 		t.Fatalf("Scrolled far, the pill should stay at the top (%v) over its backdrop, not %v.", pill, state.field.stuck)
+	}
+}
+
+func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
+	t.Parallel()
+	state, _, tester := onField(t, 1260, 850)
+	settle(tester)
+
+	controls := []struct {
+		label string
+		foot  bool
+	}{
+		{label: locales.Home()},
+		{label: locales.ShowTrash()},
+		{label: locales.View()},
+		{label: locales.ShowSettings(), foot: true},
+	}
+
+	wantX := state.fieldMargin(1260, 1)/2 - settingsSize/2
+	laneW := max(state.laneRoom(), wantX+settingsSize)
+	type anchor struct {
+		x, y, bottom float32
+	}
+	base := make([]anchor, len(controls))
+	for i, c := range controls {
+		r, ok := tester.Find(c.label)
+		if !ok {
+			t.Fatalf("missing control %q", c.label)
+		}
+		if abs(r.X-wantX) > 0.01 {
+			t.Fatalf("control %q X = %.2f, want %.2f", c.label, r.X, wantX)
+		}
+		if r.X < 0 || r.X+r.W > laneW {
+			t.Fatalf("control %q (%v) outside field lane [0, %v]", c.label, r, laneW)
+		}
+		base[i] = anchor{x: r.X, y: r.Y, bottom: 850 - (r.Y + r.H)}
+	}
+
+	widths := []int{760, 820, 958, 960, 1080, 1232, 1234, 1264, 1266, 1432, 1600}
+	heights := []int{600, 750, 850, 1000}
+	for _, w := range widths {
+		for _, h := range heights {
+			tester.SetSize(w, h)
+			tester.Frame()
+			for i, c := range controls {
+				r, ok := tester.Find(c.label)
+				if !ok {
+					t.Fatalf("%dx%d: missing control %q", w, h, c.label)
+				}
+				if abs(r.X-wantX) > 0.01 {
+					t.Fatalf("%dx%d: control %q X = %.2f, want %.2f", w, h, c.label, r.X, wantX)
+				}
+				if r.X < 0 || r.X+r.W > laneW {
+					t.Fatalf("%dx%d: control %q (%v) outside field lane [0, %v]", w, h, c.label, r, laneW)
+				}
+				if c.foot {
+					gotBottom := float32(h) - (r.Y + r.H)
+					if abs(gotBottom-base[i].bottom) > 0.01 {
+						t.Fatalf("%dx%d: control %q bottom inset = %.2f, want %.2f", w, h, c.label, gotBottom, base[i].bottom)
+					}
+				} else if abs(r.Y-base[i].y) > 0.01 {
+					t.Fatalf("%dx%d: control %q Y = %.2f, want %.2f", w, h, c.label, r.Y, base[i].y)
+				}
+			}
+		}
+	}
+}
+
+// Issue #4: in list mode scrolled to the end, expanding the search pill leaves
+// s.field.hold == false while lowering s.field.hi. comeHome must animate
+// smoothly across multiple frames from scroll to homeTo instead of snapping on
+// frame 1 due to a same-frame jumpHandle + followHandle slot collision.
+func TestComeHomeAnimatesSmoothlyWithoutHold(t *testing.T) {
+	t.Parallel()
+	state, library, tester := onField(t, 1260, 700)
+	library.extraSheets = 30
+	library.rev++
+	state.toggleList()
+	settle(tester)
+	// Blur pill first.
+	tester.ClickAt(state.laneRoom()+12, 16)
+	settle(tester)
+	// Scroll to the very bottom of list mode.
+	state.field.scroll = state.field.hi
+	state.field.home, state.field.homing = false, false
+	state.markDirty()
+	settle(tester)
+	if state.field.hi <= state.field.lo+50 {
+		t.Fatalf("expected scrollable list mode range, got lo=%v hi=%v", state.field.lo, state.field.hi)
+	}
+	startScroll := state.field.scroll
+	// Expand the search pill (reduces room -> lowers s.field.hi while hold == false).
+	state.Search()
+	var seen []float32
+	for range 20 {
+		state.markDirty()
+		tester.tv.StepFrame(16 * time.Millisecond)
+		seen = append(seen, state.field.scroll)
+	}
+	settle(tester)
+	endScroll := state.field.scroll
+	if abs(endScroll-startScroll) < 10 {
+		t.Fatalf("expected expanding pill at end of list to change scroll (start=%v end=%v)", startScroll, endScroll)
+	}
+	if seen[0] == endScroll {
+		t.Fatalf("comeHome snapped to target %v on frame 1 (start=%v, seen=%v)", endScroll, startScroll, seen)
+	}
+	lo, hi := min(startScroll, endScroll), max(startScroll, endScroll)
+	intermediate := 0
+	for _, v := range seen {
+		if v > lo+0.5 && v < hi-0.5 {
+			intermediate++
+		}
+	}
+	if intermediate < 2 {
+		t.Fatalf("expected comeHome to pass through multiple intermediate frames, got %d (start=%v end=%v seen=%v)",
+			intermediate, startScroll, endScroll, seen)
+	}
+}
+
+type sortableFakeLib struct {
+	*fakeLibrary
+	rows []SheetItem
+}
+
+func (s *sortableFakeLib) Sheets(p Place) []SheetItem {
+	if p.Group == "" {
+		return s.rows
+	}
+	return s.fakeLibrary.Sheets(p)
+}
+
+func (s *sortableFakeLib) Search(text string) Found {
+	out := make([]FoundSheet, len(s.rows))
+	for i, r := range s.rows {
+		out[i] = FoundSheet{SheetItem: r}
+	}
+	return Found{Sheets: out}
+}
+
+func TestListSortShiftAndSwapCurveHaveNoFinalSnap(t *testing.T) {
+	t.Parallel()
+	state, baseLib, tester := onField(t, 1260, 850)
+	sl := &sortableFakeLib{fakeLibrary: baseLib}
+	for i := range 60 {
+		sl.rows = append(sl.rows, SheetItem{
+			ID:      fmt.Sprintf("s%02d", i),
+			Title:   fmt.Sprintf("Note %c %02d", 'A'+(i*7)%26, i),
+			Words:   ((i * 137) % 900) + 20,
+			Updated: time.Date(2026, 12, 18-(i%15), 10, i, 0, 0, time.UTC),
+			Created: time.Date(2026, 11, 1+(i%25), 10, i, 0, 0, time.UTC),
+		})
+	}
+	state.Library = sl
+	state.ShowField()
+	state.field.open = true
+	state.field.focus = true
+	state.field.opened = mustKey("sort")
+
+	for _, tc := range []struct {
+		name string
+		dt   time.Duration
+	}{
+		{"60Hz", 16667 * time.Microsecond},
+		{"120Hz", 8333 * time.Microsecond},
+	} {
+		state.SetFieldQuery("$sort:created")
+		settle(tester)
+		state.SetFieldQuery("$sort:words")
+
+		var steps []float32
+		prevT := float32(-1)
+		for range 160 {
+			tester.rev.Touch()
+			tester.tv.StepFrame(tc.dt)
+			cur := state.field.changeT
+			if prevT >= 0 && cur > prevT {
+				steps = append(steps, cur-prevT)
+			}
+			prevT = cur
+			if cur < 0 && len(steps) > 5 {
+				break
+			}
+		}
+		if len(steps) < 10 {
+			t.Fatalf("%s: expected animated frames, got %d steps", tc.name, len(steps))
+		}
+		finalStep := steps[len(steps)-1]
+		prevStep := steps[len(steps)-2]
+		if finalStep > 0.00015 {
+			t.Fatalf("%s: final shift step %.6f exceeds 0.00015 (prev %.6f); causes visible snap on tall lists", tc.name, finalStep, prevStep)
+		}
+	}
+
+	// swapOffered must enter and exit smoothly (zero slope at ribbonsIn/ribbonsOut).
+	if got := swapOffered(ribbonsIn + 0.01); got > 0.01 {
+		t.Fatalf("swapOffered(ribbonsIn+0.01) = %v, want smooth near-zero onset (<= 0.01)", got)
+	}
+	if got := swapOffered(ribbonsOut - 0.01); got > 0.03 {
+		t.Fatalf("swapOffered(ribbonsOut-0.01) = %v, want smooth near-zero tail (<= 0.03)", got)
 	}
 }

@@ -21,6 +21,7 @@ func openCode(t *testing.T, text string) *page {
 // Return starts the new line where the line it leaves starts, a level in
 // after an opening bracket, whose closer goes on a line of its own.
 func TestReturnInCodeKeepsTheIndentation(t *testing.T) {
+	t.Parallel()
 	p := openCode(t, "func f() {\n    x := 1")
 	p.do(vocab.Break{})
 	p.typeText("y")
@@ -38,6 +39,7 @@ func TestReturnInCodeKeepsTheIndentation(t *testing.T) {
 // Return past the code's end, in its closing fence, opens a paragraph
 // after the block rather than a line in it.
 func TestReturnInTheClosingFenceLeavesTheCode(t *testing.T) {
+	t.Parallel()
 	p := openCode(t, "x")
 	for range 4 {
 		p.do(right)
@@ -50,6 +52,7 @@ func TestReturnInTheClosingFenceLeavesTheCode(t *testing.T) {
 // SelectScope in code selects the code, then the block with its fences,
 // whole, as a node: a delete takes it at once, as it takes a figure.
 func TestSelectAllInCodeSelectsTheCodeThenTheBlock(t *testing.T) {
+	t.Parallel()
 	p := openCode(t, "a\nb")
 	for range 3 {
 		p.do(vocab.Break{})
@@ -81,6 +84,7 @@ func TestSelectAllInCodeSelectsTheCodeThenTheBlock(t *testing.T) {
 // A delete of the code selected whole takes the code and keeps its block,
 // as a range takes the text it covers.
 func TestDeletingTheSelectedCodeKeepsTheBlock(t *testing.T) {
+	t.Parallel()
 	p := openCode(t, "a\nb")
 	for range 3 {
 		p.do(vocab.Break{})
@@ -95,6 +99,7 @@ func TestDeletingTheSelectedCodeKeepsTheBlock(t *testing.T) {
 // Backspace after a code block holds it first, whole, as after a figure;
 // the next takes it.
 func TestBackspaceAfterCodeHoldsItFirst(t *testing.T) {
+	t.Parallel()
 	p := openCode(t, "x")
 	for range 3 {
 		p.do(vocab.Break{})
@@ -125,6 +130,7 @@ func (p *page) selectedRange() (doc.Pos, doc.Pos) {
 // In a code block's opening fence, Leave (Tab) goes to the start of the first
 // code line and guides it there; Nest never indents the code from a fence.
 func TestTabInCodeFenceLeavesIntoFirstLineWithoutIndenting(t *testing.T) {
+	t.Parallel()
 	p := openCode(t, "<div>")
 	codeID := p.e.Snapshot().Root().Slot(0).Child(0).ID()
 	p.do(vocab.Place{Stop: doc.CaretAt(doc.At(doc.SlotRef{Node: codeID}, 0))})

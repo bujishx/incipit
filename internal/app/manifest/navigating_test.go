@@ -10,6 +10,7 @@ import (
 // Matching Pair goes between a pair's two inner ends: from inside to its
 // end, and from its end back to its start.
 func TestMatchPairGoesBetweenAPairsEnds(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a (bc")
 	p.do(left)
@@ -22,6 +23,7 @@ func TestMatchPairGoesBetweenAPairsEnds(t *testing.T) {
 
 // A mark is a pair of signs all the same.
 func TestMatchPairGoesBetweenAMarksEnds(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a **bold")
 	p.do(vocab.MatchPair{})
@@ -31,6 +33,7 @@ func TestMatchPairGoesBetweenAMarksEnds(t *testing.T) {
 
 // Outside any pair, Matching Pair does nothing.
 func TestMatchPairOutsideAPairStays(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("ab")
 	p.do(vocab.MatchPair{})
@@ -41,6 +44,7 @@ func TestMatchPairOutsideAPairStays(t *testing.T) {
 // Previous and Next Heading go to the start of the nearest heading that
 // way, inside one its own start first, and stay where none is.
 func TestJumpHeadingGoesToTheNearestHeadingEitherWay(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("# A")
 	p.do(vocab.Break{})

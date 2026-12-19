@@ -10,6 +10,7 @@ import (
 )
 
 func TestTypingGroups(t *testing.T) {
+	t.Parallel()
 	snap, err := profile.EmptyPage(1, 5, doc.NewInterner())
 	if err != nil {
 		t.Fatal(err)

@@ -2,7 +2,7 @@
 
 let
   inherit (pkgs) lib;
-  app = builtins.fromJSON (builtins.readFile ../mygo.json);
+  app = builtins.fromJSON (builtins.readFile ../etch.json);
   desktopLibraries = import ./desktop-libraries.nix { inherit pkgs; };
   arch = pkgs.stdenv.hostPlatform.go.GOARCH;
 
@@ -25,7 +25,7 @@ pkgs.buildGo127Module {
     fileset = lib.fileset.unions [
       ../go.mod
       ../go.sum
-      ../mygo.json
+      ../etch.json
       ../LICENSE
       ../changelogs
       ../cmd
@@ -46,15 +46,8 @@ pkgs.buildGo127Module {
   env.CGO_ENABLED = 0;
 
   nativeBuildInputs = [
-    pkgs.wrapGAppsHook3
+    pkgs.makeWrapper
   ];
-  buildInputs = [
-    pkgs.gtk3
-    pkgs.gsettings-desktop-schemas
-    pkgs.hicolor-icon-theme
-    pkgs.librsvg
-  ];
-  dontWrapGApps = true;
 
   nativeCheckInputs = desktopLibraries;
 
@@ -67,7 +60,7 @@ pkgs.buildGo127Module {
     go tool dictionary -src ${cjdict}
     LD_LIBRARY_PATH="${lib.makeLibraryPath desktopLibraries}" \
       go tool icon assets/profile.icon assets/icon.png
-    go tool mygo build -platform linux/${arch} -skip-notarize
+    go run ekesti.dev/etch/cmd/etch build --bundle --platform linux/${arch}
     runHook postBuild
   '';
 
@@ -99,8 +92,7 @@ pkgs.buildGo127Module {
 
   postFixup = ''
     makeWrapper "$out/libexec/${app.slug}/${app.slug}" "$out/bin/${app.slug}" \
-      "''${gappsWrapperArgs[@]}" \
-      --prefix PATH : ${lib.makeBinPath [ pkgs.xdg-utils ]} \
+      --prefix PATH : ${lib.makeBinPath [ pkgs.fontconfig.bin pkgs.xdg-utils ]} \
       --prefix LD_LIBRARY_PATH : "/run/opengl-driver/lib:${lib.makeLibraryPath desktopLibraries}"
   '';
 

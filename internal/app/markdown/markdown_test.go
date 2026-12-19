@@ -18,6 +18,7 @@ func marksOf(kinds ...doc.MarkKind) *doc.MarkSet {
 }
 
 func TestMarkdownInlineMarksAndObjects(t *testing.T) {
+	t.Parallel()
 	strong := marksOf(profile.Strong)
 	em := marksOf(profile.Emphasis)
 	both := marksOf(profile.Strong, profile.Emphasis)
@@ -78,6 +79,7 @@ func TestMarkdownInlineMarksAndObjects(t *testing.T) {
 }
 
 func TestMarkdownBlocksAndPartialCuts(t *testing.T) {
+	t.Parallel()
 	s := profile.Schema()
 	h := vocab.NewBlock(s, profile.Heading, doc.MakeAttrs(doc.Field{Num: profile.FieldLevel, Value: doc.Int(2)}), doc.TextItem("Heading", nil))
 	p1 := profile.NewParagraph(doc.TextItem("Alpha", nil))

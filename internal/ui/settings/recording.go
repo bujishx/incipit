@@ -6,7 +6,7 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // A shortcut is recorded in place: pressing a row's keys opens the recorder
@@ -47,28 +47,25 @@ func triggerKey(host string, command keymap.CommandID) string {
 // returnFocus gives trigger the keyboard back once, after its recording,
 // quietly: the focus comes back for the keyboard to go on from, not as a
 // place the person moved to, so it shows no ring until they move it.
-func (s *State) returnFocus(trigger ui.Element, key string) {
+func (s *State) returnFocus(ref *ui.Ref, key string) {
 	if s.keyReturn == key && s.keyEditing == "" {
-		s.keyReturn, s.keyQuiet = "", key
-		trigger.Focus(ui.FocusOptions{PreventScroll: true})
+		s.keyReturn = ""
+		ref.Focus(ui.FocusOpts{Quiet: true, PreventScroll: true})
 	}
 }
 
 // keyRing is how strongly a key is outlined, from 0 to 1, eased both ways:
 // fully while it records, and while it holds a focus the keyboard brought.
 // A focus given back quietly stays unringed until it leaves.
-func (s *State) keyRing(trigger ui.Element, key string, recording, animate bool) float32 {
-	if s.keyQuiet == key && !trigger.Focused() && s.keyReturn != key {
-		s.keyQuiet = ""
-	}
+func (s *State) keyRing(c *ui.Ctx, ref *ui.Ref, key string, recording, animate bool) float32 {
 	target := float32(0)
-	if recording || trigger.FocusVisible() && s.keyQuiet != key {
+	if recording || ref.IsFocusVisible() {
 		target = 1
 	}
 	if !animate {
 		return target
 	}
-	return components.Follow(trigger, "ring", target, components.MotionQuick)
+	return components.Follow(c, "ring-"+key, target, components.MotionQuick, animate)
 }
 
 // StopRecording ends a recording in progress, as the window it is in loses
@@ -94,7 +91,7 @@ func (s *State) reportRecording() {
 // line, which answers a chord another action holds in place. It folds open
 // and shut without moving what is below in a jump; closing, it shows what it
 // last showed, inert. start aligns it with the host's own text.
-func (s *State) recorder(c *ui.Context, semantic theme.Theme, host string, start float32) {
+func (s *State) recorder(c *ui.Ctx, semantic theme.Theme, host string, start float32) {
 	open := s.keyEditing != "" && s.keyHost == host
 	shown, ok := s.recorders[host]
 	switch {
@@ -118,8 +115,8 @@ func (s *State) recorder(c *ui.Context, semantic theme.Theme, host string, start
 		scale := s.Theme.UIFontSize
 		inset := theme.Space16.DIPs(scale)
 		line := s.shortcutCapture(shown.Command, open, shown.Conflict)
-		ui.Row(c).WidthPercent(100).MinWidth(0).
-			Padding(0, inset, theme.Space12.DIPs(scale), start).Children(func() {
+		ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).
+			Pad(ui.PadTRBL(0, inset, theme.Space12.DIPs(scale), start)).Body(func() {
 			s.captureLine(c, semantic, line)
 		})
 	})

@@ -35,6 +35,7 @@ func (p *page) head() doc.Caret {
 }
 
 func TestACodeBlockSpellsItsFencesAndWritesItsInfoInTheOpeningOne(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("```")
 	p.do(vocab.Break{})
@@ -70,6 +71,7 @@ func TestACodeBlockSpellsItsFencesAndWritesItsInfoInTheOpeningOne(t *testing.T) 
 }
 
 func TestTextTypedInTheClosingFenceEndsTheCode(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("```")
 	p.do(vocab.Break{})
@@ -93,6 +95,7 @@ func TestTextTypedInTheClosingFenceEndsTheCode(t *testing.T) {
 }
 
 func TestTheClosingFenceFollowsTheLastLine(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("```")
 	p.do(vocab.Break{})

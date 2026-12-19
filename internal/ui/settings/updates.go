@@ -13,9 +13,13 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/i18n"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/kit/control"
+	"ekesti.dev/etch/sys/input"
+	sysupdater "ekesti.dev/etch/sys/updater"
+	"ekesti.dev/etch/ui"
 )
 
 const (
@@ -24,7 +28,7 @@ const (
 )
 
 type updatesNotesState struct {
-	open    bool
+	open    *ui.State[bool]
 	version string
 }
 
@@ -56,7 +60,7 @@ func (s *State) updatesSections(add func(key, title, description string, match f
 	}
 }
 
-func (s *State) updatesSection(c *ui.Context, semantic theme.Theme, sec Section) {
+func (s *State) updatesSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 	switch sec.Key {
 	case updatesPreferencesKey:
 		s.updatesPreferencesCard(c, semantic, sec)
@@ -65,16 +69,16 @@ func (s *State) updatesSection(c *ui.Context, semantic theme.Theme, sec Section)
 	}
 }
 
-func (s *State) updatesVersionCard(c *ui.Context, semantic theme.Theme, sec Section) {
+func (s *State) updatesVersionCard(c *ui.Ctx, semantic theme.Theme, sec Section) {
 	scale := s.Theme.UIFontSize
 	animate := s.motion(c)
 	snap := s.Updates
 	if snap.CurrentVersion == "" {
-		snap.CurrentVersion = mygo.App.Version()
+		snap.CurrentVersion = etch.App.Version()
 	}
 
 	s.section(c, semantic, sec, func() {
-		hasNotes := snap.Available != nil && strings.TrimSpace(snap.Available.Notes) != ""
+		hasNotes := snap.Available != nil && strings.TrimSpace(snap.Available.LocalizedNotes(i18n.Locale())) != ""
 		s.updateStatusRow(c, semantic, snap, !hasNotes, animate, scale)
 		if hasNotes {
 			s.updateNotesRow(c, semantic, snap.Available, animate, scale)
@@ -83,7 +87,7 @@ func (s *State) updatesVersionCard(c *ui.Context, semantic theme.Theme, sec Sect
 }
 
 func (s *State) updateStatusRow(
-	c *ui.Context,
+	c *ui.Ctx,
 	semantic theme.Theme,
 	snap appupdater.Snapshot,
 	lastRow, animate bool,
@@ -92,46 +96,47 @@ func (s *State) updateStatusRow(
 	k := scale / theme.DefaultUIFontSize
 	metrics := theme.DefaultControls.Scaled(scale)
 	inset := theme.Space16.DIPs(scale)
-	row := ui.Column(c).Key("updates-status-row").Shrink(0).WidthPercent(100).MinWidth(0)
-	row.Children(func() {
-		ui.Row(c).WidthPercent(100).MinWidth(0).
-			MinHeight(metrics.Row+theme.Space12.DIPs(scale)).
-			AlignItems(ui.Center).Wrap().Justify(ui.SpaceBetween).
-			Gap(theme.Space16.DIPs(scale)).
-			Padding(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset).
-			Children(func() {
-				ui.Row(c).Grow(1).MinWidth(180 * k).MaxWidthPercent(100).
-					AlignItems(ui.Center).Gap(theme.Space12.DIPs(scale)).Children(func() {
-					s.updateStatusBadge(c, semantic, snap, animate, scale)
-					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space02.DIPs(scale)).Children(func() {
-						s.updateHeadline(c, semantic, snap, scale)
-						s.updateSubline(c, semantic, snap, scale)
+	ui.Key(c, "updates-status-row", func() {
+		ui.Col(c).Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0)).Body(func() {
+			ui.Wrap(c).W(ui.Pct(1)).MinW(ui.Px(0)).
+				MinH(ui.Px(metrics.Row+theme.Space12.DIPs(scale))).
+				Align(ui.AlignSpaceBetween, ui.AlignCenter).
+				Gap(theme.Space16.DIPs(scale)).
+				Pad(ui.PadTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
+				Body(func() {
+					ui.Row(c).W(ui.Flex(1)).MinW(ui.Px(180*k)).MaxW(ui.Pct(1)).
+						Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space12.DIPs(scale)).Body(func() {
+						s.updateStatusBadge(c, semantic, snap, animate, scale)
+						ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
+							s.updateHeadline(c, semantic, snap, scale)
+							s.updateSubline(c, semantic, snap, scale)
+						})
 					})
+					s.updateActions(c, semantic, snap, animate, scale)
 				})
-				s.updateActions(c, semantic, snap, animate, scale)
+
+			// Fold the download/install progress bar cleanly beneath the status row.
+			showProgress := snap.Status == appupdater.StatusDownloading || snap.Status == appupdater.StatusInstalling
+			components.Fold{
+				Key:     "updates-progress-fold",
+				Open:    showProgress,
+				Animate: animate,
+				Appear:  true,
+			}.View(c, func() {
+				s.updateProgressFooter(c, semantic, snap, animate, inset, scale)
 			})
 
-		// Fold the download/install progress bar cleanly beneath the status row.
-		showProgress := snap.Status == appupdater.StatusDownloading || snap.Status == appupdater.StatusInstalling
-		components.Fold{
-			Key:     "updates-progress-fold",
-			Open:    showProgress,
-			Animate: animate,
-			Appear:  true,
-		}.View(c, func() {
-			s.updateProgressFooter(c, semantic, snap, animate, inset, scale)
+			if !lastRow {
+				ui.Row(c).W(ui.Pct(1)).PadStart(inset).Body(func() {
+					components.HorizontalDivider(c, semantic, components.VariantDivider)
+				})
+			}
 		})
-
-		if !lastRow {
-			ui.Row(c).WidthPercent(100).PaddingStart(inset).Children(func() {
-				components.HorizontalDivider(c, semantic, components.VariantDivider)
-			})
-		}
 	})
 }
 
 func (s *State) updateStatusBadge(
-	c *ui.Context,
+	c *ui.Ctx,
 	semantic theme.Theme,
 	snap appupdater.Snapshot,
 	animate bool,
@@ -167,44 +172,39 @@ func (s *State) updateStatusBadge(
 		bg = semantic.Accent.Tint
 	}
 
-	box := ui.Box(c.Key("update-status-badge")).
-		Width(badgeSize).Height(badgeSize).Shrink(0).
-		Background(bg).Radius(radius).
-		Justify(ui.Center).AlignItems(ui.Center)
+	ui.Key(c, "update-status-badge", func() {
+		box := ui.Box(c).
+			Size(ui.Px(badgeSize), ui.Px(badgeSize)).Shrink(0).
+			Bg(bg).Radius(radius).
+			Align(ui.AlignCenter, ui.AlignCenter)
 
-	if snap.Status == appupdater.StatusDownloading {
-		k := scale / theme.DefaultUIFontSize
-		box.Children(func() {
-			done := float32(0)
-			if snap.Progress > 0 {
-				if animate {
-					done = components.Follow(box, "ring", float32(snap.Progress), components.MotionNormal)
-				} else {
-					done = float32(snap.Progress)
+		if snap.Status == appupdater.StatusDownloading {
+			k := scale / theme.DefaultUIFontSize
+			box.Body(func() {
+				done := float32(0)
+				if snap.Progress > 0 {
+					done = components.Follow(c, "ring", float32(snap.Progress), components.MotionNormal, animate)
 				}
-			}
-			components.ProgressRing(c, "update-ring", iconSize+4*k, 2*k, done, semantic.Border.Default, fg, s.updateStatusText(snap))
-		})
-		return
-	}
-
-	box.Children(func() {
-		glyph := ui.Icon(c.Key("update-badge-icon"), icon.SVG()).FontSize(iconSize).TextColor(fg)
-		if animate && (snap.Status == appupdater.StatusChecking || snap.Status == appupdater.StatusInstalling) {
-			spinTarget := ui.Local(box, "spin-target", func() float32 { return 360 })
-			if glyph.Settled("spin") {
-				*spinTarget += 360
-			}
-			angle := glyph.AnimateTo("spin", *spinTarget, ui.Animation{
-				Duration: 900 * time.Millisecond,
-				Ease:     ui.Linear,
+				components.ProgressRing(c, "update-ring", iconSize+4*k, 2*k, done, semantic.Border.Default, fg, s.updateStatusText(snap))
 			})
-			glyph.Rotate(angle)
+			return
 		}
+
+		box.Body(func() {
+			ui.Key(c, "update-badge-icon", func() {
+				glyph := components.Icon(c, icon.SVG(), iconSize, fg)
+				if animate && (snap.Status == appupdater.StatusChecking || snap.Status == appupdater.StatusInstalling) {
+					const period = 0.9 // seconds per full revolution
+					angle := float32(math.Mod(c.Now().Seconds()/period, 1.0) * 2 * math.Pi)
+					glyph.Rotate(angle)
+					c.RequestFrame()
+				}
+			})
+		})
 	})
 }
 
-func (s *State) updateHeadline(c *ui.Context, semantic theme.Theme, snap appupdater.Snapshot, _ float32) {
+func (s *State) updateHeadline(c *ui.Ctx, semantic theme.Theme, snap appupdater.Snapshot, scale float32) {
 	var title string
 	switch {
 	case snap.Status == appupdater.StatusAvailable && snap.Available != nil:
@@ -222,10 +222,16 @@ func (s *State) updateHeadline(c *ui.Context, semantic theme.Theme, snap appupda
 	default:
 		title = locales.UpdatesVersionSection()
 	}
-	components.Label(c, title, theme.TextDefault, semantic.Text.Heading).FontWeight(600).WidthPercent(100).MinWidth(0)
+	pt := theme.TextDefault.Size(scale)
+	ui.Text(c, title, ui.TextStyle{
+		Family:     theme.UIFontFamily,
+		Size:       pt,
+		LineHeight: theme.TextDefault.LineHeight(scale) / max(pt, 1),
+		Weight:     600,
+	}).Fg(semantic.Text.Heading).W(ui.Pct(1)).MinW(ui.Px(0))
 }
 
-func (s *State) updateSubline(c *ui.Context, semantic theme.Theme, snap appupdater.Snapshot, scale float32) {
+func (s *State) updateSubline(c *ui.Ctx, semantic theme.Theme, snap appupdater.Snapshot, scale float32) {
 	var line string
 	ink := semantic.Text.Muted
 
@@ -273,10 +279,10 @@ func (s *State) updateSubline(c *ui.Context, semantic theme.Theme, snap appupdat
 		}
 	}
 
-	ui.Row(c).WidthPercent(100).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(theme.Space08.DIPs(scale)).Children(func() {
-		components.Label(c, line, theme.TextSmall, ink).MinWidth(0).Shrink(1)
+	ui.Wrap(c).W(ui.Pct(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space08.DIPs(scale)).Body(func() {
+		components.Label(c, line, theme.TextSmall, ink).MinW(ui.Px(0)).Shrink(1)
 		if snap.Channel == appupdater.ChannelPrerelease {
-			components.BadgeFrame(ui.Row(c), scale).Background(semantic.Accent.Tint).Children(func() {
+			components.BadgeFrame(ui.Row(c), scale).Bg(semantic.Accent.Tint).Body(func() {
 				components.CenteredLabel(c, locales.UpdatesChannelPrerelease(), theme.TextXSmall, semantic.Accent.Foreground)
 			})
 		}
@@ -284,13 +290,13 @@ func (s *State) updateSubline(c *ui.Context, semantic theme.Theme, snap appupdat
 }
 
 func (s *State) updateActions(
-	c *ui.Context,
+	c *ui.Ctx,
 	semantic theme.Theme,
 	snap appupdater.Snapshot,
 	animate bool,
 	scale float32,
 ) {
-	ui.Row(c).MinWidth(0).MaxWidthPercent(100).Wrap().AlignItems(ui.Center).Gap(theme.Space08.DIPs(scale)).Children(func() {
+	ui.Wrap(c).MinW(ui.Px(0)).MaxW(ui.Pct(1)).Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space08.DIPs(scale)).Body(func() {
 		switch snap.Status {
 		case appupdater.StatusChecking:
 			components.Button{
@@ -362,7 +368,7 @@ func (s *State) updateActions(
 			}.View(c, semantic)
 
 		case appupdater.StatusError:
-			if snap.Available != nil && !snap.ManualOnly() {
+			if snap.Available != nil {
 				components.Button{
 					Key:     "update-skip-err",
 					Label:   locales.UpdatesButtonSkip(),
@@ -371,14 +377,42 @@ func (s *State) updateActions(
 					Animate: animate,
 					Action:  callAction(s.UpdateSkip),
 				}.View(c, semantic)
-				components.Button{
-					Key:     "update-retry",
-					Label:   locales.UpdatesButtonRetry(),
-					Style:   components.PrimaryButton,
-					Size:    components.MediumButton,
-					Animate: animate,
-					Action:  callAction(s.UpdateDownload),
-				}.View(c, semantic)
+				if snap.ManualOnly() {
+					if len(snap.Available.Sources) > 0 {
+						url := snap.Available.Sources[0]
+						components.Button{
+							Key:     "update-manual-err",
+							Label:   locales.UpdatesButtonDownloadManually(),
+							Style:   components.PrimaryButton,
+							Size:    components.MediumButton,
+							Animate: animate,
+							Action: func() {
+								if s.UpdateOpenURL != nil {
+									s.UpdateOpenURL(url)
+								}
+							},
+						}.View(c, semantic)
+					} else {
+						components.Button{
+							Key:      "update-check-retry",
+							Label:    locales.UpdatesButtonCheck(),
+							Style:    components.OutlinedButton,
+							Size:     components.MediumButton,
+							Disabled: !snap.CanCheck,
+							Animate:  animate,
+							Action:   callAction(s.UpdateCheck),
+						}.View(c, semantic)
+					}
+				} else {
+					components.Button{
+						Key:     "update-retry",
+						Label:   locales.UpdatesButtonRetry(),
+						Style:   components.PrimaryButton,
+						Size:    components.MediumButton,
+						Animate: animate,
+						Action:  callAction(s.UpdateDownload),
+					}.View(c, semantic)
+				}
 			} else {
 				components.Button{
 					Key:      "update-check-retry",
@@ -406,54 +440,87 @@ func (s *State) updateActions(
 }
 
 func (s *State) updateProgressFooter(
-	c *ui.Context,
+	c *ui.Ctx,
 	semantic theme.Theme,
 	snap appupdater.Snapshot,
 	animate bool,
 	inset, scale float32,
 ) {
-	box := ui.Column(c).Key("updates-progress-footer").
-		WidthPercent(100).MinWidth(0).
-		Padding(0, inset, theme.Space12.DIPs(scale), inset).
-		Gap(theme.Space06.DIPs(scale))
-	box.Children(func() {
-		val := snap.Progress
-		if snap.Status == appupdater.StatusInstalling {
-			val = -1
-		} else if animate && val >= 0 {
-			val = float64(components.Follow(box, "bar", float32(val), components.MotionNormal))
-		}
-		ui.Progress(c.Key("update-progress-bar"), val).
-			WidthPercent(100).
-			Height(4 * scale / theme.DefaultUIFontSize).
-			TextColor(semantic.Accent.Foreground).
-			Background(semantic.Border.Default).
-			Label(s.updateStatusText(snap))
+	ui.Key(c, "updates-progress-footer", func() {
+		ui.Col(c).
+			W(ui.Pct(1)).MinW(ui.Px(0)).
+			Pad(ui.PadTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
+			Gap(theme.Space06.DIPs(scale)).
+			Body(func() {
+				indeterminate := snap.Status == appupdater.StatusInstalling
+				val := snap.Progress
+				if !indeterminate && val >= 0 {
+					val = float64(components.Follow(c, "bar", float32(val), components.MotionNormal, animate))
+				}
+				barH := 4 * scale / theme.DefaultUIFontSize
+				ui.Key(c, "update-progress-bar", func() {
+					bar := control.Progress(c, max(0, min(1, val)), control.ProgressOpts{
+						Max:           1,
+						Indeterminate: indeterminate,
+						Label:         s.updateStatusText(snap),
+					}).
+						W(ui.Pct(1)).H(ui.Px(barH)).
+						Radius(barH / 2).
+						Bg(semantic.Border.Default).
+						Clip(ui.ClipRounded)
+					if indeterminate {
+						bar.Draw(func(cv *ui.Canvas, r geom.RectF) {
+							w := float32(r.W)
+							h := float32(r.H)
+							if w <= 0 || h <= 0 {
+								return
+							}
+							segW := w * 0.35
+							x := float32(r.X)
+							if animate {
+								phase := float32(math.Mod(cv.Now().Seconds()/1.2, 1.0))
+								x += -segW + phase*(w+segW)
+								c.RequestFrame()
+							} else {
+								segW = w
+							}
+							rad := h / 2
+							cv.FillRoundedRect(geom.RectF{X: float64(x), Y: r.Y, W: float64(segW), H: r.H}, [4]float32{rad, rad, rad, rad}, semantic.Accent.Foreground)
+						})
+					} else {
+						bar.Body(func() {
+							if val > 0 {
+								ui.Box(c).H(ui.Pct(1)).W(ui.Pct(float32(min(1, val)))).
+									Bg(semantic.Accent.Foreground).Radius(barH / 2)
+							}
+						})
+					}
+				})
 
-		if snap.Total > 0 {
-			ui.Row(c).WidthPercent(100).MinWidth(0).Justify(ui.SpaceBetween).Children(func() {
-				components.Label(
-					c,
-					locales.UpdatesDownloadProgress(components.Bytes(snap.Downloaded), components.Bytes(snap.Total)),
-					theme.TextXSmall,
-					semantic.Text.Muted,
-				).MinWidth(0).Shrink(1)
-				if snap.Status == appupdater.StatusDownloading {
-					pctBox := ui.Row(c).AlignItems(ui.Center).Gap(theme.Space02.DIPs(scale)).Shrink(0)
-					st := ui.Local(pctBox, "pct-roll", func() components.RollingNumber { return components.RollingNumber{} })
-					pct := int(math.Round(max(0, min(1, snap.Progress)) * 100))
-					pctBox.Children(func() {
-						st.View(c, "update-pct-num", pct, theme.TextXSmall.Size(scale), theme.TextXSmall.LineHeight(scale), semantic.Text.Muted, animate)
-						components.Label(c, "%", theme.TextXSmall, semantic.Text.Muted)
+				if snap.Total > 0 {
+					ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Align(ui.AlignSpaceBetween, ui.AlignCenter).Body(func() {
+						components.Label(
+							c,
+							locales.UpdatesDownloadProgress(components.Bytes(snap.Downloaded), components.Bytes(snap.Total)),
+							theme.TextXSmall,
+							semantic.Text.Muted,
+						).MinW(ui.Px(0)).Shrink(1)
+						if snap.Status == appupdater.StatusDownloading {
+							ui.Row(c).Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space02.DIPs(scale)).Shrink(0).Body(func() {
+								st := ui.Use(c, func() *components.RollingNumber { return &components.RollingNumber{} })
+								pct := int(math.Round(max(0, min(1, snap.Progress)) * 100))
+								st.View(c, "update-pct-num", pct, theme.TextXSmall.Size(scale), theme.TextXSmall.LineHeight(scale), semantic.Text.Muted, animate)
+								components.Label(c, "%", theme.TextXSmall, semantic.Text.Muted)
+							})
+						}
 					})
 				}
 			})
-		}
 	})
 }
 
 func (s *State) updateNotesRow(
-	c *ui.Context,
+	c *ui.Ctx,
 	semantic theme.Theme,
 	rel *appupdater.Release,
 	animate bool,
@@ -464,61 +531,79 @@ func (s *State) updateNotesRow(
 	}
 	metrics := theme.DefaultControls.Scaled(scale)
 	inset := theme.Space16.DIPs(scale)
-	row := ui.Column(c).Key("updates-notes-row").Shrink(0).WidthPercent(100).MinWidth(0)
-	notesState := ui.Local(row, "notes-state", func() updatesNotesState {
-		return updatesNotesState{open: true, version: rel.Version}
-	})
-	if notesState.version != rel.Version {
-		notesState.version = rel.Version
-		notesState.open = true
-	}
-
-	row.Children(func() {
-		toggle := ui.ButtonBase(c.Key("updates-notes-toggle")).
-			Role(ui.RoleButton).Label(locales.UpdatesReleaseNotes()).Expanded(notesState.open).
-			WidthPercent(100).MinWidth(0).
-			MinHeight(metrics.Row+theme.Space08.DIPs(scale)).
-			AlignItems(ui.Center).Justify(ui.SpaceBetween).
-			Padding(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset).
-			FocusRing(true).KeepFocus()
-		hover := components.HoverAmount(toggle, toggle.Hovered(), animate)
-		toggle.Background(semantic.GhostElement.Hover.Alpha(hover))
-		if toggle.Clicked() {
-			notesState.open = !notesState.open
-		}
-		toggle.Children(func() {
-			components.Label(c, locales.UpdatesReleaseNotes(), theme.TextDefault, semantic.Text.Default).MinWidth(0)
-			chevron := ui.Icon(c.Key("notes-chevron"), components.IconChevronDown.SVG()).
-				FontSize(metrics.InlineIcon).TextColor(semantic.Icon.Muted).Shrink(0)
-			rot := float32(0)
-			if !notesState.open {
-				rot = -90
-			}
-			if animate {
-				rot = components.Follow(toggle, "notes-chevron-rot", rot, components.MotionNormal)
-			}
-			chevron.Rotate(rot)
+	ui.Key(c, "updates-notes-row", func() {
+		notesState := ui.Use(c, func() *updatesNotesState {
+			return &updatesNotesState{open: ui.NewState(true), version: rel.Version}
 		})
+		if notesState.version != rel.Version {
+			notesState.version = rel.Version
+			notesState.open.Set(true)
+		}
+		open := notesState.open.Get(c)
 
-		components.Fold{
-			Key:     "updates-notes-fold",
-			Open:    notesState.open,
-			Animate: animate,
-			Appear:  true,
-		}.View(c, func() {
-			ui.Column(c).Key("updates-notes-body").
-				WidthPercent(100).MinWidth(0).
-				Padding(0, inset, theme.Space12.DIPs(scale), inset).
-				Children(func() {
-					panel := ui.Column(c).WidthPercent(100).MinWidth(0).
-						Background(semantic.Surface.Inset).
-						Radius(metrics.InnerRadius).
-						Padding(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset).
-						Gap(theme.Space06.DIPs(scale))
-					panel.Children(func() {
-						renderReleaseNotes(c, semantic, rel.LocalizedNotes(i18n.Locale()), scale)
+		ui.Col(c).Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0)).Body(func() {
+			ui.Key(c, "updates-notes-toggle", func() {
+				var states input.AccessStates
+				if open {
+					states |= input.AccessExpanded
+				}
+				focused := ui.Use(c, func() *ui.State[bool] { return ui.NewState(false) })
+				bdr := ui.Border{Width: 1, Color: ui.Transparent()}
+				if focused.Get(c) {
+					bdr = ui.Border{Width: 1.5, Color: semantic.Border.Focused}
+				}
+				control.Button(c, func() {
+					notesState.open.Set(!notesState.open.Peek())
+				}, control.ButtonOpts{
+					Label:         locales.UpdatesReleaseNotes(),
+					States:        states,
+					PreserveFocus: true,
+				}).
+					W(ui.Pct(1)).MinW(ui.Px(0)).
+					MinH(ui.Px(metrics.Row+theme.Space08.DIPs(scale))).
+					Align(ui.AlignSpaceBetween, ui.AlignCenter).
+					Pad(ui.PadTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
+					Border(bdr).
+					Bg(semantic.GhostElement.Background).
+					Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate)).
+					OnFocus(func(visible bool) { focused.Set(visible) }).
+					OnBlur(func() { focused.Set(false) }).
+					Body(func() {
+						components.Label(c, locales.UpdatesReleaseNotes(), theme.TextDefault, semantic.Text.Default).MinW(ui.Px(0))
+						rot := float32(0)
+						if !open {
+							rot = -math.Pi / 2
+						}
+						rot = components.Follow(c, "notes-chevron-rot", rot, components.MotionNormal, animate)
+						ui.Key(c, "notes-chevron", func() {
+							components.Icon(c, components.IconChevronDown.SVG(), metrics.InlineIcon, semantic.Icon.Muted).
+								Shrink(0).Rotate(rot)
+						})
 					})
+			})
+
+			components.Fold{
+				Key:     "updates-notes-fold",
+				Open:    open,
+				Animate: animate,
+				Appear:  true,
+			}.View(c, func() {
+				ui.Key(c, "updates-notes-body", func() {
+					ui.Col(c).
+						W(ui.Pct(1)).MinW(ui.Px(0)).
+						Pad(ui.PadTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
+						Body(func() {
+							ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).
+								Bg(semantic.Surface.Inset).
+								Radius(metrics.InnerRadius).
+								Pad(ui.PadTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
+								Gap(theme.Space06.DIPs(scale)).
+								Body(func() {
+									renderReleaseNotes(c, semantic, rel.LocalizedNotes(i18n.Locale()), scale)
+								})
+						})
 				})
+			})
 		})
 	})
 }
@@ -527,31 +612,31 @@ func (s *State) updateNotesRow(
 // notebook's own parser: its headings, lists and paragraphs each a line of
 // rich text, their strong, emphasized, struck and code runs styled as the
 // notes spell them; a block of another kind as the text it holds.
-func renderReleaseNotes(c *ui.Context, semantic theme.Theme, raw string, scale float32) {
+func renderReleaseNotes(c *ui.Ctx, semantic theme.Theme, raw string, scale float32) {
 	slice, _ := markdown.Parse(raw)
 	for _, n := range slice.Nodes {
 		releaseNotesBlock(c, semantic, n, scale)
 	}
 }
 
-func releaseNotesBlock(c *ui.Context, semantic theme.Theme, n *doc.Node, scale float32) {
+func releaseNotesBlock(c *ui.Ctx, semantic theme.Theme, n *doc.Node, scale float32) {
 	switch n.Kind() {
 	case profile.Heading:
 		size := theme.TextSmall
 		if profile.HeadingLevel(n) <= 1 {
 			size = theme.TextDefault
 		}
-		releaseNotesLine(c, semantic, n.Slot(0), size, semantic.Text.Heading, 600).WidthPercent(100).MinWidth(0)
+		releaseNotesLine(c, semantic, n.Slot(0), size, semantic.Text.Heading, 600).W(ui.Pct(1)).MinW(ui.Px(0))
 	case profile.List:
 		for i, item := range n.Slot(0).Children() {
 			marker := "•"
 			if profile.ListStyleOf(n) == profile.Ordered {
 				marker = strconv.Itoa(profile.ListStart(n)+i) + "."
 			}
-			ui.Row(c).WidthPercent(100).MinWidth(0).Gap(theme.Space06.DIPs(scale)).AlignItems(ui.Start).Children(func() {
+			ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space06.DIPs(scale)).Align(ui.AlignStart, ui.AlignStart).Body(func() {
 				components.Label(c, marker, theme.TextSmall, semantic.Text.Muted).Shrink(0)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space06.DIPs(scale)).Children(func() {
-					releaseNotesLine(c, semantic, item.Slot(0), theme.TextSmall, semantic.Text.Default, 0).WidthPercent(100).MinWidth(0)
+				ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(theme.Space06.DIPs(scale)).Body(func() {
+					releaseNotesLine(c, semantic, item.Slot(0), theme.TextSmall, semantic.Text.Default, 0).W(ui.Pct(1)).MinW(ui.Px(0))
 					if item.NumSlots() > 1 {
 						for _, child := range item.Slot(1).Children() {
 							releaseNotesBlock(c, semantic, child, scale)
@@ -562,7 +647,7 @@ func releaseNotesBlock(c *ui.Context, semantic theme.Theme, n *doc.Node, scale f
 		}
 	default:
 		if slots := n.Slots(); len(slots) > 0 && slots[0].IsInline() {
-			releaseNotesLine(c, semantic, slots[0], theme.TextSmall, semantic.Text.Default, 0).WidthPercent(100).MinWidth(0)
+			releaseNotesLine(c, semantic, slots[0], theme.TextSmall, semantic.Text.Default, 0).W(ui.Pct(1)).MinW(ui.Px(0))
 			return
 		}
 		for _, slot := range n.Slots() {
@@ -575,11 +660,12 @@ func releaseNotesBlock(c *ui.Context, semantic theme.Theme, n *doc.Node, scale f
 
 // releaseNotesLine sets an inline slot of the notes as rich text at size
 // in ink, at weight where its runs are not strong (0 is the face's own).
-func releaseNotesLine(c *ui.Context, semantic theme.Theme, slot doc.Slot, size theme.TextSize, ink ui.Color, weight int) ui.Element {
+func releaseNotesLine(c *ui.Ctx, semantic theme.Theme, slot doc.Slot, size theme.TextSize, ink ui.Color, weight int) ui.Handle {
 	scale := components.UIFontSize(c)
-	var spans []ui.Span
+	pt := size.Size(scale)
+	var spans []ui.TextSpan
 	slot.Content().Each(func(_ int, it doc.Item) bool {
-		span := ui.Span{Text: it.Text, Font: theme.UIFontFamily, Size: size.Size(scale), Weight: weight, Color: ink}
+		span := ui.TextSpan{Text: it.Text, Font: theme.UIFontFamily, FontSize: pt, Weight: weight, Color: ink}
 		if it.Node != nil {
 			span.Text = it.Node.Text()
 		}
@@ -590,7 +676,8 @@ func releaseNotesLine(c *ui.Context, semantic theme.Theme, slot doc.Slot, size t
 			span.Italic = m.Has(profile.Emphasis)
 			span.Strikethrough = m.Has(profile.Strike)
 			if m.Has(profile.CodeMark) {
-				span.Font, span.Background, span.Radius, span.PaddingX = theme.MonoFontFamily, semantic.Tag.Background, 4, 3
+				span.Font = theme.MonoFontFamily
+				span.Bg = semantic.Tag.Background
 			}
 		}
 		if span.Text != "" {
@@ -598,10 +685,14 @@ func releaseNotesLine(c *ui.Context, semantic theme.Theme, slot doc.Slot, size t
 		}
 		return true
 	})
-	return ui.RichText(c, spans...).FixedLineHeight(size.LineHeight(scale))
+	return ui.RichText(c, spans...).TextStyle(ui.TextStyle{
+		Family:     theme.UIFontFamily,
+		Size:       pt,
+		LineHeight: size.LineHeight(scale) / max(pt, 1),
+	})
 }
 
-func (s *State) updatesPreferencesCard(c *ui.Context, semantic theme.Theme, sec Section) {
+func (s *State) updatesPreferencesCard(c *ui.Ctx, semantic theme.Theme, sec Section) {
 	animate := s.motion(c)
 	snap := s.Updates
 	ch := snap.Channel
@@ -721,15 +812,15 @@ func lastCheckedLabel(t time.Time) string {
 	}
 }
 
-func unavailableReason(av mygo.UpdateAvailability) string {
+func unavailableReason(av sysupdater.Availability) string {
 	switch av {
-	case mygo.UpdateUnavailableDev:
+	case sysupdater.UnavailableDev:
 		return locales.UpdatesUnavailableDev()
-	case mygo.UpdateUnavailableTranslocated:
+	case sysupdater.UnavailableTranslocated:
 		return locales.UpdatesUnavailableTranslocated()
-	case mygo.UpdateUnavailableReadOnly:
+	case sysupdater.UnavailableReadOnly:
 		return locales.UpdatesUnavailableReadOnly()
-	case mygo.UpdateUnavailableUnconfigured:
+	case sysupdater.UnavailableUnconfigured:
 		return locales.UpdatesUnavailableUnconfigured()
 	default:
 		return locales.UpdatesUnavailablePackage()

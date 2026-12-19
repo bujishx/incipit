@@ -3,7 +3,9 @@ package page
 import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
-	"github.com/egoist/mygo/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
 // Look Up shows what a word means, as macOS does: the page's menu offers
@@ -30,29 +32,29 @@ func (el *Element) lookUpAt(x, y float32) bool {
 // showLookUp shows the meaning of what the rules asked to be looked up,
 // over where the page drew it, the element standing at bounds in the
 // window.
-func (el *Element) showLookUp(services ui.Services, bounds ui.Rect) {
+func (el *Element) showLookUp(c *ui.Ctx, bounds text.Rect) {
 	ed := el.Editor
 	ask := ed.lookUp
 	if ask == nil {
 		return
 	}
 	ed.lookUp = nil
-	if at, size, ok := el.lookUpPlace(*ask); ok {
-		services.ShowDefinition(ask.Text, ui.Point{X: bounds.X + at.X, Y: bounds.Y + at.Y},
-			ui.Font{Family: el.Prose.Family, Size: size, Weight: 400})
+	if at, size, ok := el.lookUpPlace(*ask); ok && c != nil {
+		c.ShowDefinition(ask.Text, float64(bounds.X+at.X), float64(bounds.Y+at.Y),
+			text.Style{Family: el.Prose.Family, Size: size, Weight: 400})
 	}
 }
 
 // lookUpPlace is where the text ask names starts on its baseline, in the
 // element, and the size of the type its surface sets.
-func (el *Element) lookUpPlace(ask profile.LookUpAsk) (ui.Point, float32, bool) {
+func (el *Element) lookUpPlace(ask profile.LookUpAsk) (components.PtF, float32, bool) {
 	pl := el.Editor.layout
 	if pl == nil {
-		return ui.Point{}, 0, false
+		return components.PtF{}, 0, false
 	}
 	pc, ok := pl.lookup(doc.CaretAt(doc.At(ask.Slot, ask.From)))
 	if !ok || pc.surface == nil || pc.stop == nil {
-		return ui.Point{}, 0, false
+		return components.PtF{}, 0, false
 	}
 	s, at := pc.surface, pc.stop.u
 	caret := s.layout.Caret(at)
@@ -64,6 +66,6 @@ func (el *Element) lookUpPlace(ask profile.LookUpAsk) (ui.Point, float32, bool) 
 		}
 	}
 	x, y := pc.unit.origin(s)
-	r := el.fromPage(ui.Rect{X: x + caret.X, Y: y + baseline})
-	return ui.Point{X: r.X, Y: r.Y}, s.fontSize, true
+	r := el.fromPage(text.Rect{X: x + caret.X, Y: y + baseline})
+	return components.PtF{X: r.X, Y: r.Y}, s.fontSize, true
 }

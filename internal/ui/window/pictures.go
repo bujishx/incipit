@@ -10,8 +10,9 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/ui/page"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/clipboard"
+	"ekesti.dev/etch/sys/dialog"
+	sysshell "ekesti.dev/etch/sys/shell"
 )
 
 // Pages show the notebook's pictures, read from its Media folder by hash;
@@ -26,7 +27,7 @@ var errNoNotebook = errors.New("pictures need the notebook, which could not open
 // page so a picture shown twice is decoded once.
 func (a *AppState) pictures() *page.Pictures {
 	if a.shownPictures == nil {
-		a.shownPictures = &page.Pictures{Read: a.readPicture}
+		a.shownPictures = &page.Pictures{Read: a.readPicture, Wake: a.wake}
 	}
 	return a.shownPictures
 }
@@ -38,7 +39,7 @@ const thumbnailSide = 192
 // thumbnail is a sheet's first picture as its card shows it, decoded
 // small apart from the pages' pictures, so a field of cards never holds
 // its photos whole.
-func (a *AppState) thumbnail(media string, now time.Time) (*ui.Bitmap, bool) {
+func (a *AppState) thumbnail(media string, now time.Time) (*page.DecodedImage, bool) {
 	if a.cardPictures == nil {
 		a.cardPictures = &page.Pictures{Read: a.readPicture, MaxSide: thumbnailSide, Wake: a.wake}
 	}
@@ -108,7 +109,7 @@ func (a *AppState) pictureAsked(ed *page.Editor, ask profile.PictureAsk) {
 		a.pickPictures(locales.ReplacePicture(), false, func(pictures []page.Incoming) {
 			a.keep(pictures, func(kept []profile.Picture) {
 				if kept[0].Media != "" {
-					ed.Do(profile.ReplacePicture{ID: ask.Figure, Picture: kept[0]}, time.Now())
+					ed.Do(profile.ReplacePicture{ID: ask.Figure, Picture: kept[0]}, time.Time{})
 				}
 			})
 		})
@@ -123,12 +124,12 @@ func (a *AppState) pickPictures(title string, multiple bool, then func([]page.In
 	window := a.mainWindow
 	exts := storage.MediaExtensions()
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		paths, err := dialog.Open(dialog.OpenOptions{
 			Parent: window, Title: title, Multiple: multiple,
-			Filters: []mygo.FileFilter{{Name: locales.Pictures(), Extensions: exts}},
+			Filters: []dialog.FileFilter{{Name: locales.Pictures(), Extensions: exts}},
 		})
 		if err != nil {
-			a.fail(locales.CouldntOpenDialog(), err)
+			a.onUI(func() { a.fail(locales.CouldntOpenDialog(), err) })
 			return
 		}
 		if len(paths) == 0 {
@@ -164,14 +165,14 @@ func (a *AppState) usePicture(ask profile.PictureAsk) {
 			if err != nil {
 				return err
 			}
-			return mygo.Clipboard.WriteImage(data)
+			return clipboard.WriteImage(data)
 		}
 	case profile.PictureSave:
 		title = locales.CouldntSavePicture()
 		do = func() error {
-			path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			path, err := dialog.Save(dialog.SaveOptions{
 				Parent: window, Title: locales.SavePicture(), DefaultPath: m.FileName(),
-				Filters: []mygo.FileFilter{{Name: locales.Picture(), Extensions: []string{storage.StoredMediaExtension(m.Type)}}},
+				Filters: []dialog.FileFilter{{Name: locales.Picture(), Extensions: []string{storage.StoredMediaExtension(m.Type)}}},
 			})
 			if err != nil || path == "" {
 				return err
@@ -184,7 +185,7 @@ func (a *AppState) usePicture(ask profile.PictureAsk) {
 		}
 	case profile.PicturePreview:
 		title = locales.CouldntShowPicture()
-		do = func() error { return mygo.Shell.PreviewItem(store.MediaFile(m)) }
+		do = func() error { return sysshell.PreviewItem(store.MediaFile(m)) }
 	default:
 		return
 	}

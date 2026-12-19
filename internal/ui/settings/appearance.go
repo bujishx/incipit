@@ -8,7 +8,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/ui"
 )
 
 // sectionInfo is a section's key, which names it in every language, its
@@ -22,6 +23,18 @@ const (
 	interfaceKey   = "interface"
 	environmentKey = "environment"
 )
+
+func (s *State) interfaceInfo() sectionInfo {
+	words := locales.Interface() + " " + locales.InterfaceKeywords() + " " + locales.Theme() + " " +
+		s.themeSearchWords() + " " + locales.UiFontSize() + " " + locales.Language() + " " + locales.LanguageSystem()
+	if runtime.GOOS == "darwin" {
+		words += " " + locales.Menus() + " " + locales.MenusDescription()
+	}
+	for _, tag := range s.Languages {
+		words += " " + i18n.Autonym(tag)
+	}
+	return sectionInfo{interfaceKey, locales.Interface(), locales.InterfaceDescription(), words}
+}
 
 // appearanceSections are the Appearance sections, with what each is found
 // by: its title, description and rows.
@@ -39,7 +52,7 @@ func (s *State) appearanceSections() []sectionInfo {
 }
 
 // appearanceSection draws the Appearance section sec.
-func (s *State) appearanceSection(c *ui.Context, semantic theme.Theme, sec Section) {
+func (s *State) appearanceSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 	switch sec.Key {
 	case interfaceKey:
 		s.section(c, semantic, sec, func() {
@@ -70,7 +83,6 @@ func (s *State) appearanceSection(c *ui.Context, semantic theme.Theme, sec Secti
 			components.SettingRow{
 				Label:       locales.Spacing(),
 				Description: locales.SpacingDescription(),
-				Last:        len(s.Data.Appearance) == 0,
 				Control: func() {
 					s.spacingStepper(c, semantic)
 				},
@@ -96,7 +108,7 @@ func (s *State) appearanceSection(c *ui.Context, semantic theme.Theme, sec Secti
 }
 
 // caretMotionRow chooses how the editor's caret glides: smooth, fast, or instant.
-func (s *State) caretMotionRow(c *ui.Context, semantic theme.Theme) {
+func (s *State) caretMotionRow(c *ui.Ctx, semantic theme.Theme) {
 	components.SettingRow{
 		Label:       locales.CaretMotion(),
 		Description: locales.CaretMotionDescription(),
@@ -132,7 +144,7 @@ func (s *State) caretMotionRow(c *ui.Context, semantic theme.Theme) {
 
 // menusRow chooses, on macOS, the system's menus or the app's own, drawn
 // as on Windows and Linux, where there is no choice.
-func (s *State) menusRow(c *ui.Context, semantic theme.Theme) {
+func (s *State) menusRow(c *ui.Ctx, semantic theme.Theme) {
 	components.SettingRow{
 		Label:       locales.Menus(),
 		Description: locales.MenusDescription(),
@@ -164,28 +176,28 @@ func (s *State) menusRow(c *ui.Context, semantic theme.Theme) {
 	}.View(c, semantic)
 }
 
-func (s *State) fontStepper(c *ui.Context, semantic theme.Theme, uiFont bool) {
+func (s *State) fontStepper(c *ui.Ctx, semantic theme.Theme, uiFont bool) {
 	value := s.Theme.ProseFontSize
-	min, max := appsettings.MinProseFontSize, appsettings.MaxProseFontSize
+	minV, maxV := appsettings.MinProseFontSize, appsettings.MaxProseFontSize
 	key, label := "prose", locales.DocumentTextSize()
 	kind := appsettings.SetProseFontSize
 	if uiFont {
 		value = s.Theme.UIFontSize
-		min, max = appsettings.MinUIFontSize, appsettings.MaxUIFontSize
+		minV, maxV = appsettings.MinUIFontSize, appsettings.MaxUIFontSize
 		key, label = "ui", locales.UiFontSize()
 		kind = appsettings.SetUIFontSize
 	}
 	components.NumberField{
 		Key: "number-" + key, Label: label,
 		Value:       locales.Pixels(strconv.FormatFloat(float64(value), 'f', 0, 32)),
-		CanDecrease: value > min, CanIncrease: value < max,
+		CanDecrease: value > minV, CanIncrease: value < maxV,
 		Animate:  s.motion(c),
 		Decrease: func() { s.setFontSize(kind, value-1) },
 		Increase: func() { s.setFontSize(kind, value+1) },
 	}.View(c, semantic)
 }
 
-func (s *State) spacingStepper(c *ui.Context, semantic theme.Theme) {
+func (s *State) spacingStepper(c *ui.Ctx, semantic theme.Theme) {
 	value := s.Theme.LineSpacing
 	step := appsettings.LineSpacingStep
 	set := func(spacing float32) {

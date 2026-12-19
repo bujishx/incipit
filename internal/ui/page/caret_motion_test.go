@@ -36,6 +36,7 @@ func caretY(el *Element) float32 {
 // one above or below as they stand, and Home and End keep the line: a
 // line a newline ends holds its end, as a code block's do.
 func TestEveryPlaceMovesOneLineUpOrDown(t *testing.T) {
+	t.Parallel()
 	el := motionPage(t)
 	ed := el.Editor
 	clock := int64(1000)
@@ -91,6 +92,7 @@ func TestEveryPlaceMovesOneLineUpOrDown(t *testing.T) {
 // surface once, is where u16Of finds it on its own: through a code block's
 // fences and highlighted tokens, a list's markers and a mark's spelling.
 func TestStopsAreFoundWhereTheirOffsetsAre(t *testing.T) {
+	t.Parallel()
 	el := motionPage(t)
 	typeText(el, " and **bold** text")
 	checked := 0
@@ -111,7 +113,8 @@ func TestStopsAreFoundWhereTheirOffsetsAre(t *testing.T) {
 }
 
 func TestCaretMotionModes(t *testing.T) {
-	measure := func(mode CaretMotion) (x float32, moving bool) {
+	t.Parallel()
+	measure := func(mode CaretMotion) (x float64, moving bool) {
 		el := newElement(t)
 		el.CaretMotion = mode
 		typeText(el, "hello world")

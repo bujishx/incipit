@@ -77,6 +77,7 @@ func (p *page) classes() []string {
 }
 
 func TestCodeIsColouredByItsLanguage(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		lang, text string
 		want       []string
@@ -100,6 +101,7 @@ func TestCodeIsColouredByItsLanguage(t *testing.T) {
 }
 
 func TestEveryTokenKindIsMapped(t *testing.T) {
+	t.Parallel()
 	if tokenGroups[limn.Plain] != 0 {
 		t.Fatalf("Plain mapped to %v, want 0", tokenGroups[limn.Plain])
 	}
@@ -113,6 +115,7 @@ func TestEveryTokenKindIsMapped(t *testing.T) {
 // TestColouringIsTheSameHoweverTheTextCameToBe edits a long block about
 // its middle and checks that it reads the same as a fresh scan.
 func TestColouringIsTheSameHoweverTheTextCameToBe(t *testing.T) {
+	t.Parallel()
 	line := "x := \"a string\" /* c */ + 12 // tail\n"
 	text := strings.Repeat(line, 40)
 	edited := open(t, "go", text)

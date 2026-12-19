@@ -6,7 +6,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 // What is filed is selected on the field, a group or a sheet alike, for
@@ -234,13 +234,13 @@ func objectsCount(groups, sheets int, group, sheet func(int) string) string {
 
 // pickedMenu is what a menu on a row selected does to all the selection:
 // the selection's actions.
-func (s *State) pickedMenu() func(*ui.Menu) {
-	return func(m *ui.Menu) { s.actionsMenu(m, s.selectionActions()) }
+func (s *State) pickedMenu() func(*components.Menu) {
+	return func(m *components.Menu) { s.actionsMenu(m, s.selectionActions()) }
 }
 
 // rowMenu is the menu of the row id: the selection's, where it is one of
 // several selected, or its own.
-func (s *State) rowMenu(id string, own func(*ui.Menu)) func(*ui.Menu) {
+func (s *State) rowMenu(id string, own func(*components.Menu)) func(*components.Menu) {
 	if s.isPicked(id) && len(s.field.picked) > 1 {
 		return s.pickedMenu()
 	}
@@ -249,11 +249,12 @@ func (s *State) rowMenu(id string, own func(*ui.Menu)) func(*ui.Menu) {
 
 // pickRow does what a click on the pickable row id does with mods,
 // reporting whether it selected rather than went on.
-func (s *State) pickRow(id string, mods ui.Modifiers) bool {
+func (s *State) pickRow(id string, mods input.Modifiers) bool {
+	mods &= shortcutModMask
 	switch {
-	case mods&ui.Cmd != 0:
+	case mods&primaryMod() != 0:
 		s.pickToggle(id)
-	case mods&ui.Shift != 0:
+	case mods&input.ModShift != 0:
 		s.pickTo(id)
 	default:
 		s.field.picked, s.field.anchor = nil, id

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 // its session closes whole, and pruning keeps it past every limit, so
 // launches that crash can never rotate out the last state known to open.
 func TestAWholeCloseKeepsItsLaunchsBackup(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	openStore(t, root).Close()
 	store := openStore(t, root)
@@ -54,6 +56,7 @@ func TestAWholeCloseKeepsItsLaunchsBackup(t *testing.T) {
 }
 
 func TestZeroByteDatabaseRecoversFromBackup(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store := openStore(t, root)
 	saver := store.Autosave()
@@ -87,6 +90,7 @@ func TestZeroByteDatabaseRecoversFromBackup(t *testing.T) {
 }
 
 func TestListBackupsSkipsNewerSchemaAndRestoreBackupWorks(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store := openStore(t, root)
 	saver := store.Autosave()
@@ -123,6 +127,7 @@ func TestListBackupsSkipsNewerSchemaAndRestoreBackupWorks(t *testing.T) {
 }
 
 func TestEmptyZeroByteDirWithoutBackupsNotTreatedAsNotebook(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, databaseName), nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -133,6 +138,7 @@ func TestEmptyZeroByteDirWithoutBackupsNotTreatedAsNotebook(t *testing.T) {
 }
 
 func TestListBackupsSkipsNewerSchemaVersion(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	openStore(t, root).Close()
 	store := openStore(t, root)
@@ -170,6 +176,7 @@ func TestListBackupsSkipsNewerSchemaVersion(t *testing.T) {
 }
 
 func TestRestoreBackupLocksMovesWithRollbackAndPreservesMedia(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	s := openStore(t, root)
 	if err := s.Close(); err != nil {
@@ -231,6 +238,7 @@ func TestRestoreBackupLocksMovesWithRollbackAndPreservesMedia(t *testing.T) {
 }
 
 func TestConcurrentListBackupsOnCopiedWALBackup(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	s := openStore(t, root)
 	saver := s.Autosave()
@@ -274,5 +282,100 @@ func TestConcurrentListBackupsOnCopiedWALBackup(t *testing.T) {
 	close(errs)
 	for err := range errs {
 		t.Fatal(err)
+	}
+}
+
+func TestSQLiteFileDSNEscapingAndVerifyAndSweep(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		goos, path, query, want string
+	}{
+		{"darwin", "/tmp/a?b#c%d/backup.db", "_pragma=query_only(1)", "file:/tmp/a%3Fb%23c%25d/backup.db?_pragma=query_only(1)"},
+		{"windows", `C:\Users\me\a?b#c\backup.db`, "_pragma=query_only(1)", "file:C:/Users/me/a%3Fb%23c/backup.db?_pragma=query_only(1)"},
+		{"windows", `\\server\share\a?b#c\backup.db`, "_pragma=query_only(1)", "file:////server/share/a%3Fb%23c/backup.db?_pragma=query_only(1)"},
+	}
+	for _, tc := range cases {
+		if got := sqliteFileDSNFor(tc.path, tc.query, tc.goos); got != tc.want {
+			t.Errorf("sqliteFileDSNFor(%q, %q, %q) = %q, want %q", tc.path, tc.query, tc.goos, got, tc.want)
+		}
+	}
+
+	// Verify real SQLite opens succeed on paths containing URI-special characters.
+	// Windows NTFS forbids '?' in filenames, so test '#' and '%' there while
+	// sqliteFileDSNFor above covers '?' for goos=="windows".
+	root := t.TempDir()
+	s := openStore(t, root)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dirName, fileName := "dir?with#special%chars", "backup?1#2%3.db"
+	if runtime.GOOS == "windows" {
+		dirName, fileName = "dir#with%special&chars", "backup#1%2&3.db"
+	}
+	specialDir := filepath.Join(t.TempDir(), dirName)
+	if err := os.MkdirAll(specialDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	specialDB := filepath.Join(specialDir, fileName)
+	dbBytes, err := os.ReadFile(filepath.Join(root, databaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(specialDB, dbBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyFile(t.Context(), specialDB); err != nil {
+		t.Fatalf("verifyFile on special path failed: %v", err)
+	}
+	unused := map[string]bool{"deadbeef": true}
+	if err := keepUsedIn(t.Context(), specialDB, unused); err != nil {
+		t.Fatalf("keepUsedIn on special path failed: %v", err)
+	}
+}
+
+func TestRetryTransientReplace(t *testing.T) {
+	t.Parallel()
+	transient := errors.New("sharing violation")
+	fatal := errors.New("invalid path")
+
+	var sleeps []time.Duration
+	attempts := 0
+	err := retryTransient(func() error {
+		attempts++
+		if attempts < 3 {
+			return transient
+		}
+		return nil
+	}, func(e error) bool { return errors.Is(e, transient) }, func(d time.Duration) {
+		sleeps = append(sleeps, d)
+	})
+	if err != nil || attempts != 3 || len(sleeps) != 2 || sleeps[0] != 10*time.Millisecond || sleeps[1] != 20*time.Millisecond {
+		t.Fatalf("transient recovery: err=%v attempts=%d sleeps=%v", err, attempts, sleeps)
+	}
+
+	// Non-transient error stops immediately without sleeping.
+	sleeps = nil
+	attempts = 0
+	err = retryTransient(func() error {
+		attempts++
+		return fatal
+	}, func(e error) bool { return errors.Is(e, transient) }, func(d time.Duration) {
+		sleeps = append(sleeps, d)
+	})
+	if !errors.Is(err, fatal) || attempts != 1 || len(sleeps) != 0 {
+		t.Fatalf("fatal stop: err=%v attempts=%d sleeps=%v", err, attempts, sleeps)
+	}
+
+	// Exhausting bounded retries returns last transient error.
+	sleeps = nil
+	attempts = 0
+	err = retryTransient(func() error {
+		attempts++
+		return transient
+	}, func(e error) bool { return errors.Is(e, transient) }, func(d time.Duration) {
+		sleeps = append(sleeps, d)
+	})
+	if !errors.Is(err, transient) || attempts != maxReplaceAttempts || len(sleeps) != maxReplaceAttempts-1 {
+		t.Fatalf("exhausted: err=%v attempts=%d sleeps=%v", err, attempts, sleeps)
 	}
 }

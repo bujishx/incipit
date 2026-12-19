@@ -7,20 +7,18 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // keptState is the field with the bookmarks marks kept, the oldest first
 // as the library holds them, the pointer on the kept box.
-func keptState(t *testing.T, marks ...GroupItem) (*State, *fakeLibrary, *ui.Tester) {
+func keptState(t *testing.T, marks ...GroupItem) (*State, *fakeLibrary, *shellTester) {
 	t.Helper()
 	state, library := nestedGroupState()
 	library.desk = state
 	state.ShowField()
 	library.groupTree[""] = append(library.groupTree[""], marks...)
 	library.rev++
-	tester := ui.NewTester(state.View, 1260, 850)
+	tester := newShellTester(t, state.View, 1260, 850)
 	settle(tester)
 	box, ok := tester.Find("Kept searches")
 	if !ok {
@@ -33,6 +31,7 @@ func keptState(t *testing.T, marks ...GroupItem) (*State, *fakeLibrary, *ui.Test
 
 // The newest bookmark stands on top: each is kept after the others.
 func TestBookmarksStandNewestFirst(t *testing.T) {
+	t.Parallel()
 	_, _, tester := keptState(t,
 		GroupItem{ID: "s1", Name: "Oldest", Query: "$tag:a", Color: TintHalo},
 		GroupItem{ID: "s2", Name: "Newest", Query: "$tag:b", Color: TintHalo + 1})
@@ -46,6 +45,7 @@ func TestBookmarksStandNewestFirst(t *testing.T) {
 // The query held stands on top of the bookmarks as the one it would be;
 // pressed, it is kept, dyed for good in the hue the others wear least.
 func TestTheQueryHeldStandsOnTopAsADraftBookmark(t *testing.T) {
+	t.Parallel()
 	state, library, tester := keptState(t,
 		GroupItem{ID: "s1", Name: "Halo", Query: "$tag:a", Color: TintHalo},
 		GroupItem{ID: "s2", Name: "Afterglow", Query: "$tag:b", Color: TintHalo + 1})
@@ -67,6 +67,7 @@ func TestTheQueryHeldStandsOnTopAsADraftBookmark(t *testing.T) {
 // A bookmark's hue is the one the others wear least, from the hue after
 // the newest's on.
 func TestABookmarkIsDyedTheHueWornLeast(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		marks []int
 		want  int
@@ -92,6 +93,7 @@ func TestABookmarkIsDyedTheHueWornLeast(t *testing.T) {
 
 // A bookmark's × deletes it for good, as its menu's Delete does.
 func TestABookmarkIsDeletedByItsCross(t *testing.T) {
+	t.Parallel()
 	state, library, tester := keptState(t, GroupItem{ID: "s1", Name: "Mark", Query: "$tag:a", Color: TintHalo})
 	mark, _ := tester.Find("Mark")
 	tester.Move(mark.X+mark.W/2, mark.Y+mark.H/2)
@@ -110,6 +112,7 @@ func TestABookmarkIsDeletedByItsCross(t *testing.T) {
 // Deleting the last bookmark, the slab takes the size of its hint on a
 // spring, from its foot, and its icon goes with its top, neither jumping.
 func TestTheKeptBoxResizesAsItsLastBookmarkGoes(t *testing.T) {
+	t.Parallel()
 	state, library, tester := keptState(t, GroupItem{ID: "s1", Name: "Mark", Query: "$tag:a", Color: TintHalo})
 	state.Appearance.Motion = true
 	settle(tester)
@@ -139,6 +142,7 @@ func TestTheKeptBoxResizesAsItsLastBookmarkGoes(t *testing.T) {
 // Drawn out, a bookmark stands within the slab at the window's edge, clear
 // of the slab's rounded edge there, its tail standing out of the other.
 func TestABookmarkStandsWithinTheKeptBox(t *testing.T) {
+	t.Parallel()
 	_, _, tester := keptState(t, GroupItem{ID: "s1", Name: "Mark", Query: "$tag:a", Color: TintHalo})
 	box, _ := tester.Find("Kept searches")
 	mark, _ := tester.Find("Mark")
@@ -156,6 +160,7 @@ func TestABookmarkStandsWithinTheKeptBox(t *testing.T) {
 // those kept before stay where they stood, frame by frame, never jumping
 // up as the new one comes in.
 func TestBookmarksKeptBeforeStayAsOneIsKept(t *testing.T) {
+	t.Parallel()
 	state, library, tester := keptState(t, GroupItem{ID: "s1", Name: "Mark", Query: "$tag:a", Color: TintHalo})
 	state.Appearance.Motion = true
 	settle(tester)
@@ -179,6 +184,7 @@ func TestBookmarksKeptBeforeStayAsOneIsKept(t *testing.T) {
 // those over it come down as it does, frame by frame, never at once, and
 // those under it stay; shut, it is gone.
 func TestABookmarkDeletedFromTheMiddleFoldsShut(t *testing.T) {
+	t.Parallel()
 	state, library, tester := keptState(t,
 		GroupItem{ID: "s1", Name: "Oldest", Query: "$tag:a", Color: TintHalo},
 		GroupItem{ID: "s2", Name: "Middle", Query: "$tag:b", Color: TintHalo + 1},
@@ -215,6 +221,7 @@ func TestABookmarkDeletedFromTheMiddleFoldsShut(t *testing.T) {
 // Under Home stands the trash: pressed, the field shows the trash, the
 // button filled; pressed again, it leaves it.
 func TestTheTrashStandsUnderHome(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	home, _ := tester.Find("Home")
 	trash, ok := tester.Find("Show Trash")
@@ -241,14 +248,15 @@ func TestTheTrashStandsUnderHome(t *testing.T) {
 // middle: at the right the name, then the count, then the icon at the
 // edge; at the left the icon, then the name and count.
 func TestTheLanesAreNamedAtRest(t *testing.T) {
+	t.Parallel()
 	_, _, tester := keptState(t, GroupItem{ID: "s1", Name: "Mark", Query: "$tag:a", Color: TintHalo})
-	words := func(row ui.Rect, text string) ui.Rect {
+	words := func(row testRect, text string) testRect {
 		for _, a := range tester.AccessAll() {
 			if a.Name == text && a.Bounds != row && a.Bounds.X >= row.X && a.Bounds.X+a.Bounds.W <= row.X+row.W+1 && a.Bounds.Y < row.Y+row.H && a.Bounds.Y+a.Bounds.H > row.Y {
 				return a.Bounds
 			}
 		}
-		return ui.Rect{}
+		return testRect{}
 	}
 	desk, _ := tester.Find("Desk")
 	name, count := words(desk, "Desk"), words(desk, "1")
@@ -274,6 +282,7 @@ func keptNames(state *State) []string {
 // A bookmark dragged onto another stands over or under it, as the half
 // it is let go on says, to be undone.
 func TestABookmarkDraggedStandsWhereItIsLetGo(t *testing.T) {
+	t.Parallel()
 	state, _, tester := keptState(t,
 		GroupItem{ID: "s1", Name: "Oldest", Query: "$tag:a", Color: TintHalo},
 		GroupItem{ID: "s2", Name: "Middle", Query: "$tag:b", Color: TintHalo},
@@ -303,25 +312,29 @@ func TestABookmarkDraggedStandsWhereItIsLetGo(t *testing.T) {
 
 // A box fuller than its room scrolls what it holds.
 func TestAFullKeptBoxScrolls(t *testing.T) {
+	t.Parallel()
 	var marks []GroupItem
 	for i := range 20 {
 		marks = append(marks, GroupItem{ID: fmt.Sprint("s", i), Name: fmt.Sprint("Mark ", i), Query: fmt.Sprint("$tag:m", i), Color: TintHalo})
 	}
 	state, _, tester := keptState(t, marks...)
 	box, _ := tester.Find("Kept searches")
-	if state.field.kept.scroll.MaxY <= 0 {
-		t.Fatalf("Twenty bookmarks should be more than the box holds: %+v.", state.field.kept.scroll)
+	_, ch := state.field.kept.scroll.ContentSize()
+	_, vh := state.field.kept.scroll.ViewportSize()
+	if ch-vh <= 0 {
+		t.Fatalf("Twenty bookmarks should be more than the box holds: contentH=%v viewportH=%v.", ch, vh)
 	}
 	tester.Scroll(box.X+box.W/3, box.Y+box.H/2, 0, 200)
 	settle(tester)
-	if state.field.kept.scroll.Y <= 0 {
-		t.Fatalf("Scrolled over, the box should scroll what it holds: %+v.", state.field.kept.scroll)
+	if _, sy := state.field.kept.scroll.Offset(); sy <= 0 {
+		t.Fatalf("Scrolled over, the box should scroll what it holds: offsetY=%v.", sy)
 	}
 }
 
 // Where a group stands is counted as the library counts it, smart
 // folders among its siblings, so that a move of it is undone to there.
 func TestAGroupsPlaceCountsTheSmartFoldersBesideIt(t *testing.T) {
+	t.Parallel()
 	state, library := nestedGroupState()
 	library.groupTree[""] = []GroupItem{
 		{ID: "1", Name: "Inbox", Inbox: true},
@@ -339,6 +352,7 @@ func TestAGroupsPlaceCountsTheSmartFoldersBesideIt(t *testing.T) {
 // Brushing the kept box does not expand it immediately: the pointer must rest
 // on it for DwellOpen (350ms), and leaving beforehand resets the timeout.
 func TestKeptBoxWaitsBeforeExpandingOnHover(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	library.smart = "$tag:work"
 	library.rev++

@@ -9,8 +9,9 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/policies/find"
 	"github.com/caelyreth/incipit/internal/editor/profile"
+	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/shell"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 // pageText is the text of the active page's blocks, one per line.
@@ -40,16 +41,17 @@ func pageText(app *AppState) string {
 // Typing into the page edits it through the policies: a heading marker
 // becomes a heading, and Enter starts a paragraph after it.
 func TestTypingEditsThePage(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	for _, r := range "# Title" {
 		tester.Type(string(r))
 		tester.Frame()
 	}
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyEnter)
 	tester.Frame()
 	for _, r := range "Some *words*" {
 		tester.Type(string(r))
@@ -65,16 +67,17 @@ func TestTypingEditsThePage(t *testing.T) {
 
 // Notation is shown as ghosts, and the caret steps through them.
 func TestNotationIsShownAsGhosts(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	for _, r := range "## Ghosts" {
 		tester.Type(string(r))
 		tester.Frame()
 	}
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyEnter)
 	for _, r := range "Some **strong** and *em* and `code`" {
 		tester.Type(string(r))
 		tester.Frame()
@@ -87,7 +90,7 @@ func TestNotationIsShownAsGhosts(t *testing.T) {
 		t.Fatalf("the caret after a closed code run stands at %v, not past its ghost", end)
 	}
 	// Left steps into the closing ghost before the text.
-	tester.Key(0, ui.KeyLeft)
+	tester.Key(0, input.KeyLeft)
 	tester.Frame()
 	if h := head(); h.Pos != end.Pos || h.Stop >= end.Stop {
 		t.Fatalf("left from %v went to %v", end, h)
@@ -96,14 +99,15 @@ func TestNotationIsShownAsGhosts(t *testing.T) {
 
 // What is typed into a page is in the notebook when it opens again.
 func TestTypedPageIsSaved(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	for _, r := range "kept" {
 		tester.Type(string(r))
 		tester.Frame()
 	}
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyEnter)
 	tester.Frame()
 	tester.Type("x")
 	tester.Frame()
@@ -120,15 +124,16 @@ func TestTypedPageIsSaved(t *testing.T) {
 
 // A click puts the caret where it lands, and the arrow keys move it.
 func TestClickAndArrowsMoveTheCaret(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	for _, r := range "first" {
 		tester.Type(string(r))
 	}
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyEnter)
 	for _, r := range "second" {
 		tester.Type(string(r))
 	}
@@ -136,7 +141,7 @@ func TestClickAndArrowsMoveTheCaret(t *testing.T) {
 	el := app.pageElement()
 	head := func() doc.Caret { return el.Editor.Selection().Head }
 	first := el.Editor.Engine.Snapshot().Root().Slot(0).Child(0).ID()
-	tester.Key(0, ui.KeyUp)
+	tester.Key(0, input.KeyUp)
 	tester.Frame()
 	if head().Pos.Node != first {
 		t.Fatalf("up left the caret at %v", head())
@@ -144,20 +149,20 @@ func TestClickAndArrowsMoveTheCaret(t *testing.T) {
 	if head().Pos.Offset != len("first") {
 		t.Fatalf("up kept no column: %v", head())
 	}
-	tester.Key(0, ui.KeyLeft)
+	tester.Key(0, input.KeyLeft)
 	tester.Frame()
 	at := head().Pos.Offset
-	tester.Key(0, ui.KeyHome)
+	tester.Key(0, input.KeyHome)
 	tester.Frame()
 	if head().Pos.Offset != 0 || at == 0 {
 		t.Fatalf("line start (Home): %v (was %d)", head(), at)
 	}
-	tester.Key(0, ui.KeyEnd)
+	tester.Key(0, input.KeyEnd)
 	tester.Frame()
 	if head().Pos.Offset != len("first") {
 		t.Fatalf("line end (End): %v", head())
 	}
-	tester.Key(0, ui.KeyHome)
+	tester.Key(0, input.KeyHome)
 	tester.Frame()
 	if head().Pos.Offset != 0 {
 		t.Fatalf("line start again (Home): %v", head())
@@ -175,17 +180,18 @@ func TestClickAndArrowsMoveTheCaret(t *testing.T) {
 
 // Inside a pair Tab leaves it; out of it Shift-Tab goes back.
 func TestTabLeavesAPairWithItsKeyShown(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	for _, r := range "The tide turned (slowly" {
 		tester.Type(string(r))
 		tester.Frame()
 	}
 	tester.Advance(time.Second)
-	tester.Key(0, ui.KeyTab)
+	tester.Key(0, input.KeyTab)
 	tester.Type(" and on.")
 	tester.Frame()
 	if got := pageText(app); got != "paragraph:The tide turned (slowly) and on." {
@@ -194,6 +200,7 @@ func TestTabLeavesAPairWithItsKeyShown(t *testing.T) {
 }
 
 func TestFindInSheetMarksStepsAndEnds(t *testing.T) {
+	t.Parallel()
 	app := openNotebookApp(t, t.TempDir())
 	typeIntoActivePage(t, app, "tide and tide")
 	app.findInSheet()
@@ -226,6 +233,7 @@ func TestFindInSheetMarksStepsAndEnds(t *testing.T) {
 }
 
 func TestPageActionsCloseTabsByID(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -253,11 +261,12 @@ func TestPageActionsCloseTabsByID(t *testing.T) {
 // A page is titled by its first heading, in its row, as it is written;
 // with no page open the window comes back to the field.
 func TestAPageIsTitledByItsFirstHeading(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	if !tester.HasText("Untitled") {
 		t.Fatalf("no untitled sheet in %#v", tester.Texts())
 	}
@@ -279,11 +288,12 @@ func TestAPageIsTitledByItsFirstHeading(t *testing.T) {
 // The caret breathes with nothing else happening, and a press on what takes
 // no focus, as a pane's background, leaves typing to the page.
 func TestTheCaretBreathesWithoutInput(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	tester.Type("x")
 	tester.Frame()
 	breathes := func() bool {
@@ -327,5 +337,51 @@ func TestTheCaretBreathesWithoutInput(t *testing.T) {
 	tester.Frame()
 	if got := pageText(app); got != "paragraph:xy" {
 		t.Fatalf("typing into the field search reached the page: %q", got)
+	}
+}
+
+// Regression test: edits inside the page ui.Scope fire ed.Changed without
+// bubbling keydown to AppState.View, and must immediately update summary,
+// title, word count, statistics, and queue persistence to SQLite.
+func TestEditorChangedQueuesSaveAndUpdatesSummaryWithoutOuterView(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	app := openNotebookApp(t, root)
+	el := app.pageElement()
+	if el == nil {
+		t.Fatal("pageElement nil")
+	}
+	now := time.Now()
+	for _, r := range "# Boundary Title\nThree new words" {
+		if r == '\n' {
+			if !el.Editor.Do(vocab.Break{}, now) {
+				t.Fatal("Break failed")
+			}
+		} else if !el.Editor.Do(vocab.Type{Text: string(r)}, now) {
+			t.Fatalf("Type %q failed", string(r))
+		}
+	}
+	session := activeSession(t, app)
+	if session.summary.Title != "Boundary Title" {
+		t.Fatalf("summary title = %q, want %q", session.summary.Title, "Boundary Title")
+	}
+	if session.summary.Words != 5 {
+		t.Fatalf("summary words = %d, want 5", session.summary.Words)
+	}
+	if !strings.Contains(app.Shell.Statistics, "5") {
+		t.Fatalf("Shell.Statistics = %q, expected word count 5", app.Shell.Statistics)
+	}
+	// Flush the saver directly (without calling AppState.View or AppState.save)
+	// to prove ed.Changed already queued the content snapshot.
+	if err := app.notebook.saver.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := openNotebookApp(t, root)
+	defer reopened.Close()
+	if got := pageText(reopened); got != "heading:Boundary Title\nparagraph:Three new words" {
+		t.Fatalf("reopened page after ed.Changed save = %q", got)
 	}
 }

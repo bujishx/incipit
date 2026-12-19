@@ -29,6 +29,7 @@ func picture(t *testing.T, width, height int, shade uint8) []byte {
 }
 
 func TestAPictureIsKeptOnceUnderItsHash(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	defer store.Close()
 	data := picture(t, 3, 2, 10)
@@ -59,6 +60,7 @@ func TestAPictureIsKeptOnceUnderItsHash(t *testing.T) {
 }
 
 func TestATIFFIsKeptAsAPNG(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	defer store.Close()
 	var encoded bytes.Buffer
@@ -84,6 +86,7 @@ func TestATIFFIsKeptAsAPNG(t *testing.T) {
 // What a crash leaves, a half-written file and a whole one whose row was
 // never written, is swept at the next launch; a picture with its row stays.
 func TestFilesWithoutARowAreSweptAtTheNextLaunch(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store := openStore(t, root)
 	kept, err := store.AddMedia(picture(t, 2, 2, 1), "")
@@ -121,6 +124,7 @@ func TestFilesWithoutARowAreSweptAtTheNextLaunch(t *testing.T) {
 // A picture goes out as it came, under the name it came with or one of its
 // type, and to the clipboard as a PNG.
 func TestAPictureGoesOutAsAFileOrAPNG(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	var encoded bytes.Buffer
 	if err := jpeg.Encode(&encoded, image.NewGray(image.Rect(0, 0, 3, 2)), nil); err != nil {
@@ -251,6 +255,7 @@ func makeOrientedTIFF(t *testing.T, width, height, orientation int) []byte {
 }
 
 func TestAddMediaAndPNGHonorEXIFOrientation(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	defer store.Close()
 

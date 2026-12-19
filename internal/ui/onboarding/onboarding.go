@@ -11,6 +11,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
@@ -19,7 +20,10 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/kit/pane"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // Result is what the walkthrough set up: the notebook's folder, and the
@@ -90,6 +94,9 @@ type State struct {
 	// defaultRoot is where the notebook goes unless another folder is
 	// chosen, root the folder chosen.
 	defaultRoot, root string
+	holdsRoot         string
+	holdsSet          bool
+	holds             bool
 	// values are the settings as chosen so far, which the previews and
 	// the window show; changes the choices made, by what each sets.
 	values  appsettings.State
@@ -99,9 +106,7 @@ type State struct {
 	turned   time.Time
 	started  time.Time
 	failure  string
-	// clock is the time of the frame last drawn, which actions turn by.
-	clock  time.Time
-	colors theme.Transition
+	colors   theme.Transition
 	// mark is the brand's, as rasterized.
 	mark   components.BrandMark
 	placed bool
@@ -114,7 +119,9 @@ type State struct {
 	finishing   bool
 	// trial is the field's card the menus are tried on, made as the Mac's
 	// page first shows.
-	trial *shell.Trial
+	trial    *shell.Trial
+	rev      atomic.Pointer[ui.State[uint64]]
+	needAnim bool
 }
 
 // New starts the walkthrough with the notebook in defaultRoot.
@@ -154,7 +161,7 @@ func (s *State) counted() []page {
 func (s *State) index(p page) int { return max(0, slices.Index(s.pages(), p)) }
 
 // turn shows the page step pages on, back for a negative step.
-func (s *State) turn(step int, now time.Time) {
+func (s *State) turn(step int) {
 	if s.finishing {
 		return
 	}
@@ -163,11 +170,14 @@ func (s *State) turn(step int, now time.Time) {
 	if pages[next] == s.at {
 		return
 	}
-	s.from, s.at, s.turned, s.failure = s.at, pages[next], now, ""
+	// Reset turned so View anchors the transition on the first frame built after turning
+	// rather than inheriting a stale idle clock timestamp.
+	s.from, s.at, s.turned, s.failure = s.at, pages[next], time.Time{}, ""
+	s.bump()
 }
 
 // next goes on, or finishes from the last page.
-func (s *State) next(now time.Time) {
+func (s *State) next() {
 	if s.finishing {
 		return
 	}
@@ -175,7 +185,7 @@ func (s *State) next(now time.Time) {
 		s.finish()
 		return
 	}
-	s.turn(1, now)
+	s.turn(1)
 }
 
 // runFinish runs FinishAsync (if set) or Finish, holding s.finishing true
@@ -185,11 +195,13 @@ func (s *State) runFinish(result Result, onErr func(error)) {
 		return
 	}
 	s.finishing = true
+	s.bump()
 	done := func(err error) {
 		s.finishing = false
 		if err != nil && onErr != nil {
 			onErr(err)
 		}
+		s.bump()
 	}
 	if s.Host.FinishAsync != nil {
 		s.Host.FinishAsync(result, done)
@@ -217,6 +229,7 @@ func (s *State) choose(change appsettings.Change) {
 	if change.Kind == appsettings.ChangeAppearance && change.Appearance.Kind == appsettings.SetTheme && s.Host.Appearance != nil {
 		s.Host.Appearance(appsettings.ThemeChoice(change.Appearance.Theme))
 	}
+	s.bump()
 }
 
 // changeIdentity names what a change sets, whatever it sets it to.
@@ -236,6 +249,20 @@ func (s *State) chooseRoot(root string) {
 		return
 	}
 	s.root, s.failure = filepath.Clean(root), ""
+	s.holdsSet = false
+	s.bump()
+}
+
+func (s *State) holdsNotebook() bool {
+	if s.Host.Holds == nil {
+		return false
+	}
+	if !s.holdsSet || s.holdsRoot != s.root {
+		s.holdsRoot = s.root
+		s.holds = s.Host.Holds(s.root)
+		s.holdsSet = true
+	}
+	return s.holds
 }
 
 // option is the value of a policy option as chosen so far.
@@ -304,14 +331,39 @@ func proseFamily(style fonts.Style) string {
 	return theme.ProseFontFamily
 }
 
+func (s *State) stateRev() *ui.State[uint64] {
+	if st := s.rev.Load(); st != nil {
+		return st
+	}
+	st := ui.NewState(uint64(0))
+	if s.rev.CompareAndSwap(nil, st) {
+		return st
+	}
+	return s.rev.Load()
+}
+
+func (s *State) bump() {
+	if s == nil {
+		return
+	}
+	if st := s.rev.Load(); st != nil {
+		st.Touch()
+	}
+}
+
 // View draws the walkthrough: the page on the window's ground, the way on
 // at its foot. Anywhere nothing answers the pointer, it moves the window.
-func (s *State) View(c *ui.Context) {
-	now := c.Now()
-	s.clock = now
+func (s *State) View(c *ui.Ctx) {
+	s.stateRev().Get(c)
+	s.needAnim = false
+	now := time.Unix(0, 0).Add(c.Now())
 	if s.started.IsZero() {
-		s.started, s.turned = now, now
+		s.started = now
 	}
+	if s.turned.IsZero() {
+		s.turned = now
+	}
+	colorNow := s.colors.FrameNow(c)
 	settings := s.settings()
 	target := settings.Semantic()
 	animate := components.MotionEnabled(c, true)
@@ -319,39 +371,91 @@ func (s *State) View(c *ui.Context) {
 		s.colors.Jump(target)
 		s.placed = true
 	} else {
-		s.colors.Retarget(target, now)
+		s.colors.Retarget(target, colorNow)
 	}
-	semantic, changing := s.colors.At(settings, now)
+	semantic, changing := s.colors.At(settings, colorNow)
 	if changing {
-		c.AnimationFrame()
+		s.needAnim = true
 	}
-	c.SetTheme(settings.MyGoThemeFor(semantic))
-	components.Menus(c, semantic, settings.DrawnMenus)
-	m := newMetrics(c)
 
-	root := ui.Box(c).Key("onboarding").WidthPercent(100).HeightPercent(100).Clip().
-		Background(semantic.Surface.Background).DragWindow()
-	root.Children(func() {
-		// The page stands in a measure of its own, centered, however wide
-		// the window: room around it, never stretched thin.
-		ui.Column(c).WidthPercent(100).HeightPercent(100).Padding(m.top, m.pad, m.pad, m.pad).AlignItems(ui.Center).Children(func() {
-			page := ui.Column(c).Key("page").WidthPercent(100).MaxWidth(m.measure).Grow(1).MinHeight(0)
-			// The way on comes up as the first page counted shows, and goes
-			// back to the cover.
-			foot := float32(0)
-			if s.at != pageWelcome && s.at != pageLost {
-				foot = 1
-			}
-			if animate {
-				foot = components.Follow(page, "foot", foot, components.MotionPanel)
-			}
-			page.Children(func() {
-				body := ui.Column(c).Key(int(s.at)).WidthPercent(100).Grow(1).MinHeight(0).Justify(ui.Center)
-				body.Children(func() { s.pageView(c, semantic, m, animate, now) })
-				s.foot(c, semantic, m, animate, foot)
+	theme.Provide(c, settings, semantic, func() {
+		components.Menus(c, semantic, settings.DrawnMenus, func() {
+			m := newMetrics(c)
+			root := ui.Box(c).Fill().Clip(ui.ClipRect).
+				Bg(semantic.Surface.Background).DragWindow().
+				CaptureShortcuts(true).
+				OnKeyDown(func(ev *ui.InputEvent) {
+					if ev == nil || c.FocusTakesText() || s.finishing {
+						return
+					}
+					if ev.Mods&(input.ModCtrl|input.ModAlt|input.ModShift|input.ModSuper) != 0 {
+						return
+					}
+					switch ev.Key {
+					case input.KeyEscape:
+						if s.at != pageWelcome && s.at != pageLost {
+							s.turn(-1)
+							ev.StopPropagation()
+						}
+					case input.KeyEnter:
+						if s.at == pageLost {
+							s.lookAgain()
+						} else {
+							s.next()
+						}
+						ev.StopPropagation()
+					}
+				})
+			root.Body(func() {
+				// The page stands in a measure of its own, centered, however wide
+				// the window: room around it, never stretched thin.
+				ui.Col(c).Fill().Pad(ui.Edge{Top: m.top, Right: m.pad, Bottom: m.pad, Left: m.pad}).
+					Align(ui.AlignStart, ui.AlignCenter).Body(func() {
+					page := ui.Col(c).W(ui.Pct(1)).MaxW(ui.Px(m.measure)).H(ui.Flex(1)).MinH(ui.Px(0))
+					// The way on comes up as the first page counted shows, and goes
+					// back to the cover.
+					foot := float32(0)
+					if s.at != pageWelcome && s.at != pageLost {
+						foot = 1
+					}
+					foot = components.Follow(c, "foot", foot, components.MotionPanel, animate)
+					page.Body(func() {
+						bodyH := ui.Use(c, func() *ui.State[float32] { return ui.NewState[float32](0) })
+						ui.Key(c, s.at, func() {
+							pane.ScrollArea(c, nil, func(c *ui.Ctx) {
+								content := ui.Col(c).W(ui.Pct(1)).Justify(ui.AlignCenter)
+								if h := bodyH.Get(c); h > 0 {
+									content.MinH(ui.Px(h))
+								}
+								content.Body(func() { s.pageView(c, semantic, m, animate, now) })
+							}, pane.ScrollAreaOpts{
+								Axes: ui.ScrollVertical,
+								Scrollbar: pane.ScrollbarStyle{
+									Enabled:        true,
+									ThumbColor:     semantic.Scrollbar.Thumb,
+									HoverColor:     semantic.Scrollbar.ThumbHover,
+									Thickness:      6,
+									HoverThickness: 8,
+									Inset:          2,
+									AutoHide:       true,
+								},
+							}).W(ui.Pct(1)).H(ui.Flex(1)).MinH(ui.Px(0)).
+								OnLayout(func(b, _ geom.RectF) {
+									h := float32(b.H)
+									if max(h-bodyH.Peek(), bodyH.Peek()-h) > 0.5 {
+										bodyH.Set(h)
+									}
+								})
+						})
+						s.foot(c, semantic, m, animate, foot)
+					})
+				})
 			})
 		})
 	})
+	if s.needAnim {
+		c.RequestFrame()
+	}
 }
 
 // entering is how far an element of the page shown has come in, from 0
@@ -367,15 +471,15 @@ func (s *State) entering(now time.Time, order int, animate bool) float32 {
 
 // enter has el come in at order: rising and clearing as it arrives, from
 // the side the page turned from.
-func (s *State) enter(c *ui.Context, el ui.Element, order int, animate bool) ui.Element {
-	k := s.entering(c.Now(), order, animate)
+func (s *State) enter(c *ui.Ctx, el ui.Handle, order int, animate bool) ui.Handle {
+	k := s.entering(time.Unix(0, 0).Add(c.Now()), order, animate)
 	if k < 1 {
-		c.AnimationFrame()
+		s.needAnim = true
 		dir := float32(1)
 		if s.index(s.at) < s.index(s.from) {
 			dir = -1
 		}
-		el.Opacity(k).Translate(dir*16*(1-k), 0)
+		el.Opacity(max(k, 0.002)).TranslateX(dir * 16 * (1 - k))
 	}
 	return el
 }

@@ -8,6 +8,7 @@ import (
 // A long list's rail holds a stop for each divider; pressed, a stop
 // brings its divider to the list's top.
 func TestTheRailTakesTheListToADivider(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	library.extraSheets = 40
 	state.toggleList()
@@ -33,6 +34,7 @@ func TestTheRailTakesTheListToADivider(t *testing.T) {
 // An open sheet with at least two headings shows an outline rail on its left
 // edge; clicking a tick invokes GoToOutline with that heading's node ID.
 func TestThePageOutlineRailJumpsToClickedHeading(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onDesk(t)
 	var jumped []uint64
 	state.GoToOutline = func(node uint64) { jumped = append(jumped, node) }

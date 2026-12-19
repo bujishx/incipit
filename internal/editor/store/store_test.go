@@ -35,6 +35,7 @@ func sample(t *testing.T) *doc.Snapshot {
 }
 
 func TestRowsRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := sample(t)
 	rows := Rows(s)
 	if len(rows) != 6 { // page, paragraph, heading, paragraph, list, item
@@ -57,6 +58,7 @@ func TestRowsRoundTrip(t *testing.T) {
 }
 
 func TestUnknownFieldsArePreserved(t *testing.T) {
+	t.Parallel()
 	a := doc.MakeAttrs(doc.Field{Num: profile.FieldLevel, Value: doc.Int(3)}, doc.Field{Num: 40, Value: doc.Text("future")})
 	enc := EncodeAttrs(a)
 	dec, err := DecodeAttrs(enc, func(n uint16) bool { return n == profile.FieldLevel })
@@ -72,6 +74,7 @@ func TestUnknownFieldsArePreserved(t *testing.T) {
 }
 
 func TestSaveIsAPointerDiff(t *testing.T) {
+	t.Parallel()
 	s := sample(t)
 	para := s.Root().Slot(0).Child(2)
 	tx := s.Begin(doc.Origin{Class: doc.OriginTyping})
@@ -99,6 +102,7 @@ func TestSaveIsAPointerDiff(t *testing.T) {
 // would leave the disk holding another page: a row the diff loses, a row
 // it leaves behind, a row it writes otherwise.
 func TestVerifyRefusesASaveThatLoadsAsAnotherPage(t *testing.T) {
+	t.Parallel()
 	prev := sample(t)
 	list := prev.Root().Slot(0).Child(3)
 	tx := prev.Begin(doc.Origin{Class: doc.OriginCommand})
@@ -131,6 +135,7 @@ func TestVerifyRefusesASaveThatLoadsAsAnotherPage(t *testing.T) {
 }
 
 func TestACorruptCountIsRefusedNotAllocated(t *testing.T) {
+	t.Parallel()
 	s := sample(t)
 	rows := Rows(s)
 	huge := binary.AppendUvarint(nil, 1<<40)
@@ -148,6 +153,7 @@ func TestACorruptCountIsRefusedNotAllocated(t *testing.T) {
 }
 
 func TestMarkUnknownAttrsDecodeAsRawAndSchemaIDsStayStable(t *testing.T) {
+	t.Parallel()
 	// Verify every persisted NodeKind and MarkKind ID remains exact.
 	wantNodes := map[string]doc.Kind{
 		"Page": 1, "Paragraph": 2, "Heading": 3, "Quote": 4, "List": 5, "Item": 6,

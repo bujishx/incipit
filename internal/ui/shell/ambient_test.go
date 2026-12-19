@@ -7,7 +7,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // quietCard is an ambient card for the tests, shown as on says.
@@ -22,11 +22,11 @@ func (q quietCard) card(*State) cardKind { return q }
 func (quietCard) rows() []string         { return nil }
 func (quietCard) ground() bool           { return true }
 func (quietCard) drawsLive(*State) bool  { return false }
-func (quietCard) shape(_ *State, _ *ui.Context, m blockMetrics) shape {
+func (quietCard) shape(_ *State, _ *ui.Ctx, m blockMetrics) shape {
 	return shape{size: stageSize{W: m.col + 2*m.pad, H: m.head + 2*m.pad}}
 }
-func (q quietCard) view(_ *State, c *ui.Context, semantic theme.Theme, box ui.Element, _ stageFrame, _ shape, _ bool, m blockMetrics, _ bool) {
-	box.Children(func() { cardHead(c, semantic, "", q.name, m) })
+func (q quietCard) view(_ *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, _ stageFrame, _ shape, _ bool, m blockMetrics, _ bool) {
+	box.Body(func() { cardHead(c, semantic, "", q.name, m) })
 }
 
 // Ambient cards answer only an empty query, after everything else, never
@@ -69,11 +69,12 @@ func ambientShown(state *State) []string {
 // A notebook with nothing written says how to begin, with New Sheet's
 // key, and stops once a word is written.
 func TestANewNotebookSaysHowToBegin(t *testing.T) {
+	t.Parallel()
 	state, library := libraryState()
 	library.unwritten = true
 	state.Commands = func() []Command { return []Command{{ID: "page.new", Label: "New Sheet", Keys: []string{"⌘", "N"}}} }
 	state.ShowField()
-	tester := ui.NewTester(state.View, 1260, 850)
+	tester := newShellTester(t, state.View, 1260, 850)
 	settle(tester)
 	if got := ambientShown(state); !slices.Equal(got, []string{"first-run"}) {
 		t.Fatalf("A notebook with nothing written should say how to begin: %v.", got)
@@ -93,6 +94,7 @@ func TestANewNotebookSaysHowToBegin(t *testing.T) {
 // A search that finds nothing says so under the pill, and Clear Search
 // on its card goes home.
 func TestNothingFoundOffersClearSearch(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	library.order = func(string) []string { return nil }
 	state.SetFieldQuery("qqqqzzzz")

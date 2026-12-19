@@ -8,7 +8,7 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // editorSection draws the policy id as a card. A policy is a
@@ -16,7 +16,7 @@ import (
 // policy and its switch; its story plays beneath, and the tweaks nest
 // under that, each with the keys it answers to, folding away while the
 // policy is off. Searched, the card shows what the query finds in it.
-func (s *State) editorSection(c *ui.Context, semantic theme.Theme, id, query string) {
+func (s *State) editorSection(c *ui.Ctx, semantic theme.Theme, id, query string) {
 	for _, card := range s.Data.Policies {
 		if card.ID != id {
 			continue
@@ -59,7 +59,7 @@ func matchingShortcuts(shortcuts []appsettings.Shortcut, query string) []appsett
 }
 
 func (s *State) policyCard(
-	c *ui.Context,
+	c *ui.Ctx,
 	semantic theme.Theme,
 	card appsettings.Policy,
 	options []appsettings.Option,
@@ -84,18 +84,23 @@ func (s *State) policyCard(
 // policyHeader is the card's first line: the policy and its master switch.
 // Its description names the policy's keys live; one pressed records there,
 // under the header, which stays open while the policy is off.
-func (s *State) policyHeader(c *ui.Context, semantic theme.Theme, card appsettings.Policy, optionCount int) {
+func (s *State) policyHeader(c *ui.Ctx, semantic theme.Theme, card appsettings.Policy, optionCount int) {
 	scale := s.Theme.UIFontSize
 	inset := theme.Space16.DIPs(scale)
 	host := "policy-" + card.ID
 	defer s.recorder(c, semantic, host, inset)
-	ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).
+	ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).
 		Gap(theme.Space16.DIPs(scale)).
-		Padding(theme.Space16.DIPs(scale), inset, theme.Space16.DIPs(scale), inset).
-		Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space02.DIPs(scale)).Children(func() {
-				components.Label(c, card.Title, theme.TextDefault, semantic.Text.Heading).
-					FontWeight(600)
+		Pad(ui.PadTRBL(theme.Space16.DIPs(scale), inset, theme.Space16.DIPs(scale), inset)).
+		Body(func() {
+			ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
+				pt := theme.TextDefault.Size(scale)
+				ui.Text(c, card.Title, ui.TextStyle{
+					Family:     theme.UIFontFamily,
+					Size:       pt,
+					LineHeight: theme.TextDefault.LineHeight(scale) / max(pt, 1),
+					Weight:     600,
+				}).Fg(semantic.Text.Heading)
 				if card.Description != "" {
 					s.phrase(c, semantic, host, card.Description, theme.TextSmall, semantic.Text.Muted)
 				}
@@ -119,7 +124,7 @@ func (s *State) policyHeader(c *ui.Context, semantic theme.Theme, card appsettin
 // the engine typing under the person's own options, centered as it grows.
 // A policy that is off still shows its story, dimmed, as what turning it
 // on would do.
-func (s *State) policyShowcase(c *ui.Context, semantic theme.Theme, card appsettings.Policy) {
+func (s *State) policyShowcase(c *ui.Ctx, semantic theme.Theme, card appsettings.Policy) {
 	if card.Showcase == nil {
 		return
 	}
@@ -129,7 +134,7 @@ func (s *State) policyShowcase(c *ui.Context, semantic theme.Theme, card appsett
 	if s.Theme.ProseFamily != "" {
 		prose.Family = s.Theme.ProseFamily
 	}
-	ui.Row(c).WidthPercent(100).Padding(0, inset, inset, inset).Children(func() {
+	ui.Row(c).W(ui.Pct(1)).Pad(ui.PadTRBL(0, inset, inset, inset)).Body(func() {
 		ShowcaseStage{
 			Key:     "showcase-" + card.ID,
 			Script:  *card.Showcase,
@@ -151,7 +156,7 @@ func (s *State) policyShowcase(c *ui.Context, semantic theme.Theme, card appsett
 // is checked and stored exactly as one recorded there. They fold away while
 // the policy is off: the fold animates the measured height and fades with it.
 func (s *State) policyOptions(
-	c *ui.Context,
+	c *ui.Ctx,
 	semantic theme.Theme,
 	title string,
 	options []appsettings.Option,
@@ -162,7 +167,7 @@ func (s *State) policyOptions(
 ) {
 	indent := float32(0)
 	components.Fold{Key: "settings-options-" + title, Open: open, Animate: animate}.View(c, func() {
-		ui.Row(c).WidthPercent(100).PaddingStart(theme.Space16.DIPs(scale)).Children(func() {
+		ui.Row(c).W(ui.Pct(1)).PadStart(theme.Space16.DIPs(scale)).Body(func() {
 			components.HorizontalDivider(c, semantic, components.VariantDivider)
 		})
 		for index, option := range options {
@@ -191,7 +196,7 @@ func (s *State) policyOptions(
 
 // optionControl is an option's control by its kind: a switch, a choice of
 // segments or a stepped number.
-func (s *State) optionControl(c *ui.Context, semantic theme.Theme, option appsettings.Option, label string, animate bool) {
+func (s *State) optionControl(c *ui.Ctx, semantic theme.Theme, option appsettings.Option, label string, animate bool) {
 	key := "option-control-" + option.Key
 	switch option.Kind {
 	case policy.OptionBool:

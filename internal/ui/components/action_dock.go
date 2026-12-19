@@ -1,130 +1,258 @@
 package components
 
 import (
+	"slices"
+	"strconv"
+
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/kit/focus"
+	"ekesti.dev/etch/kit/nav"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
-// ActionGroup is one group of a dock's actions. Key names it among the
-// dock's groups, so a group that comes or goes is known as itself, not by
-// its place.
 type ActionGroup struct {
 	Key     string
 	Label   string
 	Actions []func()
+	// Render, when set, draws the group's actions with the current frame's
+	// context so exiting groups can keep rendering while fading out.
+	Render func(*ui.Ctx)
 }
 
-// ActionDock is the floating source-material boundary around grouped
-// actions. A group that comes or goes opens or closes up in the dock, its
-// divider with it, the groups beside it moving over and the dock growing
-// or shrinking about them, so it reads as one that changes, not one
-// swapped for another.
-//
-// Room is how wide it may be. It keeps to one line, and wraps only when
-// that line no longer fits the room: laid out on its way between two
-// widths, it would otherwise wrap its last group onto a second line.
 type ActionDock struct {
 	Key     string
 	Label   string
 	Groups  []ActionGroup
 	Room    float32
 	Animate bool
-	// Joined puts dividers directly between groups. Each group supplies
-	// its own horizontal padding, as a title beside a square close button.
-	Joined bool
-	// Bare is how far its pill gives way, from none of it to all: its
-	// room about its buttons and its edge going, its corners closing in to
-	// theirs, its buttons standing on its ground alone, as tall as they.
-	Bare float32
-	// Move animates where it stands as well, as it goes from one place to
-	// another, on the motion of its width. It is for a move made at once:
-	// one where its holder moves frame by frame would trail it.
-	Move bool
+	Joined  bool
+	Bare    float32
+	Move    bool
 }
 
-func (d ActionDock) View(c *ui.Context, semantic theme.Theme) ui.Element {
+type dockPrevGroup struct {
+	group      ActionGroup
+	hasDivider bool
+	absX, absY float32
+	measured   bool
+	enterFrom  float32
+}
+
+type dockExitGroup struct {
+	key        string
+	group      ActionGroup
+	hasDivider bool
+	x, y       float32
+}
+
+type actionDockState struct {
+	initialized  bool
+	lineW        float32
+	dockX, dockY float32
+	dockMeasured bool
+	wrapped      bool
+	prev         map[string]*dockPrevGroup
+	exiting      []dockExitGroup
+}
+
+func actionGroupKey(g ActionGroup, index int) string {
+	if g.Key != "" {
+		return g.Key
+	}
+	if g.Label != "" {
+		return g.Label
+	}
+	return "#" + strconv.Itoa(index)
+}
+
+func renderActionGroupBody(c *ui.Ctx, present bool, g ActionGroup) {
+	if g.Render != nil {
+		g.Render(c)
+		return
+	}
+	if !present {
+		return
+	}
+	for _, action := range g.Actions {
+		action()
+	}
+}
+
+func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	scale := UIFontSize(c)
 	metrics := theme.DefaultControls.Scaled(scale)
 	gap := theme.Space06.DIPs(scale)
 	if d.Joined {
 		gap = 0
 	}
-	// Its corners keep round about its buttons' as its room about them.
 	room := theme.Space04.DIPs(scale)
 	keeps := 1 - max(0, min(d.Bare, 1))
 	pad := room * keeps
-	dock := ui.Row(c).Key(d.Key).Role(ui.RoleToolbar).Label(d.Label).
-		AlignItems(ui.Center).Justify(ui.Start).Clip().
-		Padding(pad).
-		KeepFocus().FocusGroup(ui.Horizontal).
-		Radius(metrics.DockRadius-(room-pad)).Border(keeps, semantic.Border.Variant.Alpha(keeps)).
-		Background(semantic.Surface.Panel).Transition(dockTransition(d.Animate, d.Move))
-	// How wide its one line was when last laid out on one line.
-	line := ui.Local(dock, "line", func() float32 { return 0 })
-	wrapped := ui.Local(dock, "wrapped", func() bool { return false })
-	if b := dock.LayoutBounds(); !*wrapped && b.W > 0 {
-		*line = b.W
+
+	dockSpring := Settle(MotionScene).ForDIP()
+	if !d.Animate {
+		dockSpring = ui.SpringSpec{Instant: true}
 	}
-	*wrapped = d.Room > 0 && *line > d.Room
-	if *wrapped {
-		dock.MaxWidthPercent(100).Wrap().Justify(ui.Center)
-	}
-	return dock.Children(func() {
-		for index, group := range d.Groups {
-			label := group.Label
-			if label == "" {
-				label = d.Label
-			}
-			// The room before a group, and its divider, are the group's,
-			// so they close up with it.
-			row := ui.Row(c).Key("group-" + group.Key).Shrink(0).AlignItems(ui.Center).Gap(gap).
-				Transition(groupTransition(d.Animate))
-			if index > 0 {
-				row.PaddingStart(gap)
-			}
-			row.Children(func() {
-				if index > 0 {
-					VerticalDivider(c, semantic)
-				}
-				ui.Row(c).Role(ui.RoleGroup).Label(label).
-					AlignItems(ui.Center).Gap(theme.Space02.DIPs(scale)).
-					Children(func() {
-						for _, action := range group.Actions {
-							action()
-						}
-					})
-			})
+
+	var st *actionDockState
+	var dock ui.Handle
+	ui.Key(c, d.Key, func() {
+		exitRev := ui.UseState(c, uint64(0))
+		_ = exitRev.Get(c)
+		st = ui.Use(c, func() *actionDockState {
+			return &actionDockState{prev: map[string]*dockPrevGroup{}}
+		})
+		st.wrapped = d.Room > 0 && st.lineW > d.Room
+
+		curKeys := make(map[string]bool, len(d.Groups))
+		for i, g := range d.Groups {
+			curKeys[actionGroupKey(g, i)] = true
 		}
+
+		// Move disappeared groups into exiting overlays (preserving their last relative position)
+		// and drop any exiting group that re-entered.
+		if !d.Animate || !st.initialized {
+			st.exiting = st.exiting[:0]
+		} else {
+			kept := st.exiting[:0]
+			for _, ex := range st.exiting {
+				if !curKeys[ex.key] {
+					kept = append(kept, ex)
+				}
+			}
+			st.exiting = kept
+			for k, pg := range st.prev {
+				if !curKeys[k] && pg.measured && st.dockMeasured && pg.group.Render != nil && !slices.ContainsFunc(st.exiting, func(e dockExitGroup) bool { return e.key == k }) {
+					st.exiting = append(st.exiting, dockExitGroup{
+						key: k, group: pg.group, hasDivider: pg.hasDivider,
+						x: pg.absX - st.dockX, y: pg.absY - st.dockY,
+					})
+				}
+			}
+		}
+
+		nextPrev := make(map[string]*dockPrevGroup, len(d.Groups))
+		for i, g := range d.Groups {
+			k := actionGroupKey(g, i)
+			if pg, ok := st.prev[k]; ok {
+				pg.group, pg.hasDivider = g, i > 0
+				nextPrev[k] = pg
+			} else {
+				enterFrom := float32(1)
+				if st.initialized && d.Animate {
+					enterFrom = 0
+				}
+				nextPrev[k] = &dockPrevGroup{group: g, hasDivider: i > 0, enterFrom: enterFrom}
+			}
+		}
+		st.prev = nextPrev
+		st.initialized = true
+
+		dock = nav.Toolbar(c, func(tb *nav.ToolbarScope) {
+			ui.Provide(c, toolbarScopeKey, tb, func() {
+				for idx, g := range d.Groups {
+					index, group := idx, g
+					key := actionGroupKey(group, index)
+					pg := st.prev[key]
+					label := group.Label
+					if label == "" {
+						label = d.Label
+					}
+					ui.Key(c, "group-"+key, func() {
+						row := ui.Row(c).
+							Shrink(0).
+							Align(ui.AlignStart, ui.AlignCenter).
+							Gap(gap).
+							LayoutTransition(ui.LayoutTransitionOpts{Position: true, Spring: dockSpring}).
+							OnLayout(func(bounds, _ geom.RectF) {
+								pg.absX, pg.absY, pg.measured = float32(bounds.X), float32(bounds.Y), true
+							})
+						if index > 0 {
+							row = row.PadStart(gap)
+						}
+						if d.Animate && pg.enterFrom < 1 {
+							p := ui.Spring(c, 1, Settle(MotionScene), pg.enterFrom)
+							op := p.Clamp(c, 0, 1)
+							row = row.BindOpacity(op).BindScale(ui.Lerp(c, 0.8, 1.0, op))
+						}
+						row.Body(func() {
+							if index > 0 {
+								VerticalDivider(c, semantic)
+							}
+							ui.Row(c).
+								Access(ui.Access{Role: input.RoleGroup, Label: label}).
+								Shrink(0).
+								Align(ui.AlignStart, ui.AlignCenter).
+								Gap(theme.Space02.DIPs(scale)).
+								Body(func() {
+									renderActionGroupBody(c, true, group)
+								})
+						})
+					})
+				}
+
+				// Exiting groups float in place without occupying layout space so the dock pill
+				// and surviving siblings glide cleanly via L1 LayoutTransition without any jump.
+				for _, ex := range st.exiting {
+					ex := ex
+					ui.Key(c, "exit-"+ex.key, func() {
+						p := ui.Spring(c, 0, Glide(MotionNormal), 1)
+						ui.OnSettle(c, p, func() {
+							st.exiting = slices.DeleteFunc(st.exiting, func(e dockExitGroup) bool { return e.key == ex.key })
+							exitRev.Set(exitRev.Peek() + 1)
+						})
+						row := ui.Row(c).
+							Float().
+							Pos(ex.x, ex.y).
+							PassThrough().
+							Shrink(0).
+							Align(ui.AlignStart, ui.AlignCenter).
+							Gap(gap).
+							BindOpacity(p).
+							BindScale(ui.Lerp(c, 0.8, 1.0, p))
+						if ex.hasDivider {
+							row = row.PadStart(gap)
+						}
+						row.Body(func() {
+							ui.Provide(c, toolbarScopeKey, nil, func() {
+								if ex.hasDivider {
+									VerticalDivider(c, semantic)
+								}
+								ui.Row(c).
+									Shrink(0).
+									Align(ui.AlignStart, ui.AlignCenter).
+									Gap(theme.Space02.DIPs(scale)).
+									Body(func() {
+										renderActionGroupBody(c, false, ex.group)
+									})
+							})
+						})
+					})
+				}
+			})
+		}, nav.ToolbarOpts{
+			Label:       d.Label,
+			Orientation: focus.Horizontal,
+		}).
+			Align(ui.AlignStart, ui.AlignCenter).
+			Clip(ui.ClipRounded).
+			PadAll(pad).
+			Radius(metrics.DockRadius - (room - pad)).
+			Border(ui.Border{Width: keeps, Color: semantic.Border.Variant.ScaleAlpha(keeps)}).
+			Bg(semantic.Surface.Panel).
+			LayoutTransition(ui.LayoutTransitionOpts{Position: d.Move, Size: true, Spring: dockSpring}).
+			OnLayout(func(bounds, _ geom.RectF) {
+				st.dockX, st.dockY, st.dockMeasured = float32(bounds.X), float32(bounds.Y), true
+				if !st.wrapped && bounds.W > 0 {
+					st.lineW = float32(bounds.W)
+				}
+			})
 	})
-}
 
-// groupTransition opens a dock's group in from nothing across, its
-// actions growing in, and closes it the same way, the groups after it
-// moving over as the dock grows or shrinks about them (dockTransition).
-func groupTransition(animate bool) ui.ElementTransition {
-	if !animate {
-		return ui.ElementTransition{Duration: 1}
+	if st.wrapped {
+		dock = dock.MaxW(ui.Pct(1))
 	}
-	gone := &ui.Motion{Opacity: 0, Scale: 0.8, Collapse: true}
-	spring := Settle(MotionScene)
-	return ui.ElementTransition{Animation: &spring, Position: true, Colors: true, Enter: gone, Exit: gone}
-}
-
-// dockTransition grows and shrinks the dock about its groups as they come
-// and go, on their motion, its content showing as far as it has grown:
-// MyGo collapses a group alone, its parent laid out at once at its new
-// size. With move it goes to its new place on the same motion, so a dock
-// held by its middle stays about it. The dock pops in and out where it
-// stands. Where it stands is its holder's to move: a transition of its
-// place would trail behind every move of what holds it.
-func dockTransition(animate, move bool) ui.ElementTransition {
-	if !animate {
-		return ui.ElementTransition{Duration: 1}
-	}
-	pop := &ui.Motion{Scale: 0.9, Opacity: 0}
-	spring := Settle(MotionScene)
-	return ui.ElementTransition{
-		Animation: &spring, Position: move, Size: true, Colors: true,
-		Enter: pop, Exit: pop,
-	}
+	return dock
 }

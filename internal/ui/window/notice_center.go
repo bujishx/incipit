@@ -6,7 +6,10 @@ package window
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"ekesti.dev/etch/ui"
 )
 
 // NoticeKind is what a notice tells: news, a success, a warning or a failure.
@@ -74,6 +77,41 @@ type NoticeCenter struct {
 	mu      sync.Mutex
 	pending []noticeChange
 	wake    func()
+	rev     atomic.Pointer[ui.State[uint64]]
+
+	entries []noticeEntry
+	lastNow time.Time
+	hovered bool
+	seq     uint64
+}
+
+func (n *NoticeCenter) stateRev() *ui.State[uint64] {
+	if st := n.rev.Load(); st != nil {
+		return st
+	}
+	st := ui.NewState(uint64(0))
+	if n.rev.CompareAndSwap(nil, st) {
+		return st
+	}
+	return n.rev.Load()
+}
+
+func (n *NoticeCenter) bump() {
+	if n == nil {
+		return
+	}
+	if st := n.rev.Load(); st != nil {
+		st.Touch()
+	}
+}
+
+type noticeEntry struct {
+	id      string
+	seq     uint64
+	notice  Notice
+	elapsed time.Duration
+	exiting bool
+	exitAt  time.Time
 }
 
 // change is a notice to show, or with only dismiss, the ID of one to
@@ -85,7 +123,7 @@ type noticeChange struct {
 
 // SetWake has the center call wake when a notice is posted or dismissed,
 // for the window to show it: wake is called from the goroutine that
-// posted, as mygo.Window.Invalidate may be.
+// posted, as etch.Window.Invalidate may be.
 func (n *NoticeCenter) SetWake(wake func()) {
 	n.mu.Lock()
 	n.wake = wake
@@ -120,6 +158,7 @@ func (n *NoticeCenter) push(next noticeChange) {
 	n.pending = append(n.pending, next)
 	wake := n.wake
 	n.mu.Unlock()
+	n.bump()
 	if wake != nil {
 		wake()
 	}
@@ -132,4 +171,35 @@ func (n *NoticeCenter) take() []noticeChange {
 	pending := n.pending
 	n.pending = nil
 	return pending
+}
+
+func (n *NoticeCenter) setHovered(hovered bool) {
+	n.mu.Lock()
+	n.hovered = hovered
+	n.mu.Unlock()
+}
+
+func (n *NoticeCenter) closeNow(id string, animate bool, now time.Time) {
+	n.mu.Lock()
+	n.dismissLocked(id, animate, now)
+	n.mu.Unlock()
+}
+
+func (n *NoticeCenter) dismissLocked(id string, animate bool, now time.Time) {
+	if !animate {
+		out := n.entries[:0]
+		for _, e := range n.entries {
+			if e.id != id {
+				out = append(out, e)
+			}
+		}
+		n.entries = out
+		return
+	}
+	for i := range n.entries {
+		if n.entries[i].id == id && !n.entries[i].exiting {
+			n.entries[i].exiting = true
+			n.entries[i].exitAt = now
+		}
+	}
 }

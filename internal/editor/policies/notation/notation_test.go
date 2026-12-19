@@ -75,6 +75,7 @@ func (p *page) marker() string {
 }
 
 func TestTypedGlyphsToggleATaskBox(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- [ ] ")
 	if got := p.marker(); got != "- [ ] " {
@@ -98,6 +99,7 @@ func TestTypedGlyphsToggleATaskBox(t *testing.T) {
 }
 
 func TestTaskCommandTogglesTheItemAtTheCaret(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- [ ] ")
 	if _, ok := p.e.Program().Command("lists.toggleTask"); !ok {
@@ -116,6 +118,7 @@ func TestTaskCommandTogglesTheItemAtTheCaret(t *testing.T) {
 // A click on a task's marker toggles its box and leaves the caret where
 // it was; a click on a plain item's marker places the caret.
 func TestAClickOnATaskBoxTogglesIt(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- [ ] ")
 	p.do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward})

@@ -1,15 +1,66 @@
 package settings
 
 import (
-	"fmt"
+	"slices"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/kit/focus"
+	"ekesti.dev/etch/kit/overlay"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 const notebookStorageKey = "storage"
+
+func choicePopoverTrigger(c *ui.Ctx, h ui.Handle, semantic theme.Theme, label string, selected, animate bool) ui.Handle {
+	scale := components.UIFontSize(c)
+	k := scale / theme.DefaultUIFontSize
+	metrics := theme.DefaultControls.Scaled(scale)
+	rest, hover := semantic.GhostElement.Background, semantic.GhostElement.Hover
+	ink, chevron := semantic.Text.Default, semantic.Icon.Muted
+	if selected {
+		rest, hover = semantic.Surface.Inverse, semantic.Text.Default
+		ink, chevron = semantic.Text.OnInverse, semantic.Text.OnInverse
+	}
+	press := components.Blend(rest, semantic.GhostElement.Selected, 1)
+	if selected {
+		press = components.Blend(hover, semantic.Text.Muted, 0.35)
+	}
+	focused := ui.Use(c, func() *ui.State[bool] { return ui.NewState(false) })
+	pressed := ui.Use(c, func() *ui.State[bool] { return ui.NewState(false) })
+	bg := rest
+	if pressed.Get(c) {
+		bg = press
+	}
+	bdr := ui.Border{Width: 1, Color: ui.Transparent()}
+	if focused.Get(c) {
+		bdr = ui.Border{Width: 1.5, Color: semantic.Border.Focused}
+	}
+	return h.
+		PreserveFocus().
+		H(ui.Px(metrics.Height)).
+		Shrink(0).
+		Pad(ui.PadTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space08.DIPs(scale))).
+		Gap(theme.Space04.DIPs(scale)).
+		Align(ui.AlignStart, ui.AlignCenter).
+		Radius(metrics.Radius).
+		Border(bdr).
+		Bg(bg).
+		Interactive(ui.Style{}.Bg(hover), components.HoverInSpring(animate)).
+		OnFocus(func(visible bool) { focused.Set(visible) }).
+		OnBlur(func() { focused.Set(false) }).
+		Input(ui.Input{
+			OnPointerDown:   func(_ *ui.InputEvent) { pressed.Set(true) },
+			OnPointerUp:     func(_ *ui.InputEvent) { pressed.Set(false) },
+			OnPointerCancel: func(_ *ui.InputEvent) { pressed.Set(false) },
+		}).
+		Body(func() {
+			components.CenteredLabel(c, label, theme.TextSmall, ink).Shrink(0)
+			components.Icon(c, components.IconChevronDown.SVG(), 12*k, chevron)
+		})
+}
 
 func (s *State) notebookSections(add func(key, title, description string, match func() bool), only, query string) {
 	if only != "" && only != notebookStorageKey {
@@ -25,7 +76,7 @@ func (s *State) notebookSections(add func(key, title, description string, match 
 	})
 }
 
-func (s *State) notebookSection(c *ui.Context, semantic theme.Theme, sec Section) {
+func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 	scale := s.Theme.UIFontSize
 	inset := theme.Space16.DIPs(scale)
 	controls := theme.DefaultControls.Scaled(scale)
@@ -43,33 +94,31 @@ func (s *State) notebookSection(c *ui.Context, semantic theme.Theme, sec Section
 				if shown == "" {
 					return
 				}
-				ui.Column(c).WidthPercent(100).MinWidth(0).
-					Padding(0, inset, theme.Space12.DIPs(scale), inset).
-					Gap(theme.Space06.DIPs(scale)).Children(func() {
-					ui.Row(c).Key("notebook-path-box").WidthPercent(100).MinWidth(0).
-						AlignItems(ui.Center).Gap(theme.Space08.DIPs(scale)).
-						Padding(theme.Space08.DIPs(scale), theme.Space12.DIPs(scale)).
+				ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).
+					Pad(ui.PadTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
+					Gap(theme.Space06.DIPs(scale)).Body(func() {
+					ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).
+						Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space08.DIPs(scale)).
+						PadXY(theme.Space12.DIPs(scale), theme.Space08.DIPs(scale)).
 						Radius(controls.InnerRadius).
-						Border(components.Rim, semantic.Border.Variant).
-						Background(semantic.Surface.Inset).Children(func() {
-						ui.Icon(c, components.IconFolder.SVG()).FontSize(controls.InlineIcon).
-							TextColor(semantic.Icon.Muted).Shrink(0)
-						ui.Text(c, shown).
-							Font(theme.MonoFontFamily).
-							FontSize(theme.TextSmall.Size(scale)).
-							LineHeight(1.4).
-							TextColor(semantic.Text.Muted).
-							Grow(1).MinWidth(0).
-							Selectable()
+						Border(ui.Border{Width: components.Rim, Color: semantic.Border.Variant}).
+						Bg(semantic.Surface.Inset).Body(func() {
+						components.Icon(c, components.IconFolder.SVG(), controls.InlineIcon, semantic.Icon.Muted).Shrink(0)
+						pt := theme.TextSmall.Size(scale)
+						ui.Text(c, shown, ui.TextStyle{
+							Family:     theme.MonoFontFamily,
+							Size:       pt,
+							LineHeight: 1.4,
+						}).Fg(semantic.Text.Muted).W(ui.Flex(1)).MinW(ui.Px(0)).Selectable()
 					})
 					if pending {
 						components.Label(c, locales.NotebookChangedDescription(), theme.TextXSmall, semantic.Status.Info.Foreground).
-							WidthPercent(100).MinWidth(0)
+							W(ui.Pct(1)).MinW(ui.Px(0))
 					}
 				})
 			},
 			Control: func() {
-				ui.Row(c).MinWidth(0).MaxWidthPercent(100).Wrap().Gap(theme.Space08.DIPs(scale)).AlignItems(ui.Center).Children(func() {
+				ui.Wrap(c).MinW(ui.Px(0)).MaxW(ui.Pct(1)).Gap(theme.Space08.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
 					components.Button{
 						Key:      "reveal-notebook",
 						Label:    locales.RevealInFileManager(),
@@ -96,8 +145,35 @@ func (s *State) notebookSection(c *ui.Context, semantic theme.Theme, sec Section
 		if len(s.Backups) > 0 {
 			desc = locales.NotebookBackupsCount(len(s.Backups))
 		}
-		var trigger ui.Element
 		hasBackups := len(s.Backups) > 0 && s.RestoreBackup != nil
+		openSt := ui.Use(c, func() *ui.State[bool] {
+			return ui.NewState(false)
+		})
+		revSt := ui.Use(c, func() *ui.State[uint64] {
+			return ui.NewState[uint64](0)
+		})
+		wantOpen := s.backupsOpen && hasBackups
+		if openSt.Peek() != wantOpen {
+			openSt.Set(wantOpen)
+		}
+		type backupsSnap struct {
+			open     bool
+			backups  []BackupOption
+			scale    float32
+			semantic theme.Theme
+		}
+		prevSnap := ui.Use(c, func() *backupsSnap { return &backupsSnap{} })
+		if wantOpen && (!prevSnap.open || prevSnap.scale != scale || prevSnap.semantic != semantic || !slices.Equal(prevSnap.backups, s.Backups)) {
+			revSt.Set(revSt.Peek() + 1)
+			prevSnap.backups = slices.Clone(s.Backups)
+		} else if !wantOpen {
+			prevSnap.backups = nil
+		}
+		prevSnap.open = wantOpen
+		prevSnap.scale = scale
+		prevSnap.semantic = semantic
+		wasOpen := ui.Use(c, func() *bool { return new(bool) })
+
 		components.SettingRow{
 			Label:       locales.NotebookBackups(),
 			Description: desc,
@@ -114,82 +190,101 @@ func (s *State) notebookSection(c *ui.Context, semantic theme.Theme, sec Section
 					}.View(c, semantic)
 					return
 				}
-				trigger = components.ChoiceButton{
-					Key:      "restore-backup-picker",
-					Label:    locales.RestoreBackupEllipsis(),
-					Selected: s.backupsOpen,
-					Animate:  animate,
-					Size:     components.MediumButton,
-					Action: func() {
-						s.backupsOpen = !s.backupsOpen
+				overlay.Popover(c, openSt,
+					func(c *ui.Ctx, trigH ui.Handle, opened bool) {
+						if opened != *wasOpen {
+							s.backupsOpen = opened
+							*wasOpen = opened
+						}
+						choicePopoverTrigger(c, trigH, semantic, locales.RestoreBackupEllipsis(), opened, animate)
 					},
-				}.View(c, semantic)
+					func(c *ui.Ctx, p overlay.PopoverContent) {
+						_ = revSt.Get(c)
+						s.backupsPanel(c, semantic, p)
+					},
+					overlay.PopoverOpts{
+						Anchor: ui.AnchorOpts{
+							Side:   ui.AnchorBottom,
+							Align:  ui.AnchorStart,
+							Offset: theme.Space04.DIPs(scale),
+							Margin: 8,
+						},
+						ZOrder:     220,
+						HasPopup:   input.PopupDialog,
+						Label:      locales.RestoreBackupEllipsis(),
+						Transition: components.PopoverTransition(scale, animate),
+						OnDismiss: func(_ focus.DismissReason) {
+							s.backupsOpen = false
+							*wasOpen = false
+						},
+					},
+				)
 			},
 		}.View(c, semantic)
-
-		shown := s.backupsOpen && hasBackups
-		if shown {
-			if c.Shortcut(0, ui.KeyEscape) {
-				s.backupsOpen = false
-				shown = false
-			}
-		}
-		if shown {
-			ui.PopoverBase(c.Key("backups-popover"), trigger, &shown, func(panel ui.Element) {
-				s.backupsPanel(c, semantic, panel)
-			})
-		}
-		if !shown && s.backupsOpen {
-			s.backupsOpen = false
-		}
 	})
 }
 
-func (s *State) backupsPanel(c *ui.Context, semantic theme.Theme, panel ui.Element) {
+func (s *State) backupsPanel(c *ui.Ctx, semantic theme.Theme, pop overlay.PopoverContent) {
 	scale := s.Theme.UIFontSize
 	k := scale / theme.DefaultUIFontSize
 	pad := theme.Space08.DIPs(scale)
 	controls := theme.DefaultControls.Scaled(scale)
 	animate := s.motion(c)
 
-	components.ElevatedSurface(panel, semantic, scale, components.PopoverElevation)
-	panel.Width(320*k).MaxWidthPercent(100).Padding(pad).
-		Margin(theme.Space04.DIPs(scale), 0, 0, 0).
-		Role(ui.RoleDialog).Label(locales.NotebookBackups())
-	if animate {
-		panel.Transition(components.PopoverTransition(scale))
-	}
-	panel.Children(func() {
-		ui.Scroll(c).Key("backups-popover-list").WidthPercent(100).MaxHeight(260*k).
-			Scrollbars(true).ScrollbarAxes(false, true).Children(func() {
-			ui.Column(c).WidthPercent(100).MinWidth(0).Gap(theme.Space02.DIPs(scale)).Children(func() {
+	panel := components.ElevatedSurface(pop.Handle, semantic, scale, components.PopoverElevation).
+		W(ui.Px(320 * k)).MaxW(ui.Pct(1)).PadAll(pad).
+		BindOpacity(pop.State.Progress).
+		Access(ui.Access{Role: input.RoleDialog, Label: locales.NotebookBackups()})
+
+	panel.Body(func() {
+		autoScrollArea(c, nil, semantic, 260*k, func(c *ui.Ctx) {
+			ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
 				for i, option := range s.Backups {
 					option := option
-					row := ui.ButtonBase(c.Key(fmt.Sprintf("backup-opt-%d", i))).
-						Role(ui.RoleOption).Label(option.Date).
-						WidthPercent(100).MinWidth(0).MinHeight(controls.Height).
-						Padding(theme.Space04.DIPs(scale), theme.Space08.DIPs(scale)).
-						Gap(theme.Space08.DIPs(scale)).AlignItems(ui.Center).
-						Radius(controls.Radius).KeepFocus().FocusRing(false)
-					hovered := row.Hovered()
-					if hovered {
-						hover := components.HoverAmount(row, true, animate)
-						row.Background(semantic.GhostElement.Hover.Alpha(hover))
-					} else {
-						components.HoverAmount(row, false, animate)
-					}
-					row.Children(func() {
-						components.Label(c, option.Date, theme.TextSmall, semantic.Text.Default).
-							Grow(1).MinWidth(0).SingleLine()
-						components.Label(c, option.Size, theme.TextXSmall, semantic.Text.Muted).
-							Shrink(0).SingleLine()
-					})
-					if row.Clicked() {
+					activate := func() {
 						s.backupsOpen = false
+						pop.Close()
 						if s.RestoreBackup != nil {
 							s.RestoreBackup(option)
 						}
+						s.Bump()
 					}
+					var row ui.Handle
+					ui.Key(c, i, func() {
+						row = ui.Row(c).
+							Focusable().PreserveFocus().Cursor(input.CursorPointer).
+							Access(ui.Access{
+								Role:    input.RoleListItem,
+								Label:   option.Date,
+								States:  input.AccessFocusable,
+								Actions: input.ActionPress,
+								OnAction: func(kind input.AccessActionKind, _ input.AccessActionEvent) bool {
+									if kind == input.AccessPress {
+										activate()
+										return true
+									}
+									return false
+								},
+							}).
+							W(ui.Pct(1)).MinW(ui.Px(0)).MinH(ui.Px(controls.Height)).
+							PadXY(theme.Space08.DIPs(scale), theme.Space04.DIPs(scale)).
+							Gap(theme.Space08.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).
+							Radius(controls.Radius).
+							Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate)).
+							OnKeyDown(func(ev *ui.InputEvent) {
+								if ev.Mods == 0 && (ev.Key == input.KeyEnter || ev.Key == input.KeySpace) {
+									activate()
+									ev.StopPropagation()
+								}
+							}).
+							OnClick(func(*ui.InputEvent) { activate() })
+						row.Body(func() {
+							components.Label(c, option.Date, theme.TextSmall, semantic.Text.Default).
+								W(ui.Flex(1)).MinW(ui.Px(0)).MaxLines(1).Truncate(ui.TruncateEnd)
+							components.Label(c, option.Size, theme.TextXSmall, semantic.Text.Muted).
+								Shrink(0).MaxLines(1)
+						})
+					})
 				}
 			})
 		})

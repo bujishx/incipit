@@ -3,6 +3,7 @@ package query
 import "testing"
 
 func TestValuesAreSaidInWords(t *testing.T) {
+	t.Parallel()
 	key := func(name string) *Key { k, _ := KeyNamed(name); return k }
 	for _, tc := range []struct {
 		key, value, want string
@@ -38,6 +39,7 @@ func TestValuesAreSaidInWords(t *testing.T) {
 }
 
 func TestAConditionIsSaidWhole(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]string{
 		"-#work":         "Tag is not work",
 		"$updated:7d":    "Updated in the last 7 days",
@@ -63,6 +65,7 @@ func TestAConditionIsSaidWhole(t *testing.T) {
 
 // A task key reads whole bare, and as a key of words with them.
 func TestATaskKeySaysItselfBareOrWithWords(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]string{
 		"$todo":         "Open task",
 		"-$todo":        "No open task",

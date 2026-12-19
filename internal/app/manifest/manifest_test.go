@@ -101,6 +101,7 @@ func (p *page) want(s string) {
 }
 
 func TestTypedMarkdownBecomesStructure(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ typed, want string }{
 		{"## Title", "page(heading(Title))"},
 		{"> quoted", "page(quote(paragraph(quoted)))"},
@@ -123,6 +124,7 @@ func TestTypedMarkdownBecomesStructure(t *testing.T) {
 // block, a heading's hashes as a list's or a quote's sign; hashes a word
 // follows with no space are a tag, and stay one.
 func TestBlockPrefixesTypedBeforeText(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ typed, want string }{
 		{"# ", "page(heading(Hello))"},
 		{"### ", "page(heading(Hello))"},
@@ -144,6 +146,7 @@ func TestBlockPrefixesTypedBeforeText(t *testing.T) {
 }
 
 func TestFencesOnEnter(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("```go")
 	p.do(vocab.Break{})
@@ -159,6 +162,7 @@ func TestFencesOnEnter(t *testing.T) {
 // Enter on the empty last line of a code or math block leaves it; Shift+
 // Enter still adds the line, and Enter elsewhere breaks the line.
 func TestEnterOnAnEmptyLastLineLeavesTheBlock(t *testing.T) {
+	t.Parallel()
 	// Code keeps one empty line, a blank between its parts, and is left
 	// from the second; a math block from the first.
 	for _, c := range []struct {
@@ -204,6 +208,7 @@ func TestEnterOnAnEmptyLastLineLeavesTheBlock(t *testing.T) {
 // leaves its list: at its end, in its middle, splitting it, and one
 // level of nesting at a time.
 func TestEnterInAnEmptyBlockLeavesItsContainer(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("> a")
 	p.do(vocab.Break{})
@@ -230,6 +235,7 @@ func TestEnterInAnEmptyBlockLeavesItsContainer(t *testing.T) {
 }
 
 func TestLeaveAndReturnFromFormula(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a $x\t")
 	p.do(vocab.Leave{})
@@ -254,6 +260,7 @@ func revealed(t *testing.T, reveal string) *page {
 // Every product rule can run: none answers only where an earlier one
 // already does.
 func TestNoRuleIsShadowed(t *testing.T) {
+	t.Parallel()
 	prog, err := Compile(nil, true)
 	if err != nil {
 		t.Fatal(err)
@@ -268,6 +275,7 @@ func TestNoRuleIsShadowed(t *testing.T) {
 // as a pair's closer closes the pair: navigation steps over every Closer
 // alike.
 func TestFormulaSpellingOpensAndCloses(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a$x$b")
 	p.want("page(paragraph(a$x$b))")
@@ -299,6 +307,7 @@ func TestFormulaSpellingOpensAndCloses(t *testing.T) {
 // line stays as it stands when a letter is typed before it, while dashes
 // typed next to a word still become one.
 func TestTypingRewritesOnlyWhatItCauses(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("---")
 	p.want("page(paragraph(---))")
@@ -316,6 +325,7 @@ func TestTypingRewritesOnlyWhatItCauses(t *testing.T) {
 // lines a selection touches, Shift+Tab takes it back, and with none to
 // take, the container's outdent comes next.
 func TestTabIndentsCode(t *testing.T) {
+	t.Parallel()
 	nest, outdent := vocab.Command{ID: "lists.nest"}, vocab.Command{ID: "lists.outdent"}
 	p := open(t)
 	p.typeText("```go")
@@ -342,6 +352,7 @@ func TestTabIndentsCode(t *testing.T) {
 // Markdown cannot write over two lines, keeps none: there Shift+Enter
 // splits as Enter does.
 func TestShiftEnterAddsALineInTheBlock(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ typed, want string }{
 		{"x", "page(paragraph(x\ny))"},
 		{"- x", "page(list(item(x\ny|)))"},

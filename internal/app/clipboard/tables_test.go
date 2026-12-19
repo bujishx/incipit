@@ -12,6 +12,7 @@ import (
 // Text another application copied as a table is one: a spreadsheet's
 // lines between tabs, or a Markdown table with its columns' alignment.
 func TestTableTextReadsSpreadsheetsAndMarkdown(t *testing.T) {
+	t.Parallel()
 	s, ok := TableText("a\tb\nc\td\n")
 	if !ok || len(s.Nodes) != 1 || profile.TableShapeOf(s.Nodes[0]).Header {
 		t.Fatalf("tabs: %v %+v", ok, s)
@@ -44,6 +45,7 @@ func marksOf(kinds ...doc.MarkKind) *doc.MarkSet {
 }
 
 func TestTableTextReadsMarkdownTablesBack(t *testing.T) {
+	t.Parallel()
 	s := profile.Schema()
 	table := profile.TableOf([][]string{{"Left", "Mid", "Right"}, {"a | b", "c", "d"}})
 	shape := profile.TableShapeOf(table)

@@ -1,6 +1,7 @@
 package window
 
 import (
+	"log"
 	"path/filepath"
 	"runtime"
 
@@ -10,16 +11,21 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/onboarding"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/dialog"
+	sysshell "ekesti.dev/etch/sys/shell"
+	systheme "ekesti.dev/etch/sys/theme"
+	"ekesti.dev/etch/ui"
 )
 
 // The walkthrough's window opens at this size and grows no smaller: each
 // page is laid out for at least this much room. It fits a 13-inch
 // laptop's screen.
 const (
-	onboardingWidth  = 1200
-	onboardingHeight = 820
+	onboardingWidth     = 1200
+	onboardingHeight    = 820
+	onboardingMinWidth  = 860
+	onboardingMinHeight = 620
 )
 
 // welcome opens the first launch's walkthrough in a window of its own,
@@ -31,21 +37,27 @@ const (
 // nothing is kept, and the next launch begins it again: a lost notebook's
 // record stands until another folder is chosen.
 func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*AppState)) {
-	var window *mygo.Window
+	var window *etch.Window
+	var view *ui.View
+	wakeWindow := func() {
+		if window != nil && !window.IsDestroyed() {
+			window.Invalidate()
+		}
+	}
 	// A second launch brings the walkthrough forward while it runs.
 	second := func() {}
 	state := onboarding.New(defaultRoot, onboarding.Platform{Mac: runtime.GOOS == "darwin"}, onboarding.Host{
 		Holds: storage.Holds,
 		ChooseFolder: func(current string, chosen func(string)) {
 			go func() {
-				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				paths, err := dialog.Open(dialog.OpenOptions{
 					Parent: window, Title: locales.OnboardingNotebookChoose(), DefaultPath: filepath.Dir(current),
 					Directory: true, CreateDirectories: true, ButtonLabel: locales.ChooseFolder(),
 				})
 				if err != nil {
-					_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+					_, _ = dialog.Message(dialog.MessageOptions{
 						Parent:  window,
-						Type:    mygo.MessageError,
+						Type:    dialog.MessageError,
 						Title:   locales.CouldntOpenDialog(),
 						Message: describeNotice(err),
 					})
@@ -54,9 +66,12 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 				if len(paths) == 0 {
 					return
 				}
-				mygo.RunOnMain(func() {
+				etch.RunOnMain(func() {
+					if window == nil || window.IsDestroyed() {
+						return
+					}
 					chosen(paths[0])
-					window.Invalidate()
+					wakeWindow()
 				})
 			}()
 		},
@@ -77,9 +92,9 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 		},
 		RestoreBackup: func(root string, backup onboarding.Backup, done func(bool, error)) {
 			go func() {
-				res, err := mygo.Dialog.Message(mygo.MessageOptions{
+				res, err := dialog.Message(dialog.MessageOptions{
 					Parent:             window,
-					Type:               mygo.MessageWarning,
+					Type:               dialog.MessageWarning,
 					Title:              locales.RestoreBackupConfirmTitle(),
 					Message:            locales.RestoreBackupConfirmMessage(backup.Date, backup.Size),
 					Buttons:            []string{locales.Cancel(), locales.RestoreBackupConfirmAction()},
@@ -88,60 +103,89 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 					DestructiveButtons: []int{1},
 				})
 				if err != nil {
-					mygo.RunOnMain(func() {
+					etch.RunOnMain(func() {
+						if window == nil || window.IsDestroyed() {
+							return
+						}
 						done(false, err)
-						window.Invalidate()
+						wakeWindow()
 					})
 					return
 				}
 				if res.Button != 1 {
-					mygo.RunOnMain(func() {
+					etch.RunOnMain(func() {
+						if window == nil || window.IsDestroyed() {
+							return
+						}
 						done(false, nil)
-						window.Invalidate()
+						wakeWindow()
 					})
 					return
 				}
 				restoreErr := storage.RestoreBackup(root, backup.Path)
-				mygo.RunOnMain(func() {
+				etch.RunOnMain(func() {
+					if window == nil || window.IsDestroyed() {
+						return
+					}
 					done(restoreErr == nil, restoreErr)
-					window.Invalidate()
+					wakeWindow()
 				})
 			}()
 		},
-		SystemDark: mygo.Theme.IsDark,
+		SystemDark: systheme.SystemIsDark,
 		Appearance: func(choice appsettings.ThemeChoice) {
-			mygo.Theme.SetSource(themeSource(choice))
+			if window == nil || window.IsDestroyed() {
+				return
+			}
+			systheme.SetSource(themeSource(choice))
 			settings := theme.DefaultSettings()
-			settings.Appearance = theme.Appearance(choice.Resolved(mygo.Theme.IsDark()))
+			settings.Appearance = theme.Appearance(choice.Resolved(systheme.SystemIsDark()))
 			_ = window.SetBackgroundColor(colorHex(settings.Semantic().Surface.Background))
 		},
 		FinishAsync: func(result onboarding.Result, done func(error)) {
 			go func() {
 				app, err := openApp(result.Root, userData)
 				if err != nil {
-					mygo.RunOnMain(func() {
+					etch.RunOnMain(func() {
+						if window == nil || window.IsDestroyed() {
+							return
+						}
 						done(err)
-						window.Invalidate()
+						wakeWindow()
 					})
 					return
 				}
 				if err := storage.ChooseRoot(userData, result.Root); err != nil {
 					_ = app.Close()
-					mygo.RunOnMain(func() {
+					etch.RunOnMain(func() {
+						if window == nil || window.IsDestroyed() {
+							return
+						}
 						done(err)
-						window.Invalidate()
+						wakeWindow()
 					})
 					return
 				}
-				mygo.RunOnMain(func() {
-					done(nil)
+				etch.RunOnMain(func() {
+					if window == nil || window.IsDestroyed() {
+						_ = app.Close()
+						return
+					}
 					for _, change := range result.Changes {
 						app.Settings.Apply(change)
 					}
+					if err := app.start(); err != nil {
+						_ = app.Close()
+						done(err)
+						wakeWindow()
+						return
+					}
+					done(nil)
 					second()
 					opened(app)
-					app.start()
-					window.Close()
+					if !window.IsDestroyed() {
+						window.Close()
+					}
 				})
 			}()
 		},
@@ -150,23 +194,34 @@ func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*A
 		state.Lost(*lost)
 	}
 	first := appsettings.DefaultAppearance().Appearance
-	mygo.Theme.SetSource(themeSource(first))
+	systheme.SetSource(themeSource(first))
 	settings := theme.DefaultSettings()
-	settings.Appearance = theme.Appearance(first)
-	window = mygo.NewWindow(mygo.WindowOptions{
+	settings.Appearance = initialOnboardingAppearance(first, systheme.SystemIsDark())
+	view = ui.New(state.View)
+	var err error
+	window, err = etch.NewWindow(etch.WindowOptions{
 		Title:                locales.OnboardingTitle(),
 		Width:                onboardingWidth,
 		Height:               onboardingHeight,
-		MinWidth:             onboardingWidth,
-		MinHeight:            onboardingHeight,
-		TitleBarStyle:        mygo.TitleBarHidden,
+		MinWidth:             onboardingMinWidth,
+		MinHeight:            onboardingMinHeight,
+		TitleBarStyle:        etch.TitleBarHidden,
 		TrafficLightPosition: trafficLights(),
-		Content:              ui.View(state.View),
+		Content:              view.Content(),
 		BackgroundColor:      colorHex(settings.Semantic().Surface.Background),
 	})
-	second = mygo.App.OnSecondInstance(func([]string, string) {
-		if !window.IsDestroyed() {
+	if err != nil {
+		log.Printf("opening onboarding window: %v", err)
+		etch.App.Quit()
+		return
+	}
+	second = sysshell.OnSecondInstance(func([]string, string) {
+		if window != nil && !window.IsDestroyed() {
 			window.Focus()
 		}
 	})
+}
+
+func initialOnboardingAppearance(choice appsettings.ThemeChoice, systemDark bool) theme.Appearance {
+	return theme.Appearance(choice.Resolved(systemDark))
 }

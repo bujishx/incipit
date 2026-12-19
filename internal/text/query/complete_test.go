@@ -41,6 +41,7 @@ func complete(text string, scope Scope) (Completion, string) {
 }
 
 func TestADollarOffersTheKeysItStarts(t *testing.T) {
+	t.Parallel()
 	c, got := complete("budget $ta", InNotebook)
 	if !slices.Equal(texts(c), []string{"$tag:", "$task"}) || got != "budget $tag:" {
 		t.Fatalf("%v → %q", texts(c), got)
@@ -78,6 +79,7 @@ func TestADollarOffersTheKeysItStarts(t *testing.T) {
 }
 
 func TestAValueOffersWhatItsKeyTakes(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ text, want, first string }{
 		{"$tag:wo", "work homework", "$tag:work"},
 		{"$tag:we", `"weekly notes"`, `$tag:"weekly notes"`},
@@ -114,6 +116,7 @@ func joined(s []string) string {
 }
 
 func TestALineShowsTheMatchWhereItStands(t *testing.T) {
+	t.Parallel()
 	text := "A title\nthe second line\nthe budget is here, and more budget"
 	m := NewMatcher(Parse("budget"), false)
 	line, spans := Line(text, m.Find(text), 80)
@@ -126,6 +129,7 @@ func TestALineShowsTheMatchWhereItStands(t *testing.T) {
 }
 
 func TestAKeyThatStandsAloneIsOfferedOnce(t *testing.T) {
+	t.Parallel()
 	c, _ := complete("$sheet tide $", InSheet)
 	for _, s := range c.Items {
 		if s.Label == "$sheet" {

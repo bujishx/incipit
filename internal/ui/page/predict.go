@@ -11,7 +11,6 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -22,7 +21,7 @@ const (
 type suggSnap struct {
 	valid   bool
 	groups  []vocab.Group
-	shaped  *ui.TextLayout
+	shaped  *textLayout
 	textX   float32
 	textY   float32
 	tabX    float32
@@ -30,7 +29,7 @@ type suggSnap struct {
 }
 
 type leavingSugg struct {
-	shaped    *ui.TextLayout
+	shaped    *textLayout
 	groups    []vocab.Group
 	textX     float32
 	textY     float32

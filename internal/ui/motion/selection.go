@@ -3,7 +3,7 @@ package motion
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
 )
 
 // SelectionFade is how long a selection takes to appear from none.
@@ -17,7 +17,7 @@ const SelectionFade = 160 * time.Millisecond
 // was selected. Only a selection appearing from none fades in.
 type Selection struct {
 	rows   []Rect
-	drawn  []ui.Rect
+	drawn  []geom.RectF
 	shown  time.Time
 	fading bool
 	alpha  float32
@@ -26,7 +26,7 @@ type Selection struct {
 // Step glides toward the target rows at frequency, the host's pace for
 // what follows a place, and returns the rows drawn now. Unanimated, as while a drag follows the pointer, the rows stand at
 // their targets but are kept, so motion resumes from them.
-func (s *Selection) Step(target []ui.Rect, now time.Time, frequency float32, animate bool) []ui.Rect {
+func (s *Selection) Step(target []geom.RectF, now time.Time, frequency float32, animate bool) []geom.RectF {
 	if !animate {
 		s.rows = make([]Rect, len(target))
 		for i, r := range target {
@@ -40,7 +40,7 @@ func (s *Selection) Step(target []ui.Rect, now time.Time, frequency float32, ani
 		if len(s.drawn) == 0 && len(target) > 0 {
 			s.shown, s.fading = now, true
 		}
-		drawn := append([]ui.Rect(nil), s.drawn...)
+		drawn := append([]geom.RectF(nil), s.drawn...)
 		s.rows = make([]Rect, len(target))
 		if len(drawn) > 0 {
 			for i, r := range target {
@@ -58,12 +58,12 @@ func (s *Selection) Step(target []ui.Rect, now time.Time, frequency float32, ani
 
 // sameRows reports whether target keeps the drawn rows' lines, so each
 // row glides on rather than starting again.
-func (s *Selection) sameRows(target []ui.Rect) bool {
+func (s *Selection) sameRows(target []geom.RectF) bool {
 	if len(s.rows) != len(target) {
 		return false
 	}
 	for i := range s.rows {
-		if !s.rows[i].Shown() || s.rows[i].axes[1].Target() != target[i].Y {
+		if !s.rows[i].Shown() || s.rows[i].axes[1].Target() != float32(target[i].Y) {
 			return false
 		}
 	}
@@ -107,11 +107,11 @@ func (s *Selection) Moving() bool {
 
 // nearestRow is the row of rows whose vertical middle is nearest
 // target's.
-func nearestRow(rows []ui.Rect, target ui.Rect) ui.Rect {
+func nearestRow(rows []geom.RectF, target geom.RectF) geom.RectF {
 	best, distance := rows[0], float32(-1)
-	middle := target.Y + target.H/2
+	middle := float32(target.Y + target.H/2)
 	for _, row := range rows {
-		gap := abs(row.Y + row.H/2 - middle)
+		gap := abs(float32(row.Y+row.H/2) - middle)
 		if distance < 0 || gap < distance {
 			best, distance = row, gap
 		}

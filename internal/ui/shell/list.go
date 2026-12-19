@@ -9,7 +9,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // A place is shown as a field or as a list (field-and-desk.md §4.7.6). The
@@ -147,10 +148,10 @@ func (s *State) keepAsList(g GroupItem, listed bool) {
 }
 
 // keepItem is a menu's Always Show as List for g, checked while it does.
-func (s *State) keepItem(m *ui.Menu, g GroupItem) {
-	if components.MenuItem(m.Item(locales.AlwaysShowAsList()), components.IconList).Checked(g.Listed).Chosen() {
+func (s *State) keepItem(m *components.Menu, g GroupItem) {
+	components.MenuItem(m.Item(locales.AlwaysShowAsList(), func() {
 		s.keepAsList(g, !g.Listed)
-	}
+	}), components.IconList).Checked(g.Listed)
 }
 
 // toggleList shows the place as a list, taking its bands away, or as a
@@ -181,7 +182,7 @@ func (s *State) listLabel() string {
 // viewSwitch is how the place is shown, as two choices standing together,
 // the field over the list, the one shown filled: both always in sight,
 // so the other view is never a guess. size is a choice's width.
-func (s *State) viewSwitch(c *ui.Context, semantic theme.Theme, size float32, animate bool) ui.Element {
+func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animate bool) ui.Handle {
 	k := s.Settings.UIFontSize / theme.DefaultUIFontSize
 	pad := 2 * k
 	listed := s.listed()
@@ -190,26 +191,28 @@ func (s *State) viewSwitch(c *ui.Context, semantic theme.Theme, size float32, an
 	// as passing.
 	kept, keeps := s.scopeGroup()
 	keeps = keeps && kept.Listed && !s.inTrash()
-	box := ui.Column(c).Key("view-switch").Width(size).Padding(pad).Gap(pad).Radius(size/2).
-		Border(components.Rim, semantic.Border.Variant).Background(semantic.Surface.Page).Role(ui.RoleRadioGroup).Label(locales.View())
+	box := ui.Col(c).W(ui.Px(size)).PadAll(pad).Gap(pad).Radius(size/2).
+		Border(ui.Border{Width: components.Rim, Color: semantic.Border.Variant}).Bg(semantic.Surface.Page).
+		Access(ui.Access{Role: input.RoleRadioGroup, Label: locales.View()})
 	// Where nothing can be listed, as the settings, it stands dimmed and
 	// takes no press, as the verb it turns says (Verb).
 	open := s.Verb(VerbViewList).Enabled
-	dim := map[bool]float32{true: 1, false: components.DisabledOpacity}[open]
+	dim := boolFloat(open) + (1-boolFloat(open))*components.DisabledOpacity
 	if animate {
-		dim = components.Follow(box, "dim", dim, components.MotionQuick)
+		dim = followHandle(c, box, "dim", dim, components.MotionQuick, animate)
 	}
-	box.Opacity(dim)
+	box = box.Opacity(dim)
 	face := components.Within(size, pad)
 	// The fill is one circle standing behind the choice shown, sliding to
 	// the other as the view turns, so the switch reads as one thing moving.
-	at := map[bool]float32{true: 1}[listed]
+	at := boolFloat(listed)
 	if animate {
-		at = components.Follow(box, "thumb", at, components.MotionQuick)
+		at = followHandle(c, box, "thumb", at, components.MotionQuick, animate)
 	}
-	box.Children(func() {
-		ui.Box(c).Key("view-thumb").Absolute().Left(pad).Top(pad+at*(face+pad)).Size(face, face).Radius(face / 2).
-			Background(semantic.Surface.Inverse).IgnoreInput(true).ZIndex(-1)
+	box.Body(func() {
+		inset := components.Rim + pad
+		ui.Box(c).Float().Pos(inset, inset+at*(face+pad)).Size(ui.Px(face), ui.Px(face)).Radius(face / 2).
+			Bg(semantic.Surface.Inverse).PassThrough().ZOrder(-1)
 		for i, choice := range [...]struct {
 			key, label string
 			icon       components.IconName
@@ -218,35 +221,55 @@ func (s *State) viewSwitch(c *ui.Context, semantic theme.Theme, size float32, an
 			{"view-field", locales.ViewAsField(), components.IconMap, !listed},
 			{"view-list", locales.ViewAsList(), components.IconList, listed},
 		} {
-			btn := ui.ButtonBase(c.Key(choice.key)).Size(face, face).Radius(face / 2).Role(ui.RoleRadio).
-				AlignItems(ui.Center).Justify(ui.Center).FocusRing(false).KeepFocus().Label(choice.label).Selected(choice.on).
-				Disabled(!open)
-			binding := ""
-			if !choice.on {
-				binding = s.binding(VerbViewList)
-			}
-			hint := choice.label
-			marked := keeps && choice.key == "view-list"
-			if marked {
-				hint = locales.AlwaysIn(hint, kept.Name)
-			}
-			components.Hint(c, semantic, btn, hint, binding, components.HintAfter)
-			// How far the fill stands behind this choice.
-			on := max(0, 1-abs32(at-float32(i)))
-			hover := components.HoverAmount(btn, open && btn.Hovered() && !choice.on, animate)
-			btn.Background(components.Blend(semantic.GhostElement.Hover.Alpha(0), semantic.GhostElement.Hover, hover*(1-on)))
-			if open && btn.Clicked() && !choice.on {
-				s.toggleList()
-			}
-			btn.Children(func() {
-				ui.Icon(c, choice.icon.SVG()).FontSize(face / 2).
-					TextColor(components.Blend(semantic.Icon.Muted, semantic.Text.OnInverse, on))
-				if marked {
-					dot := 6 * k
-					ui.Box(c).Key("kept-mark").Absolute().Top(0).Right(0).Size(dot, dot).Radius(dot/2).
-						Background(semantic.Families[theme.Unripe].Foreground).Border(1, semantic.Surface.Page).
-						IgnoreInput(true).Label(locales.AlwaysShownAsAList())
+			choice := choice
+			ui.Key(c, choice.key, func() {
+				var accStates input.AccessStates
+				if choice.on {
+					accStates |= input.AccessChecked
 				}
+				btn := ui.Box(c).Size(ui.Px(face), ui.Px(face)).Radius(face/2).
+					Align(ui.AlignCenter, ui.AlignCenter).
+					Access(ui.Access{
+						Role:    input.RoleRadio,
+						Label:   choice.label,
+						States:  accStates,
+						Actions: input.ActionPress,
+					}).
+					Disabled(!open).PreserveFocus()
+				if open {
+					btn = btn.Cursor(input.CursorPointer).
+						OnClick(func(*ui.InputEvent) {
+							if !choice.on {
+								s.toggleList()
+							}
+						})
+				}
+				binding := ""
+				if !choice.on {
+					binding = s.binding(VerbViewList)
+				}
+				hint := choice.label
+				marked := keeps && choice.key == "view-list"
+				if marked {
+					hint = locales.AlwaysIn(hint, kept.Name)
+				}
+				btn = components.Hint(c, semantic, btn, hint, binding, components.HintAfter)
+				// How far the fill stands behind this choice.
+				on := max(0, 1-abs32(at-float32(i)))
+				btn = btn.Bg(semantic.GhostElement.Hover.WithAlpha(0))
+				if open && !choice.on {
+					btn = btn.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
+				}
+				btn.Body(func() {
+					components.Icon(c, choice.icon.SVG(), face/2,
+						components.Blend(semantic.Icon.Muted, semantic.Text.OnInverse, on))
+					if marked {
+						dot := 6 * k
+						ui.Box(c).Float().Pos(face-dot, 0).Size(ui.Px(dot), ui.Px(dot)).Radius(dot/2).
+							Bg(semantic.Families[theme.Unripe].Foreground).Border(ui.Border{Width: 1, Color: semantic.Surface.Page}).
+							PassThrough().Access(ui.Access{Label: locales.AlwaysShownAsAList()})
+					}
+				})
 			})
 		}
 	})
@@ -538,7 +561,7 @@ func (s *State) nudge(by int) bool {
 // stands in it, gliding from gap to gap as the drag goes, where the sheets
 // will go. A divider's head takes them whole, into its group, as a
 // group's head does.
-func (s *State) arrangeTargets(c *ui.Context, semantic theme.Theme, drawn []stageFrame, at stagePoint, m blockMetrics, animate bool) {
+func (s *State) arrangeTargets(c *ui.Ctx, semantic theme.Theme, drawn []stageFrame, at stagePoint, m blockMetrics, animate bool) {
 	d, ok := s.field.drag.(sheetDrag)
 	if !ok || !s.arranging() {
 		return
@@ -555,35 +578,41 @@ func (s *State) arrangeTargets(c *ui.Context, semantic theme.Theme, drawn []stag
 			continue
 		}
 		half := fr.Rect.W / 2
-		for _, after := range []bool{false, true} {
-			x, end := fr.Rect.X-gap/2, "-before"
-			if after {
-				x, end = fr.Rect.X+half, "-after"
-			}
-			zone := ui.Box(c.Key("arrange-"+fr.ID+end)).
-				Absolute().Left(at.X+x).Top(at.Y+fr.Rect.Y-gap/2).Size(half+gap/2, fr.Rect.H+gap)
-			over, _, dropped := dragOn(zone, takes{sheets: true})
-			if dropped {
-				s.arrange(carried, s.Library.SheetGroup(id), s.landingBefore(id, after, carried))
-			}
-			if !over {
-				continue
-			}
-			// The gap: the card's side, and the card beside it across it.
-			landing = true
-			line = stageRect{X: fr.Rect.X - gap/2, Y: fr.Rect.Y, H: fr.Rect.H}
-			parts[fr.ID] = apart
-			if after {
-				line.X = fr.Rect.X + fr.Rect.W + gap/2
-				parts[fr.ID] = -apart
-			}
-			for _, o := range drawn {
-				if o.Rect.Y == fr.Rect.Y && (after && o.Rect.X > fr.Rect.X || !after && o.Rect.X < fr.Rect.X) &&
-					abs32(o.Rect.X-fr.Rect.X) < fr.Rect.W+gap+1 {
-					parts[o.ID] = -parts[fr.ID]
+		ui.Key(c, fr.ID, func() {
+			for _, after := range []bool{false, true} {
+				x := fr.Rect.X - gap/2
+				if after {
+					x = fr.Rect.X + half
+				}
+				id, after := id, after
+				var over bool
+				ui.Key(c, after, func() {
+					zone := ui.Box(c).
+						Float().Pos(at.X+x, at.Y+fr.Rect.Y-gap/2).Size(ui.Px(half+gap/2), ui.Px(fr.Rect.H+gap))
+					over = s.dragOn(c, zone, takes{sheets: true}, func(v shellDrag) {
+						in := s.carried(v)
+						s.arrange(in, s.Library.SheetGroup(id), s.landingBefore(id, after, in))
+					})
+				})
+				if !over {
+					continue
+				}
+				// The gap: the card's side, and the card beside it across it.
+				landing = true
+				line = stageRect{X: fr.Rect.X - gap/2, Y: fr.Rect.Y, H: fr.Rect.H}
+				parts[fr.ID] = apart
+				if after {
+					line.X = fr.Rect.X + fr.Rect.W + gap/2
+					parts[fr.ID] = -apart
+				}
+				for _, o := range drawn {
+					if o.Rect.Y == fr.Rect.Y && (after && o.Rect.X > fr.Rect.X || !after && o.Rect.X < fr.Rect.X) &&
+						abs32(o.Rect.X-fr.Rect.X) < fr.Rect.W+gap+1 {
+						parts[o.ID] = -parts[fr.ID]
+					}
 				}
 			}
-		}
+		})
 	}
 	s.field.parts = parts
 	s.landingLine(c, semantic, line, landing, at, m, animate)
@@ -606,9 +635,9 @@ func (s *State) landingBefore(id string, after bool, carried []string) string {
 // landingLine is the one line in the gap a drag would land in, at r's
 // left, as tall: it glides to the next gap as the drag moves on, growing
 // as it comes, and fades where it last stood once no gap is under it.
-func (s *State) landingLine(c *ui.Context, semantic theme.Theme, r stageRect, landing bool, at stagePoint, m blockMetrics, animate bool) {
-	place := ui.Box(c.Key("arrange-line")).Absolute().Left(0).Top(0).IgnoreInput(true)
-	shown := map[bool]float32{true: 1}[landing]
+func (s *State) landingLine(c *ui.Ctx, semantic theme.Theme, r stageRect, landing bool, at stagePoint, m blockMetrics, animate bool) {
+	place := ui.Box(c).Float().Pos(0, 0).PassThrough()
+	shown := boolFloat(landing)
 	x, y, h := r.X, r.Y, r.H
 	if !landing {
 		// Gone, it fades where it last stood.
@@ -620,33 +649,36 @@ func (s *State) landingLine(c *ui.Context, semantic theme.Theme, r stageRect, la
 		glide := components.Settle(components.MotionNormal)
 		if s.field.landingShown < 0.01 {
 			// Coming in, it stands where it lands at once, and grows there.
-			place.Jump("x", x)
-			place.Jump("y", y)
-			place.Jump("h", h)
+			jumpHandle(c, place, "x", x)
+			jumpHandle(c, place, "y", y)
+			jumpHandle(c, place, "h", h)
+		} else {
+			x = components.FollowSpec(c, handleKey(place, "x"), x, glide, animate)
+			y = components.FollowSpec(c, handleKey(place, "y"), y, glide, animate)
+			h = components.FollowSpec(c, handleKey(place, "h"), h, glide, animate)
 		}
-		x, y, h = place.AnimateTo("x", x, glide), place.AnimateTo("y", y, glide), place.AnimateTo("h", h, glide)
-		shown = components.Follow(place, "shown", shown, components.MotionQuick)
-		grow = place.AnimateTo("grow", grow, components.Settle(components.MotionNormal))
+		shown = followHandle(c, place, "shown", shown, components.MotionQuick, animate)
+		grow = components.FollowSpec(c, handleKey(place, "grow"), grow, components.Settle(components.MotionNormal), animate)
 	}
 	s.field.landingShown = shown
 	if shown <= 0.001 {
 		return
 	}
 	thin, tall := 4*m.k, h*(0.5+0.5*grow)
-	place.Children(func() {
-		ui.Box(c.Key("arrange-line-bar")).Absolute().Left(at.X+x-thin/2).Top(at.Y+y+(h-tall)/2).Size(thin, tall).
-			Radius(thin / 2).Background(semantic.Accent.Foreground).Opacity(shown)
+	place.Body(func() {
+		ui.Box(c).Float().Pos(at.X+x-thin/2, at.Y+y+(h-tall)/2).Size(ui.Px(thin), ui.Px(tall)).
+			Radius(thin / 2).Bg(semantic.Accent.Foreground).Opacity(shown)
 	})
 }
 
 // partOf is how far aside the card id stands, easing, to open the gap a
 // sheet dragged in a list would go into.
-func (s *State) partOf(el ui.Element, id string, animate bool) float32 {
+func (s *State) partOf(c *ui.Ctx, h ui.Handle, id string, animate bool) float32 {
 	to := s.field.parts[id]
 	if !animate {
 		return to
 	}
-	v := el.AnimateTo("part-"+id, to, components.Settle(components.MotionNormal))
+	v := components.FollowSpec(c, handleKey(h, "part-"+id), to, components.Settle(components.MotionNormal), animate)
 	if v != 0 {
 		s.field.parted = true
 	}

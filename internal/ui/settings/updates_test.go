@@ -12,18 +12,19 @@ import (
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/i18n"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	sysupdater "ekesti.dev/etch/sys/updater"
+	"ekesti.dev/etch/ui"
 )
 
 func TestUpdatesSectionStatesAndActions(t *testing.T) {
 	state := New()
+	state.Animate = false
 	state.Data = appsettings.DefaultState().Data()
 	now := time.Now().Add(-5 * time.Minute)
 	state.Updates = appupdater.Snapshot{
 		Status:             appupdater.StatusAvailable,
-		Availability:       mygo.UpdateAvailable,
+		Availability:       sysupdater.Available,
 		CurrentVersion:     "0.1.0",
 		Channel:            appupdater.ChannelRelease,
 		AutomaticChecks:    true,
@@ -61,7 +62,8 @@ func TestUpdatesSectionStatesAndActions(t *testing.T) {
 	state.UpdateSetChannel = func(ch string) { calls = append(calls, "channel:"+ch) }
 	state.UpdateOpenURL = func(u string) { calls = append(calls, "open:"+u) }
 
-	tester := ui.NewTester(state.cards(appsettings.Updates), 700, 1400)
+	tester := newTester(t, state.cards(appsettings.Updates), 700, 1400)
+	tester.Frame()
 	tester.Frame()
 
 	for _, text := range []string{
@@ -88,12 +90,14 @@ func TestUpdatesSectionStatesAndActions(t *testing.T) {
 		t.Fatalf("toggle release notes: %v", err)
 	}
 	tester.Frame()
+	tester.Frame()
 	if tester.HasText("Faster rendering pipeline") {
 		t.Fatalf("expected release notes folded shut, still saw text")
 	}
 	if err := tester.Click("Release Notes"); err != nil {
 		t.Fatalf("reopen release notes: %v", err)
 	}
+	tester.Frame()
 	tester.Frame()
 	if !tester.HasText("Faster rendering pipeline") {
 		t.Fatalf("expected release notes reopened")
@@ -117,6 +121,7 @@ func TestUpdatesSectionStatesAndActions(t *testing.T) {
 	state.Updates.Total = 4 << 20
 	state.Updates.Progress = 0.5
 	state.Updates.Channel = appupdater.ChannelPrerelease
+	tester.Frame()
 	tester.Frame()
 	if !tester.HasText("Downloading Incipit 0.2.0… 50%") {
 		t.Fatalf("missing downloading text in %v", tester.Texts())
@@ -163,11 +168,18 @@ func TestUpdatesSectionStatesAndActions(t *testing.T) {
 	}
 
 	state.Updates.Status = appupdater.StatusUnavailable
-	state.Updates.Availability = mygo.UpdateUnavailableDev
+	state.Updates.Availability = sysupdater.UnavailableDev
 	state.Updates.CanCheck = false
 	tester.Frame()
 	if !tester.HasText("Self-update is turned off in development builds.") {
 		t.Fatalf("missing unavailable explanation in %v", tester.Texts())
+	}
+
+	// UnavailableNotInstalled falls back cleanly to package-managed explanation.
+	state.Updates.Availability = sysupdater.UnavailableNotInstalled
+	tester.Frame()
+	if !tester.HasText(locales.UpdatesUnavailablePackage()) {
+		t.Fatalf("missing not-installed unavailable explanation in %v", tester.Texts())
 	}
 
 	if secs := state.Sections("pre-release"); len(secs) != 1 || secs[0].Key != updatesPreferencesKey {
@@ -181,7 +193,7 @@ func TestUpdatesSectionMatchesSiblingCardSpacingAndBadgeBounds(t *testing.T) {
 	state.Data = appsettings.DefaultState().Data()
 	state.Updates = appupdater.Snapshot{
 		Status:         appupdater.StatusAvailable,
-		Availability:   mygo.UpdateAvailable,
+		Availability:   sysupdater.Available,
 		CurrentVersion: "1.0.0",
 		Channel:        appupdater.ChannelPrerelease,
 		CanCheck:       true,
@@ -192,22 +204,23 @@ func TestUpdatesSectionMatchesSiblingCardSpacingAndBadgeBounds(t *testing.T) {
 		},
 	}
 
-	tester := ui.NewTester(state.cards(appsettings.Appearance, appsettings.Notebook, appsettings.Updates), 640, 2600)
+	tester := newTester(t, state.cards(appsettings.Appearance, appsettings.Notebook, appsettings.Updates), 640, 2600)
+	tester.Frame()
 	tester.Frame()
 
 	scale := state.Theme.UIFontSize
 	wantGap := theme.Space08.DIPs(scale)
 	sectionGap := func(title string) float32 {
 		t.Helper()
-		head, ok := tester.AccessByRole(ui.RoleHeading, title)
+		head, ok := tester.AccessByRole(input.RoleHeading, title)
 		if !ok {
 			t.Fatalf("missing heading %q", title)
 		}
-		group, ok := tester.AccessByRole(ui.RoleGroup, title)
+		group, ok := tester.AccessByRole(input.RoleGroup, title)
 		if !ok {
 			t.Fatalf("missing group %q", title)
 		}
-		return group.Bounds.Y - (head.Bounds.Y + head.Bounds.H)
+		return float32(group.Bounds.Y - (head.Bounds.Y + head.Bounds.H))
 	}
 
 	appGap := sectionGap(locales.Interface())
@@ -220,7 +233,7 @@ func TestUpdatesSectionMatchesSiblingCardSpacingAndBadgeBounds(t *testing.T) {
 		t.Fatalf("Updates Preferences header-to-card gap = %v, want %v (same as Interface %v)", prefGap, wantGap, appGap)
 	}
 
-	verGroup, _ := tester.AccessByRole(ui.RoleGroup, locales.UpdatesVersionSection())
+	verGroup, _ := tester.AccessByRole(input.RoleGroup, locales.UpdatesVersionSection())
 	preRect, ok := tester.Find(locales.UpdatesChannelPrerelease())
 	if !ok || preRect.W <= 0 || preRect.H <= 0 {
 		t.Fatalf("Pre-release badge rect = %+v (ok=%v), want non-zero visible badge", preRect, ok)
@@ -229,32 +242,33 @@ func TestUpdatesSectionMatchesSiblingCardSpacingAndBadgeBounds(t *testing.T) {
 		t.Fatalf("Pre-release badge %+v overflows Version card %+v", preRect, verGroup.Bounds)
 	}
 
-	dlBtn, ok := tester.AccessByRole(ui.RoleButton, locales.UpdatesButtonDownload())
+	dlBtn, ok := tester.AccessByRole(input.RoleButton, locales.UpdatesButtonDownload())
 	if !ok {
 		t.Fatalf("missing button %q", locales.UpdatesButtonDownload())
 	}
-	chooseBtn, ok := tester.AccessByRole(ui.RoleButton, locales.ChooseFolderEllipsis())
+	chooseBtn, ok := tester.AccessByRole(input.RoleButton, locales.ChooseFolderEllipsis())
 	if !ok {
 		t.Fatalf("missing button %q", locales.ChooseFolderEllipsis())
 	}
-	if d := dlBtn.Bounds.H - chooseBtn.Bounds.H; d < -0.5 || d > 0.5 {
+	if d := float32(dlBtn.Bounds.H - chooseBtn.Bounds.H); d < -0.5 || d > 0.5 {
 		t.Fatalf("Updates action button height = %v, want %v (matching sibling MediumButton)", dlBtn.Bounds.H, chooseBtn.Bounds.H)
 	}
 
 	// Narrow 400px card width must keep controls and release notes inside card bounds.
-	narrowTester := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(state.Theme.MyGoTheme())
+	narrowTester := newTester(t, func(c *ui.Ctx) {
 		semantic := state.Theme.Semantic()
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			ui.Column(c).Width(400).Children(func() {
-				state.SectionView(c, semantic, appsettings.Updates.Key()+"/"+updatesVersionKey, "")
+		theme.Provide(c, state.Theme, semantic, func() {
+			ui.Col(c).Fill().PadAll(16).Body(func() {
+				ui.Col(c).W(ui.Px(400)).Body(func() {
+					state.SectionView(c, semantic, appsettings.Updates.Key()+"/"+updatesVersionKey, "")
+				})
 			})
 		})
 	}, 440, 900)
 	noteText := "A very long release note bullet item that should wrap cleanly inside the inset panel without overflowing"
 	narrowTester.Frame()
 	narrowTester.Frame()
-	narrowGroup, ok := narrowTester.AccessByRole(ui.RoleGroup, locales.UpdatesVersionSection())
+	narrowGroup, ok := narrowTester.AccessByRole(input.RoleGroup, locales.UpdatesVersionSection())
 	if !ok {
 		t.Fatal("missing narrow Version group")
 	}
@@ -265,16 +279,14 @@ func TestUpdatesSectionMatchesSiblingCardSpacingAndBadgeBounds(t *testing.T) {
 }
 
 func TestUpdatesLocalizedReleaseNotes(t *testing.T) {
-	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
-
-	loc := "ja"
-	i18n.SetLocaleFunc(func() string { return loc })
+	t.Setenv("ETCH_LOCALE", "ja")
 
 	state := New()
+	state.Animate = false
 	state.Data = appsettings.DefaultState().Data()
 	state.Updates = appupdater.Snapshot{
 		Status:         appupdater.StatusAvailable,
-		Availability:   mygo.UpdateAvailable,
+		Availability:   sysupdater.Available,
 		CurrentVersion: "1.0.0",
 		Channel:        appupdater.ChannelPrerelease,
 		CanCheck:       true,
@@ -291,14 +303,15 @@ func TestUpdatesLocalizedReleaseNotes(t *testing.T) {
 		},
 	}
 
-	tester := ui.NewTester(state.cards(appsettings.Updates), 700, 1400)
+	tester := newTester(t, state.cards(appsettings.Updates), 700, 1400)
+	tester.Frame()
 	tester.Frame()
 	if !tester.HasText("日本語のリリースノート") {
 		t.Fatalf("expected Japanese release notes in %v", tester.Texts())
 	}
 
 	// Missing locale translation falls back cleanly to English Notes.
-	loc = "zh-Hant"
+	t.Setenv("ETCH_LOCALE", "zh-Hant")
 	tester.Frame()
 	if !tester.HasText("English fallback bullet") {
 		t.Fatalf("expected English fallback release notes in %v", tester.Texts())
@@ -307,10 +320,11 @@ func TestUpdatesLocalizedReleaseNotes(t *testing.T) {
 
 func TestUpdatesReleaseNotesReadTheirMarkdown(t *testing.T) {
 	state := New()
+	state.Animate = false
 	state.Data = appsettings.DefaultState().Data()
 	state.Updates = appupdater.Snapshot{
 		Status:         appupdater.StatusAvailable,
-		Availability:   mygo.UpdateAvailable,
+		Availability:   sysupdater.Available,
 		CurrentVersion: "1.0.0",
 		Channel:        appupdater.ChannelRelease,
 		CanCheck:       true,
@@ -320,7 +334,8 @@ func TestUpdatesReleaseNotesReadTheirMarkdown(t *testing.T) {
 			Notes:   "### 1.0.1\n\n- **Faster:** pages open with `--fast` and *less* waiting.\n\n1. First\n2. Second",
 		},
 	}
-	tester := ui.NewTester(state.cards(appsettings.Updates), 700, 1400)
+	tester := newTester(t, state.cards(appsettings.Updates), 700, 1400)
+	tester.Frame()
 	tester.Frame()
 	for _, text := range []string{"1.0.1", "Faster: pages open with --fast and less waiting.", "1.", "2.", "Second"} {
 		if !tester.HasText(text) {
@@ -333,5 +348,56 @@ func TestUpdatesReleaseNotesReadTheirMarkdown(t *testing.T) {
 				t.Errorf("the notes show %q as written: %q", raw, text)
 			}
 		}
+	}
+}
+
+func TestUpdatesManualOnlyErrorAndLocalizedOnlyNotes(t *testing.T) {
+	t.Setenv("ETCH_LOCALE", "ja")
+
+	var openedURL string
+	state := New()
+	state.Animate = false
+	state.Data = appsettings.DefaultState().Data()
+	state.UpdateOpenURL = func(u string) { openedURL = u }
+	state.Updates = appupdater.Snapshot{
+		Status:         appupdater.StatusError,
+		Availability:   sysupdater.Available,
+		CurrentVersion: "1.0.0",
+		Channel:        appupdater.ChannelRelease,
+		CanCheck:       true,
+		Err:            errors.New("signature missing"),
+		Available: &appupdater.Release{
+			Version:              "1.1.0",
+			Channel:              appupdater.ChannelRelease,
+			RequiresManualUpdate: true,
+			Sources:              []string{"https://example.com/download/1.1.0"},
+			// Notes intentionally empty so only LocalizedNotes has text.
+			NotesFor: func(lang string) string {
+				if lang == "ja" {
+					return "- 日本語のみのノート"
+				}
+				return ""
+			},
+		},
+	}
+
+	tester := newTester(t, state.cards(appsettings.Updates), 700, 1400)
+	tester.Frame()
+	tester.Frame()
+
+	if !tester.HasText(locales.UpdatesButtonSkip()) {
+		t.Fatalf("expected Skip button on manual-only StatusError, got %v", tester.Texts())
+	}
+	if !tester.HasText(locales.UpdatesButtonDownloadManually()) {
+		t.Fatalf("expected Download Manually button on manual-only StatusError, got %v", tester.Texts())
+	}
+	if err := tester.Click(locales.UpdatesButtonDownloadManually()); err != nil {
+		t.Fatalf("click Download Manually: %v", err)
+	}
+	if openedURL != "https://example.com/download/1.1.0" {
+		t.Fatalf("openedURL = %q, want download URL", openedURL)
+	}
+	if !tester.HasText("日本語のみのノート") {
+		t.Fatalf("expected localized-only release notes row to render, got %v", tester.Texts())
 	}
 }

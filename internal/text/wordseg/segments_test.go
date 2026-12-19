@@ -135,6 +135,7 @@ func BenchmarkSegments(b *testing.B) {
 // TestDictionaryIsIncipits has the dictionary embedded in the format
 // cjk.go reads (tools/dictionary).
 func TestDictionaryIsIncipits(t *testing.T) {
+	t.Parallel()
 	if !dictionaryValid() {
 		t.Fatalf("the dictionary embedded is not Incipit's, version %d: run go tool fetch", dictionaryVersion)
 	}

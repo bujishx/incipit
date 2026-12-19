@@ -11,9 +11,11 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/engine"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
+	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/untie"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/ui"
 )
 
 func newBenchElement(b *testing.B, content string) *Element {
@@ -51,7 +53,7 @@ func BenchmarkThemeTransitionStep(b *testing.B) {
 	stepB, _ := tr.At(daybreak, start.Add(160*time.Millisecond))
 	steps := [2]theme.Theme{stepA, stepB}
 
-	tt := ui.NewTester(el.View, 900, 700)
+	tt := newTester(&testing.T{}, el.View, 900, 700)
 	tt.Frame()
 	startRelayouts := el.Editor.relayouts
 
@@ -129,17 +131,17 @@ func BenchmarkDrawFormula(b *testing.B) {
 		{Text: dark.Text.Muted, Error: dark.Status.Danger.Foreground, Placeholder: dark.Text.Muted},
 	}
 	step := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newTester(&testing.T{}, func(c *ui.Ctx) {
 		idx := step & 1
 		ink := inks[idx]
 		dy := float32(idx)
-		ui.Box(c).Fill().Draw(func(p *ui.Painter, _ ui.Rect) {
+		ui.Box(c).Fill().Draw(func(p *ui.Canvas, _ geom.RectF) {
 			for i, box := range boxes {
-				drawFormula(p, box, ui.Point{X: 24, Y: 60 + float32(i)*80 + dy}, ink, false)
+				drawFormula(p, box, components.PtF{X: 24, Y: 60 + float32(i)*80 + dy}, ink)
 			}
 		})
 	}, 600, 420)
-	tt.SetScale(2)
+	tt.Resize(600, 420, 2)
 	tt.Frame()
 
 	b.ReportAllocs()

@@ -139,6 +139,7 @@ func commandIntent(commands []vocab.CommandID) func(*rand.Rand, *engine.Engine) 
 }
 
 func TestRandomShapesKeepTheInvariants(t *testing.T) {
+	t.Parallel()
 	seeds := 24
 	if s := os.Getenv("INCIPIT_SEEDS"); s != "" {
 		seeds, _ = strconv.Atoi(s)
@@ -174,6 +175,7 @@ func catalogIntent(t *testing.T) func(*rand.Rand, *engine.Engine) vocab.Intent {
 // notebook INCIPIT_NOTEBOOK names, as they are: the shapes months of
 // writing left. The notebook is copied first; opening takes a backup.
 func TestANotebooksPagesKeepTheInvariants(t *testing.T) {
+	t.Parallel()
 	src := os.Getenv("INCIPIT_NOTEBOOK")
 	if src == "" {
 		t.Skip("INCIPIT_NOTEBOOK names no notebook")

@@ -93,6 +93,7 @@ func assertKept(t *testing.T, s *Store, m Media, kept bool) {
 // One picture shown by two figures of a sheet and one of another is used
 // three times, and goes only once the last of them does.
 func TestASharedPictureGoesWithItsLastFigure(t *testing.T) {
+	t.Parallel()
 	s := openStore(t, t.TempDir())
 	defer s.Close()
 	shared, err := s.AddMedia(picture(t, 2, 2, 1), "")
@@ -124,6 +125,7 @@ func TestASharedPictureGoesWithItsLastFigure(t *testing.T) {
 // picture: nothing goes while the notebook is open, and the next launch
 // counts the figure back.
 func TestUndoingAFiguresDeletionKeepsItsPicture(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	s := openStore(t, root)
 	m, err := s.AddMedia(picture(t, 2, 2, 2), "")
@@ -154,6 +156,7 @@ func TestUndoingAFiguresDeletionKeepsItsPicture(t *testing.T) {
 // A sheet in the trash keeps its pictures; one deleted for good lets them
 // go, once no backup shows them and the grace has passed.
 func TestDeletingASheetLetsItsPicturesGo(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	s := openStore(t, root)
 	m, err := s.AddMedia(picture(t, 2, 2, 3), "")
@@ -200,6 +203,7 @@ func TestDeletingASheetLetsItsPicturesGo(t *testing.T) {
 
 // A page the sweep cannot read may show any picture, so none goes.
 func TestAnUnreadablePageKeepsEveryPicture(t *testing.T) {
+	t.Parallel()
 	s := openStore(t, t.TempDir())
 	defer s.Close()
 	m, err := s.AddMedia(picture(t, 2, 2, 4), "")

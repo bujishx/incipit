@@ -12,7 +12,10 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	kitctrl "ekesti.dev/etch/kit/control"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // A tag being written opens a picker under it: the notebook's tags its
@@ -63,7 +66,7 @@ type tagPicker struct {
 	// the page, pointed whether it was over it: only the pointer's moves
 	// choose, so rows passing under a resting pointer leave the choice to
 	// the keys.
-	pointer ui.Point
+	pointer components.PtF
 	pointed bool
 }
 
@@ -188,19 +191,19 @@ func (r tagRow) same(row tagRow) bool {
 }
 
 // tagKeys answers the picker's keys while it is open.
-func (el *Element) tagKeys(ev ui.InputEvent, services ui.Services, at time.Time) bool {
+func (el *Element) tagKeys(ev *ui.InputEvent, at time.Time) bool {
 	tp := &el.tags
-	if !tp.open() || ev.Mods&^ui.Shift != 0 {
+	if !tp.open() || ev.Mods&^input.ModShift != 0 {
 		return false
 	}
 	switch ev.Key {
-	case ui.KeyDown:
+	case input.KeyDown:
 		tp.chosen, tp.steered = (tp.chosen+1)%len(tp.rows), true
-	case ui.KeyUp:
+	case input.KeyUp:
 		tp.chosen, tp.steered = (tp.chosen+len(tp.rows)-1)%len(tp.rows), true
-	case ui.KeyEnter, ui.KeyTab:
-		el.pickTag(tp.chosen, services, at)
-	case ui.KeyEscape:
+	case input.KeyEnter, input.KeyTab:
+		el.pickTag(tp.chosen, at)
+	case input.KeyEscape:
 		tp.close()
 	default:
 		return false
@@ -209,14 +212,14 @@ func (el *Element) tagKeys(ev ui.InputEvent, services ui.Services, at time.Time)
 }
 
 // pickTag names the tag being written as row i offers.
-func (el *Element) pickTag(i int, services ui.Services, at time.Time) {
+func (el *Element) pickTag(i int, at time.Time) {
 	tp := &el.tags
 	if i < 0 || i >= len(tp.rows) {
 		return
 	}
 	name := tp.rows[i].name
 	tp.close()
-	el.run(profile.PickTag{Name: name}, services, at)
+	el.run(profile.PickTag{Name: name}, at)
 }
 
 // tagPickerView draws the picker under the tag it is open for, or over it
@@ -226,101 +229,153 @@ func (el *Element) pickTag(i int, services ui.Services, at time.Time) {
 // comes in from the tag and fades out where it stood; its height springs
 // as rows come and go, rows open and fold away in place as the others slide,
 // and the chosen row's fill slides to it.
-func (el *Element) tagPickerView(c *ui.Context, services ui.Services) {
+func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 	tp := &el.tags
 	pl := el.Editor.layout
-	if !tp.open() || pl == nil {
-		return
+	var start text.Rect
+	hasStart := false
+	if focused && tp.open() && pl != nil {
+		start, hasStart = pl.caretBox(doc.Caret{Pos: doc.At(tp.at.key.slot, tp.at.key.from)}, el.Editor.metrics)
 	}
-	start, ok := pl.caretBox(doc.Caret{Pos: doc.At(tp.at.key.slot, tp.at.key.from)}, el.Editor.metrics)
-	if !ok {
-		return
-	}
-	semantic := el.Theme
 	scale := components.UIFontSize(c)
-	metrics := theme.DefaultControls.Scaled(scale)
-	pad := theme.Space04.DIPs(scale)
-	inset := theme.Space06.DIPs(scale)
-	chipPad := theme.Space04.DIPs(scale)
-	gap := theme.Space04.DIPs(scale)
-	border := components.Rim
-	row := metrics.Height
-	width := 240 * scale / theme.DefaultUIFontSize
-	height := components.Around(float32(len(tp.rows))*row, pad)
-	r := el.fromPage(start)
-	if !tp.placed {
-		// The side is chosen for the most rows the picker can show.
-		most := components.Around(float32(tagRowsShown+1)*row, pad)
-		tp.above = r.Y+r.H+gap+most > el.viewport.H && r.Y-gap-most >= 0
-		tp.placed = true
+	animate := el.animate
+	open := hasStart
+	type tagPickerCache struct {
+		start text.Rect
+		rows  []tagRow
+		valid bool
 	}
-	spring := components.Settle(components.MotionNormal)
+	cache := ui.Use(c, func() *tagPickerCache { return &tagPickerCache{} })
+	if open {
+		cache.start = start
+		cache.rows = append(cache.rows[:0], tp.rows...)
+		cache.valid = true
+	}
+	if !cache.valid {
+		return
+	}
 	rise := -theme.Space04.DIPs(scale)
-	panel := ui.Column(c).Key("tag-picker").Absolute().
-		Left(max(0, min(r.X-border-pad-inset-chipPad, el.viewport.W-width))).
-		Width(width).Height(height).Padding(pad, pad, pad, pad).Clip().
-		Role(ui.RoleList).Label(locales.Tags())
 	if tp.above {
-		// Anchored by its foot, so it grows up, away from the tag.
-		panel.Bottom(el.viewport.H - (r.Y - gap))
 		rise = -rise
-	} else {
-		panel.Top(r.Y + r.H + gap)
 	}
-	components.OutlinedSurface(panel, semantic, scale)
-	panel.Transition(ui.ElementTransition{
-		Animation: &spring, Height: true,
-		Enter: &ui.Motion{Y: rise, Opacity: 0}, Exit: &ui.Motion{Y: rise / 2, Opacity: 0},
-		ExitDuration: components.MotionQuick,
-	})
-	// Only the pointer's moves choose the row under it.
-	px, py, over := panel.PointerPosition()
-	if p := (ui.Point{X: px, Y: py}); over {
-		if tp.pointed && p != tp.pointer {
-			if i := int((py - border - pad) / row); i >= 0 && i < len(tp.rows) {
-				tp.chosen, tp.steered = i, true
-			}
+	tr := ui.PresenceSpec{
+		Enter: ui.SpringSpec{Instant: true},
+		Exit:  ui.SpringSpec{Instant: true},
+	}
+	if animate {
+		glide := components.Glide(components.MotionNormal)
+		tr = ui.PresenceSpec{Enter: glide, Exit: glide}
+	}
+	ui.Presence(c, open, tr, func(c *ui.Ctx, st ui.PresenceState) {
+		rows := cache.rows
+		semantic := el.Theme
+		metrics := theme.DefaultControls.Scaled(scale)
+		pad := theme.Space04.DIPs(scale)
+		inset := theme.Space06.DIPs(scale)
+		chipPad := theme.Space04.DIPs(scale)
+		gap := theme.Space04.DIPs(scale)
+		border := components.Rim
+		row := metrics.Height
+		width := 240 * scale / theme.DefaultUIFontSize
+		height := components.Around(float32(len(rows))*row, pad)
+		r := el.fromPage(cache.start)
+		if open && !tp.placed {
+			// The side is chosen for the most rows the picker can show.
+			most := components.Around(float32(tagRowsShown+1)*row, pad)
+			tp.above = r.Y+r.H+gap+most > el.viewport.H && r.Y-gap-most >= 0
+			tp.placed = true
 		}
-		tp.pointer, tp.pointed = p, true
-	} else {
-		tp.pointed = false
-	}
-	slide := ui.ElementTransition{Animation: &spring, Position: true}
-	moving := ui.ElementTransition{
-		Animation: &spring, Position: true,
-		Enter: &ui.Motion{Collapse: true, Opacity: 0}, Exit: &ui.Motion{Collapse: true, Opacity: 0},
-	}
-	panel.Children(func() {
-		// The chosen row's fill, under the rows, sliding as the choice
-		// moves.
-		ui.Box(c).Key("tag-chosen").Absolute().Left(pad).Right(pad).
-			Top(pad + float32(tp.chosen)*row).Height(row).
-			Radius(metrics.PanelRadius - pad).Background(semantic.GhostElement.Hover).ZIndex(-1).
-			Transition(slide)
-		for i, tr := range tp.rows {
-			key, label := "tag-"+profile.TagKey(tr.name), "#"+tr.name
-			if tr.create {
-				key, label = "tag-create", locales.CreateTag(tr.name)
-			}
-			button := ui.ButtonBase(c.Key(key)).Height(row).WidthPercent(100).Shrink(0).
-				PaddingX(inset).AlignItems(ui.Center).Justify(ui.SpaceBetween).
-				Gap(theme.Space06.DIPs(scale)).FocusRing(false).Selected(i == tp.chosen).
-				Background(ui.Transparent).Label(label).Transition(moving)
-			button.Children(func() {
-				components.TagChip(c, "#"+tr.name, theme.TextSmall, chipPad, width, semantic.Tag.Background, semantic.Tag.Foreground)
-				if tr.create {
-					ui.Row(c).Gap(theme.Space04.DIPs(scale)).AlignItems(ui.Center).Shrink(0).Children(func() {
-						ui.Icon(c, components.IconPlus.SVG()).FontSize(theme.RowMeta.Size(scale)).
-							TextColor(semantic.Text.Muted)
-						components.CenteredLabel(c, locales.Create(), theme.RowMeta, semantic.Text.Muted)
-					})
-				}
+		sp := components.Settle(components.MotionNormal)
+		if !animate {
+			sp.Instant = true
+		}
+		animHeight := ui.AnimateFloat(c, height, sp)
+		chosenTop := ui.AnimateFloat(c, pad+float32(tp.chosen)*row, sp)
+		left := max(0, min(r.X-border-pad-inset-chipPad, el.viewport.W-width))
+		panel := ui.Col(c).Float().
+			W(ui.Px(width)).H(ui.Px(animHeight)).PadAll(pad).Clip(ui.ClipRect).
+			BindOpacity(st.Progress).
+			BindTranslateY(ui.Lerp(c, rise, 0, st.Progress)).
+			Access(ui.Access{Role: input.RoleList, Label: locales.Tags()})
+		if tp.above {
+			panel = panel.InsetLeft(left).InsetBottom(el.viewport.H - (r.Y - gap))
+		} else {
+			panel = panel.Pos(left, r.Y+r.H+gap)
+		}
+		panel = components.OutlinedSurface(panel, semantic, scale).
+			Input(ui.Input{
+				OnPointerMove: func(ev *ui.InputEvent) {
+					p := components.PtF{X: ev.LocalX, Y: ev.LocalY}
+					if tp.pointed && p != tp.pointer {
+						if i := int((ev.LocalY - border - pad) / row); i >= 0 && i < len(tp.rows) {
+							tp.chosen, tp.steered = i, true
+							el.wake()
+						}
+					}
+					tp.pointer, tp.pointed = p, true
+				},
+				OnPointerHover: func(entered bool, _ *ui.InputEvent) {
+					if !entered {
+						tp.pointed = false
+					}
+				},
 			})
-			if button.Clicked() {
-				el.pickTag(i, services, c.Now())
-				el.Focus()
-				services.Invalidate()
+		panel.Body(func() {
+			// The chosen row's fill, under the rows, sliding as the choice moves.
+			ui.Box(c).Float().
+				InsetLeft(pad).InsetRight(pad).InsetTop(chosenTop).H(ui.Px(row)).
+				Radius(metrics.PanelRadius - pad).Bg(semantic.GhostElement.Hover).ZOrder(-1)
+			slide := components.Settle(components.MotionNormal).ForDIP()
+			for i, tr := range rows {
+				i, tr := i, tr
+				key, label := "tag-"+profile.TagKey(tr.name), "#"+tr.name
+				if tr.create {
+					key, label = "tag-create", locales.CreateTag(tr.name)
+				}
+				var states input.AccessStates = input.AccessFocusable
+				if i == tp.chosen {
+					states |= input.AccessSelected
+				}
+				ui.Key(c, key, func() {
+					btn := kitctrl.Button(c, func() {
+						el.pickTag(i, el.eventTime())
+						el.Focus()
+						el.wake()
+					}, kitctrl.ButtonOpts{
+						Label:         label,
+						PreserveFocus: true,
+					}).
+						H(ui.Px(row)).W(ui.Pct(1)).Shrink(0).
+						PadXY(inset, 0).Align(ui.AlignSpaceBetween, ui.AlignCenter).
+						Gap(theme.Space06.DIPs(scale)).
+						Bg(ui.Transparent()).
+						Access(ui.Access{Role: input.RoleListItem, Label: label, States: states, Actions: input.ActionPress})
+					if animate {
+						btn = btn.LayoutTransition(ui.LayoutTransitionOpts{Key: tagFLIPKey(key), Position: true, Spring: slide})
+					}
+					btn.Body(func() {
+						components.TagChip(c, "#"+tr.name, theme.TextSmall, chipPad, width, semantic.Tag.Background, semantic.Tag.Foreground)
+						if tr.create {
+							ui.Row(c).Gap(theme.Space04.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).Shrink(0).Body(func() {
+								components.Icon(c, components.IconPlus.SVG(), theme.RowMeta.Size(scale), semantic.Text.Muted)
+								components.CenteredLabel(c, locales.Create(), theme.RowMeta, semantic.Text.Muted)
+							})
+						}
+					})
+				})
 			}
-		}
+		})
 	})
+}
+
+func tagFLIPKey(key string) uint64 {
+	var h uint64 = 14695981039346656037
+	for i := 0; i < len(key); i++ {
+		h ^= uint64(key[i])
+		h *= 1099511628211
+	}
+	if h == 0 {
+		return 1
+	}
+	return h
 }

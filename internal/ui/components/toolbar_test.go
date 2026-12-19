@@ -5,13 +5,15 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
+	"ekesti.dev/etch/ui/uitest"
 )
 
 // A bar's groups hold while what they are offered for keeps changing, as
 // a selection being dragged: a new set is taken once it has stood, each
 // group shown taking its tools' states as they are meanwhile.
 func TestToolGroupsSettleBeforeTheyChange(t *testing.T) {
+	t.Parallel()
 	marks := ToolGroup{Key: "marks", Tools: []Tool{{ID: "strong"}}}
 	kind := ToolGroup{Key: "kind", Tools: []Tool{{ID: "paragraph"}}}
 	on := ToolGroup{Key: "marks", Tools: []Tool{{ID: "strong", On: true}}}
@@ -42,15 +44,14 @@ func TestToolGroupsSettleBeforeTheyChange(t *testing.T) {
 }
 
 func TestPopoverTransitionFlipsWithAttachment(t *testing.T) {
-	tr := PopoverTransition(theme.DefaultUIFontSize)
-	if tr.Enter == nil || tr.Exit == nil {
-		t.Fatal("PopoverTransition missing Enter or Exit")
-	}
-	if tr.Enter.Y >= 0 || tr.Exit.Y >= 0 || !tr.Enter.Flip || !tr.Exit.Flip {
-		t.Fatalf("PopoverTransition = enter %+v exit %+v, want negative Y with Flip enabled", tr.Enter, tr.Exit)
+	t.Parallel()
+	tr := PopoverTransition(theme.DefaultUIFontSize, true)
+	if tr.Instant || tr.Duration <= 0 || tr.Curve == nil {
+		t.Fatalf("PopoverTransition = %+v, want animated curve", tr)
 	}
 
-	semantic := theme.DefaultSettings().Semantic()
+	settings := theme.DefaultSettings()
+	semantic := settings.Semantic()
 	open := ""
 	var settle ToolSettle
 	groups := []ToolGroup{{
@@ -62,36 +63,34 @@ func TestPopoverTransitionFlipsWithAttachment(t *testing.T) {
 			{ID: "heading", Label: "Heading 1", Enabled: true},
 		},
 	}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Justify(ui.End).Padding(12).Children(func() {
-			ToolBar{
-				Key:     "dock",
-				Label:   "Dock",
-				Groups:  groups,
-				Room:    400,
-				Animate: true,
-				Side:    HintAbove,
-				Open:    &open,
-				Settle:  &settle,
-			}.View(c, semantic)
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		theme.Provide(c, settings, semantic, func() {
+			ui.Col(c).Fill().Align(ui.AlignEnd, ui.AlignStart).PadAll(12).Body(func() {
+				ToolBar{
+					Key:     "dock",
+					Label:   "Dock",
+					Groups:  groups,
+					Room:    400,
+					Animate: true,
+					Side:    HintAbove,
+					Open:    &open,
+					Settle:  &settle,
+				}.View(c, semantic)
+			})
 		})
-	}, 440, 260)
-	tt.Frame()
-
-	trigger, ok := tt.Find("Paragraph")
-	if !ok {
-		t.Fatalf("trigger not found in %v", tt.Texts())
-	}
-	if err := tt.Click("Paragraph"); err != nil {
+	}, uitest.TestViewOptions{Width: 440, Height: 260, Scale: 1, Backend: "software"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	defer tv.Close()
 
-	item, ok := tt.Find("Heading 1")
-	if !ok {
-		t.Fatalf("popover item not found after opening: %v", tt.Texts())
-	}
-	if item.Y+item.H > trigger.Y {
-		t.Fatalf("bottom-docked choice popover item %v did not flip above trigger %v", item, trigger)
+	tv.StepFrame(16 * time.Millisecond)
+	trigger := tv.MustFindByText(t, "Paragraph")
+	tv.Click(trigger)
+	tv.StepFrame(16 * time.Millisecond)
+
+	item := tv.MustFindByText(t, "Heading 1")
+	if item.Bounds.Y+item.Bounds.H > trigger.Bounds.Y {
+		t.Fatalf("bottom-docked choice popover item %v did not flip above trigger %v", item.Bounds, trigger.Bounds)
 	}
 }

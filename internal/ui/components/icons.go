@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/ui"
 )
 
 //go:embed icons/*.svg
@@ -156,18 +157,28 @@ var GroupIcons = [...]IconName{
 
 var (
 	iconOnce sync.Once
-	icons    map[IconName]*ui.SVG
+	icons    map[IconName]*svg.Doc
 	iconErr  error
 )
 
-func (n IconName) SVG() *ui.SVG {
+func (n IconName) SVG() *svg.Doc {
 	loadIcons()
 	return icons[n]
 }
 
+// Icon renders an SVG icon document at size with color tinting via ui.SVG.
+func Icon(c *ui.Ctx, doc *svg.Doc, size float32, color ui.Color) ui.Handle {
+	return ui.SVG(c, doc, ui.SVGOpts{
+		Width:        size,
+		Height:       size,
+		CurrentColor: color,
+		Tint:         color,
+	})
+}
+
 func loadIcons() {
 	iconOnce.Do(func() {
-		icons = make(map[IconName]*ui.SVG, len(AllIcons)+len(GroupIcons))
+		icons = make(map[IconName]*svg.Doc, len(AllIcons)+len(GroupIcons))
 		for _, name := range append(AllIcons[:], GroupIcons[:]...) {
 			if icons[name] != nil {
 				continue
@@ -177,7 +188,7 @@ func loadIcons() {
 				iconErr = fmt.Errorf("components: read icon %s: %w", name, err)
 				return
 			}
-			icons[name] = ui.MustParseSVG(data)
+			icons[name] = svg.MustParse(data)
 		}
 	})
 	if iconErr != nil {

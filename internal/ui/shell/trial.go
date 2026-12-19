@@ -6,7 +6,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // Trial is a piece of the field to try its menus on, as the onboarding
@@ -27,7 +28,7 @@ type Trial struct {
 // shape makes the card's block from its library, and its shape at m: the
 // group in it, then its sheets, the pinned first, as the field stands
 // them, with no area to make one, which would leave the trial.
-func (t *Trial) shape(c *ui.Context, m blockMetrics) {
+func (t *Trial) shape(c *ui.Ctx, m blockMetrics) {
 	g := t.lib.group
 	b := block{group: &g, groups: []GroupItem{t.lib.sub}}
 	for _, sh := range t.lib.Sheets(Place{Kind: PlaceGroup, Group: g.ID}) {
@@ -50,7 +51,7 @@ func NewTrial(made time.Time) *Trial {
 
 // View draws the card width across at settings' type size, and returns
 // it.
-func (t *Trial) View(c *ui.Context, semantic theme.Theme, settings theme.Settings, width float32, animate bool) ui.Element {
+func (t *Trial) View(c *ui.Ctx, semantic theme.Theme, settings theme.Settings, width float32, animate bool) ui.Handle {
 	s := t.s
 	s.Settings = settings
 	// The field's measures, its column the card's width and its rows as
@@ -64,12 +65,12 @@ func (t *Trial) View(c *ui.Context, semantic theme.Theme, settings theme.Setting
 	}
 	b, sh, g := t.block, t.shaped, t.block.group
 	rim := components.Rim
-	frame := ui.Box(c.Key("trial")).Size(sh.size.W, sh.size.H).Shrink(0).Radius(12*m.k).Clip().
-		Role(ui.RoleGroup).Label(g.Title()).
-		Background(semantic.Surface.Page).Border(rim, semantic.Border.Variant)
+	frame := ui.Box(c).Size(ui.Px(sh.size.W), ui.Px(sh.size.H)).Shrink(0).Radius(12*m.k).Clip(ui.ClipRounded).
+		Access(ui.Access{Role: input.RoleGroup, Label: g.Title()}).
+		Bg(semantic.Surface.Page).Border(ui.Border{Width: rim, Color: semantic.Border.Variant})
 	fr := stageFrame{ID: "trial", Size: sh.size, Rect: stageRect{W: sh.size.W, H: sh.size.H}, Shown: 1}
-	frame.Children(func() {
-		box := ui.Column(c.Key("content")).Size(sh.size.W-2*rim, sh.size.H-2*rim).Shrink(0).Padding(m.pad - rim)
+	frame.Body(func() {
+		box := ui.Col(c).Size(ui.Px(sh.size.W-2*rim), ui.Px(sh.size.H-2*rim)).Shrink(0).PadAll(m.pad - rim)
 		b.view(s, c, semantic, box, fr, sh, true, m, animate)
 	})
 	return frame

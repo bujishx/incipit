@@ -6,16 +6,17 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/motion"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
-func (el *Element) wheelAcross(x, y float32, ev ui.InputEvent, dx float32) bool {
+func (el *Element) wheelAcross(x, y float32, ev ui.InputEvent, dx float32, at time.Time) bool {
 	pl := el.Editor.layout
 	if pl == nil {
 		return false
 	}
 	for i := len(pl.units) - 1; i >= 0; i-- {
-		if u := pl.units[i]; u.kind != nil && u.kind.wheel(el, u, x, y, ev, dx) || u.kind == nil && el.wheelCode(u, x, y, ev, dx) {
+		if u := pl.units[i]; u.kind != nil && u.kind.wheel(el, u, x, y, ev, dx, at) || u.kind == nil && el.wheelCode(u, x, y, ev, dx, at) {
 			return true
 		}
 	}
@@ -175,13 +176,13 @@ func (el *Element) revealCaret(pl *pageLayout, now time.Time) {
 	if el.viewport.H <= 0 {
 		return
 	}
-	var r ui.Rect
+	var r text.Rect
 	var ok bool
 	sel := el.Editor.Selection()
 	if sel.Kind == doc.SelectCells {
 		if u := pl.unitOf(sel.Cells.Table); u != nil && u.table != nil {
 			if sel.Cells.WholeColumns {
-				r, ok = ui.Rect{Y: u.y + u.box.Y, H: u.box.H}, true
+				r, ok = text.Rect{Y: u.y + u.box.Y, H: u.box.H}, true
 			} else if rows, cols := len(u.table.Rows()), len(u.table.Columns()); rows > 0 && cols > 0 {
 				cc := doc.CellCoord{
 					Row:    max(0, min(sel.Cells.Head.Row, rows-1)),
@@ -264,7 +265,7 @@ func (el *Element) scrollBy(ev ui.InputEvent, now time.Time) {
 	el.scrollUnit = 0
 	el.held = now.Add(manualHold)
 	low, high := el.scrollRange(el.Editor.layout)
-	el.scroll = components.OverscrollEditor.Scroll(&el.wheel, &el.overscroll, el.scroll, ev.DY, low, high, el.viewport.H, el.UIFontSize, ev)
+	el.scroll = components.OverscrollEditor.ScrollAt(&el.wheel, &el.overscroll, el.scroll, float32(ev.DY), low, high, el.viewport.H, el.UIFontSize, ev, now)
 }
 
 // --- animation ------------------------------------------------------------

@@ -158,6 +158,7 @@ func checkPublished(t *testing.T, e *engine.Engine, step string) {
 }
 
 func TestRandomTracesKeepTheInvariants(t *testing.T) {
+	t.Parallel()
 	seeds := 24
 	if s := os.Getenv("INCIPIT_SEEDS"); s != "" {
 		seeds, _ = strconv.Atoi(s)
@@ -335,6 +336,7 @@ func walk(t *testing.T, e *engine.Engine, dir vocab.Direction) []doc.Caret {
 }
 
 func TestStopMapIsTotalMonotonicAndReversible(t *testing.T) {
+	t.Parallel()
 	for _, reveal := range reveals {
 		t.Run(reveal, func(t *testing.T) {
 			p := richPage(t, reveal)
@@ -385,6 +387,7 @@ func TestStopMapIsTotalMonotonicAndReversible(t *testing.T) {
 
 // Moving the caret itself forward and back retraces its steps.
 func TestCaretMotionRetracesItsSteps(t *testing.T) {
+	t.Parallel()
 	for _, reveal := range reveals {
 		t.Run(reveal, func(t *testing.T) {
 			p := richPage(t, reveal)
@@ -411,6 +414,7 @@ func TestCaretMotionRetracesItsSteps(t *testing.T) {
 // Motion passes through an inline object's own slot as through any text:
 // in from before it, out after it.
 func TestMotionInsideACard(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a $xy\t")
 	head := func() doc.Caret { v, _ := p.e.View(1); return v.Selection.Head }

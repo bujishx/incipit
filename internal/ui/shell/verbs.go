@@ -3,10 +3,9 @@ package shell
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/locales"
+	"ekesti.dev/etch/sys/input"
 )
 
 // The field's verbs, as the menu bar, their keys and the rows' menus all
@@ -44,7 +43,7 @@ type VerbState struct {
 
 // KeyOf is the key a command runs on, for a menu to show: none where
 // it has none.
-type KeyOf func(id string) (ui.Modifiers, ui.Key, bool)
+type KeyOf func(id string) (input.Modifiers, input.Key, bool)
 
 // subject is what a verb acts on: the selection, or the row the keys are
 // on where it is a group or a sheet.
@@ -186,8 +185,12 @@ func (s *State) DoVerb(id string) {
 
 // verbItem adds the verb id to a menu, under its own name or label, beside
 // icon, with its key, done on the subject the menu was opened for.
-func (s *State) verbItem(m *ui.Menu, id, label string, icon components.IconName, enabled bool, run func()) {
-	it := components.MenuItem(m.Item(label), icon).ID(id).Disabled(!enabled)
+func (s *State) verbItem(m *components.Menu, id, label string, icon components.IconName, enabled bool, run func()) {
+	it := components.MenuItem(m.Item(label, func() {
+		if enabled && run != nil {
+			run()
+		}
+	}), icon).ID(id).Disabled(!enabled)
 	// Emptying the trash is the one verb that is not undone.
 	if id == VerbEmptyTrash {
 		it.Danger()
@@ -196,9 +199,6 @@ func (s *State) verbItem(m *ui.Menu, id, label string, icon components.IconName,
 		if mods, key, ok := s.KeyOf(id); ok {
 			it.Shortcut(mods, key)
 		}
-	}
-	if it.Chosen() && enabled {
-		run()
 	}
 }
 

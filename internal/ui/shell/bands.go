@@ -9,7 +9,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // The field never claims an exact order (field-and-desk.md §4.7.5): it
@@ -299,7 +300,7 @@ func cardBands(f found) []int {
 // bandNames stand each band's name, small and quiet, at the left of the
 // ring's room it starts past, the field's origin at at; each comes and
 // goes, and moves, as the cards do.
-func (s *State) bandNames(c *ui.Context, semantic theme.Theme, f found, marks []stageMark, at stagePoint, m blockMetrics, animate bool) {
+func (s *State) bandNames(c *ui.Ctx, semantic theme.Theme, f found, marks []stageMark, at stagePoint, m blockMetrics, animate bool) {
 	lineH := theme.TextXSmall.LineHeight(m.scale)
 	named := map[string]bool{}
 	defer func() { s.field.named = named }()
@@ -310,26 +311,29 @@ func (s *State) bandNames(c *ui.Context, semantic theme.Theme, f found, marks []
 		name := f.bands[mk.Band]
 		x, y := mk.Rect.X+m.pad, mk.Rect.Y+(mk.Rect.H-lineH)/2
 		// A band taking both halves is named in each.
-		key := name + map[bool]string{true: "-below", false: "-above"}[mk.Below]
-		label := ui.Box(c.Key("band-" + key)).Absolute().Height(lineH).IgnoreInput(true).Role(ui.RoleHeading).Label(name)
-		shown := float32(1)
-		named[key] = true
-		if animate {
-			// A name new to the field fades in where it stands.
-			if !s.field.named[key] {
-				label.Jump("x", x)
-				label.Jump("y", y)
-				label.Jump("shown", 0)
-			}
-			x = components.Follow(label, "x", x, components.MotionScene)
-			y = components.Follow(label, "y", y, components.MotionScene)
-			shown = components.Follow(label, "shown", 1, components.MotionQuick)
-		} else {
-			label.Jump("x", x)
-			label.Jump("y", y)
+		sideSuffix := "-above"
+		if mk.Below {
+			sideSuffix = "-below"
 		}
-		label.Left(at.X + x).Top(at.Y + y).Opacity(shown).Children(func() {
-			components.CenteredLabel(c, name, theme.TextXSmall, semantic.Text.Muted)
+		key := name + sideSuffix
+		ui.Key(c, key, func() {
+			label := ui.Box(c).Float().H(ui.Px(lineH)).PassThrough().
+				Access(ui.Access{Role: input.RoleHeading, Label: name})
+			shown := float32(1)
+			named[key] = true
+			if animate {
+				// A name new to the field fades in where it stands.
+				x = components.FollowSpec(c, handleAnimKey{label.Key(), "x"}, x, components.Settle(components.MotionScene), true)
+				y = components.FollowSpec(c, handleAnimKey{label.Key(), "y"}, y, components.Settle(components.MotionScene), true)
+				shown = followHandleFrom(c, label, "shown", 0, 1, components.MotionQuick, true)
+			} else {
+				jumpHandle(c, label, "x", x)
+				jumpHandle(c, label, "y", y)
+				jumpHandle(c, label, "shown", 1)
+			}
+			label.Pos(at.X+x, at.Y+y).Opacity(shown).Body(func() {
+				components.CenteredLabel(c, name, theme.TextXSmall, semantic.Text.Muted)
+			})
 		})
 	}
 }

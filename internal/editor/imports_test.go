@@ -35,6 +35,7 @@ var profiled = map[string]bool{
 }
 
 func TestImportsFollowTheModuleTable(t *testing.T) {
+	t.Parallel()
 	err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err

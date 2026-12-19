@@ -33,6 +33,7 @@ func (p *page) tagged() []string {
 }
 
 func TestATagReadsAsOneWhereverTheCaretIs(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("Tides #ocean-life, C# and #1 (#moon)")
 	want := []string{"#ocean-life", "#moon"}
@@ -46,6 +47,7 @@ func TestATagReadsAsOneWhereverTheCaretIs(t *testing.T) {
 }
 
 func TestHashesAndASpaceStillMakeAHeading(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("## Title")
 	p.want("page(heading(Title))")
@@ -59,6 +61,7 @@ func TestHashesAndASpaceStillMakeAHeading(t *testing.T) {
 }
 
 func TestPickingATagNamesItAndEndsItsWord(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("see #oc")
 	p.do(profile.PickTag{Name: "ocean"})
@@ -77,6 +80,7 @@ func TestPickingATagNamesItAndEndsItsWord(t *testing.T) {
 }
 
 func TestATagIsNotWrittenInCode(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("run `#main` now")
 	if got := p.tagged(); len(got) != 0 {

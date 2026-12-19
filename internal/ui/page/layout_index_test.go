@@ -14,6 +14,7 @@ import (
 // two figures side by side and the gap they share. A unit a keystroke did
 // not change keeps its index.
 func TestEveryStopIsFoundThroughItsUnit(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "## Head $x+1\t$ and **b**")
 	el.Editor.Do(vocab.Break{}, time.Unix(100, 0))
@@ -60,6 +61,7 @@ func TestEveryStopIsFoundThroughItsUnit(t *testing.T) {
 // margins: its text keeps its shaped lines, and a table, which may reach
 // into the margins, is laid out again.
 func TestWideningPastTheMeasureLaysOutOnlyTheMargins(t *testing.T) {
+	t.Parallel()
 	el, table := tablePage(t, 2, 2, "a", "b")
 	units := func() (text, grid *unitLayout) {
 		for _, u := range el.relayout().units {
@@ -87,6 +89,7 @@ func TestWideningPastTheMeasureLaysOutOnlyTheMargins(t *testing.T) {
 // The stop index counts on from stop to stop, and finds what u16Of finds
 // for each: across marks, tags, code, formulas and wide text.
 func TestTheStopIndexAgreesWithU16Of(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	el.Editor.Do(vocab.Paste{Text: "Plain **strong** *em* `code` #tag $x+1$ 中文 and 😀 end.\n\n# Head **b**\n\n- [ ] task *it*\n"}, time.Unix(100, 0))
 	el.relayout()

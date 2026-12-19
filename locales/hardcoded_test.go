@@ -35,6 +35,7 @@ var sameInEveryLanguage = map[string]string{
 	"Daybreak":          "a theme's key, its name a message",
 	"CmdOrCtrl+Z":       "a menu accelerator",
 	"CmdOrCtrl+Shift+Z": "a menu accelerator",
+	"Ctrl+Y":            "a menu accelerator",
 	"CmdOrCtrl":         "a menu accelerator's modifier",
 	"Ctrl":              "a menu accelerator's modifier",
 	"Super":             "a menu accelerator's modifier",
@@ -71,6 +72,7 @@ var notShownFields = map[string]bool{
 var wordy = regexp.MustCompile(`\p{L}{2,}`)
 
 func TestNoWordsInTheCode(t *testing.T) {
+	t.Parallel()
 	fset := token.NewFileSet()
 	for _, dir := range shownFrom {
 		err := filepath.WalkDir(filepath.Join("..", dir), func(path string, d fs.DirEntry, err error) error {

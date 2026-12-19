@@ -4,6 +4,7 @@ package settings
 
 import (
 	"math"
+	"sync"
 	"time"
 
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
@@ -12,7 +13,9 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/motion"
 	"github.com/caelyreth/incipit/internal/ui/page"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
 const (
@@ -46,33 +49,90 @@ type ShowcaseStage struct {
 	Animate bool
 }
 
+const showcaseInitsPerFrame = 2
+
+type showcaseBudget struct {
+	at    time.Time
+	count int
+}
+
+var (
+	showcaseBudgetMu sync.Mutex
+	showcaseBudgets  = map[*text.System]showcaseBudget{}
+)
+
+func claimShowcaseInitSlot(sys *text.System, now time.Time) bool {
+	if sys == nil {
+		return true
+	}
+	showcaseBudgetMu.Lock()
+	defer showcaseBudgetMu.Unlock()
+	b := showcaseBudgets[sys]
+	if b.at != now {
+		b.at = now
+		b.count = 0
+	}
+	if b.count >= showcaseInitsPerFrame {
+		return false
+	}
+	if len(showcaseBudgets) > 64 {
+		clear(showcaseBudgets)
+	}
+	b.count++
+	showcaseBudgets[sys] = b
+	return true
+}
+
 type stageState struct {
 	player  *appsettings.ShowcasePlayer
 	element *page.Element
+	textSys *text.System
 	at      motion.Rect
 	placed  bool
+	mounted bool
+	ready   bool
+	boxRef  *ui.Ref
+	rev     *ui.State[uint64]
+	wait    time.Duration
 }
-
-type stageKey struct{}
 
 // View builds one leaf box. Everything that moves happens in its drawing:
 // the player advances, the page paints and recenters at the display's
 // rate without rebuilding the view, and a stage scrolled out of sight
 // paints nothing and so plays nothing.
-func (s ShowcaseStage) View(c *ui.Context) {
-	animate := s.Animate && !c.Preferences().ReduceMotion
-	box := ui.Box(c).Key(s.Key).WidthPercent(100).Height(s.Height).
-		Radius(s.Radius).Background(s.Theme.Surface.Page).
-		Border(1, s.Theme.Border.Variant).Clip()
-	state := *ui.Local(box, stageKey{}, func() *stageState { return &stageState{} })
-	now := c.Now()
-	if state.player == nil {
-		state.player = appsettings.NewShowcasePlayer(s.Script, s.Policy, s.Values, state.open, now)
-	} else {
-		state.player.Configure(s.Values, now)
-	}
-	box.Draw(func(p *ui.Painter, rect ui.Rect) {
-		state.paint(p, rect, s, animate)
+func (s ShowcaseStage) View(c *ui.Ctx) {
+	ui.Key(c, s.Key, func() {
+		ui.Scope(c, func(c *ui.Ctx) {
+			animate := s.Animate && !c.Env().Preferences.ReduceMotion
+			state := ui.Use(c, func() *stageState { return &stageState{} })
+			state.boxRef = ui.UseRef(c)
+			state.rev = ui.Use(c, func() *ui.State[uint64] { return ui.NewState[uint64](0) })
+			_ = state.rev.Get(c)
+			if sys := c.TextSystem(); sys != nil {
+				state.textSys = sys
+			}
+			now := time.Unix(0, 0).Add(c.Now())
+			if state.player != nil {
+				state.player.Configure(s.Values, now)
+			} else if animate && !state.mounted {
+				// Defer heavy engine/editor construction off the mount frame so
+				// expanding the Editor settings wall stays responsive.
+				state.mounted = true
+				c.RequestFrame()
+			}
+			if state.textSys != nil && state.element != nil {
+				state.element.SetTextSystem(state.textSys)
+			}
+			box := ui.Box(c).Ref(state.boxRef).W(ui.Pct(1)).H(ui.Px(s.Height)).
+				Radius(s.Radius).Bg(s.Theme.Surface.Page).
+				Border(ui.Border{Width: 1, Color: s.Theme.Border.Variant}).Clip(ui.ClipRounded)
+			box.Draw(func(p *ui.Canvas, rect geom.RectF) {
+				state.paint(p, rect, s, animate)
+			})
+			if animate && state.wait > 0 {
+				c.WakeAfter(state.wait)
+			}
+		})
 	})
 }
 
@@ -81,12 +141,25 @@ func (s ShowcaseStage) View(c *ui.Context) {
 func (st *stageState) open(e *engine.Engine) appsettings.ShowcasePage {
 	ed := page.NewEditor(e, appsettings.ShowcaseView)
 	st.element = page.NewElement(ed)
+	if st.textSys != nil {
+		st.element.SetTextSystem(st.textSys)
+	}
 	st.placed = false
 	return ed
 }
 
-func (st *stageState) paint(p *ui.Painter, rect ui.Rect, s ShowcaseStage, animate bool) {
-	now := p.Now()
+func (st *stageState) paint(p *ui.Canvas, rect geom.RectF, s ShowcaseStage, animate bool) {
+	now := time.Unix(0, 0).Add(p.Now())
+	if st.player == nil {
+		if animate && (!st.ready || !claimShowcaseInitSlot(st.textSys, now)) {
+			st.ready = true
+			if st.boxRef != nil {
+				st.boxRef.RequestDraw()
+			}
+			return
+		}
+		st.player = appsettings.NewShowcasePlayer(s.Script, s.Policy, s.Values, st.open, now)
+	}
 	next := now
 	if animate {
 		next = st.player.Advance(now)
@@ -102,11 +175,11 @@ func (st *stageState) paint(p *ui.Painter, rect ui.Rect, s ShowcaseStage, animat
 	// The page centers the text it has: a line grows from the middle, and
 	// a second line lifts the first. The offset lands on whole device
 	// pixels so glyphs stay as crisp as anywhere else in the app.
-	wrap := max(1, rect.W-2*s.Padding)
+	wrap := max(1, float32(rect.W)-2*s.Padding)
 	contentW, contentH := el.Still(wrap)
-	target := ui.Rect{
-		X: (rect.W - min(contentW, wrap)) / 2,
-		Y: (rect.H - max(contentH, s.Prose.LineHeight())) / 2,
+	target := geom.RectF{
+		X: float64((float32(rect.W) - min(contentW, wrap)) / 2),
+		Y: float64((float32(rect.H) - max(contentH, s.Prose.LineHeight())) / 2),
 	}
 	if !st.placed || !animate {
 		st.at.Hide()
@@ -114,32 +187,41 @@ func (st *stageState) paint(p *ui.Painter, rect ui.Rect, s ShowcaseStage, animat
 	}
 	st.at.Step(target, now, centerFrequency, animate)
 	at := st.at.Value()
-	x, y := snap(at.X, p.Scale()), snap(at.Y, p.Scale())
-	area := ui.Rect{X: rect.X + x, Y: rect.Y + y, W: wrap, H: rect.H - y}
-	p.Clip(rect, s.Radius, func() {
-		el.PaintStill(p, area)
-		// A curtain of the page's own color fades the story in and out at
-		// each loop, and dims it while the feature is off.
-		strength := float32(1)
-		if animate {
-			strength = st.player.Opacity(now)
-		}
-		if s.Off {
-			strength *= dimmed
-		}
-		if strength < 1 {
-			p.Fill(rect, s.Theme.Surface.Page.Alpha(1-strength), s.Radius)
-		}
-	})
-	if !animate {
+	scale := max(float32(1), p.Scale())
+	x, y := snap(float32(at.X), scale), snap(float32(at.Y), scale)
+	area := text.Rect{X: float32(rect.X) + x, Y: float32(rect.Y) + y, W: wrap, H: float32(rect.H) - y}
+	radii := [4]float32{s.Radius, s.Radius, s.Radius, s.Radius}
+	p.PushRoundedClip(rect, radii)
+	el.PaintStillAt(p, area, now)
+	// A curtain of the page's own color fades the story in and out at
+	// each loop, and dims it while the feature is off.
+	strength := float32(1)
+	if animate {
+		strength = st.player.Opacity(now)
+	}
+	if s.Off {
+		strength *= dimmed
+	}
+	if strength < 1 {
+		p.FillRoundedRect(rect, radii, s.Theme.Surface.Page.ScaleAlpha(1-strength))
+	}
+	p.PopClip()
+	if !animate || st.boxRef == nil {
+		st.wait = 0
 		return
 	}
-	if st.at.Moving() || st.player.Opacity(now) < 1 {
-		p.AnimationFrame()
+	if st.at.Moving() || st.player.Opacity(now) < 1 || el.Animating() {
+		st.wait = 0
+		st.boxRef.RequestDraw()
 	} else if wait := next.Sub(now); wait > 0 {
-		p.After(min(wait, time.Second))
+		w := min(wait, time.Second)
+		if st.wait != w {
+			st.wait = w
+			st.rev.Touch()
+		}
 	} else {
-		p.AnimationFrame()
+		st.wait = 0
+		st.boxRef.RequestDraw()
 	}
 }
 

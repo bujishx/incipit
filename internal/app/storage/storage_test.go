@@ -21,10 +21,12 @@ func openStore(t *testing.T, root string) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = store.Close() })
 	return store
 }
 
 func TestANotebookReopensAsItWasLeft(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store := openStore(t, root)
 	saver := store.Autosave()
@@ -65,6 +67,7 @@ func TestANotebookReopensAsItWasLeft(t *testing.T) {
 
 // A later write of a page keeps when it was made and moves when it changed.
 func TestARewrittenPageKeepsItsCreation(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	defer store.Close()
 	saver := store.Autosave()
@@ -93,6 +96,7 @@ func TestARewrittenPageKeepsItsCreation(t *testing.T) {
 }
 
 func TestOneProcessHoldsTheNotebook(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store := openStore(t, root)
 	if _, err := Open(root); !errors.Is(err, ErrLocked) {
@@ -127,6 +131,7 @@ func crashWhileWriting(root string) {
 }
 
 func TestACrashKeepsWhatWasWritten(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	command := exec.Command(os.Args[0], "-test.run=^$")
 	command.Env = append(os.Environ(), "INCIPIT_CRASH_ROOT="+root)
@@ -151,6 +156,7 @@ func TestACrashKeepsWhatWasWritten(t *testing.T) {
 }
 
 func TestADamagedNotebookIsReplacedByItsBackup(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store := openStore(t, root)
 	saver := store.Autosave()
@@ -189,6 +195,7 @@ func TestADamagedNotebookIsReplacedByItsBackup(t *testing.T) {
 }
 
 func TestAnotherApplicationsDatabaseIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	db, err := sql.Open("sqlite", filepath.Join(root, databaseName))
 	if err != nil {
@@ -204,6 +211,7 @@ func TestAnotherApplicationsDatabaseIsLeftAlone(t *testing.T) {
 }
 
 func TestBackupsKeepTheRecentThenOneADay(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	folder := filepath.Join(root, backupDir)
 	if err := os.MkdirAll(folder, 0o755); err != nil {
@@ -234,6 +242,7 @@ func TestBackupsKeepTheRecentThenOneADay(t *testing.T) {
 }
 
 func TestChangesAreWrittenWithoutBeingAsked(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	defer store.Close()
 	saver := store.Autosave()
@@ -255,6 +264,7 @@ func TestChangesAreWrittenWithoutBeingAsked(t *testing.T) {
 }
 
 func TestTheNotebookFolderIsMarkedLocal(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("only macOS syncs Documents implicitly")
 	}
@@ -269,6 +279,7 @@ func TestTheNotebookFolderIsMarkedLocal(t *testing.T) {
 }
 
 func TestTheLibraryAndDeletionsAreKept(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store := openStore(t, root)
 	shelf := library.New()
@@ -333,6 +344,7 @@ func TestTheLibraryAndDeletionsAreKept(t *testing.T) {
 
 // Whoever watches the saver is told after each write, to read how it went.
 func TestTheWatcherIsToldAfterEachWrite(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	defer store.Close()
 	saver := store.Autosave()
@@ -356,6 +368,7 @@ func TestTheWatcherIsToldAfterEachWrite(t *testing.T) {
 // A pinned group and sheet are pinned again as the notebook reopens, and
 // a group kept as a list is kept so.
 func TestPinsAreKept(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store := openStore(t, root)
 	saver := store.Autosave()
@@ -399,6 +412,7 @@ func TestXDGDataHomeAndRoot(t *testing.T) {
 	xdg := filepath.Join(t.TempDir(), "xdg-data")
 	t.Setenv(HomeVariable, "")
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	t.Setenv("XDG_DATA_HOME", xdg+string(filepath.Separator))
 	got, err := XDGDataHome()
@@ -436,6 +450,7 @@ func TestXDGDataHomeAndRoot(t *testing.T) {
 }
 
 func TestChosenRoot(t *testing.T) {
+	t.Parallel()
 	userData := filepath.Join(t.TempDir(), "user data")
 	if root, ok, err := ChosenRoot(userData); err != nil || ok || root != "" {
 		t.Fatalf("ChosenRoot before a choice = %q, %v, %v; want none", root, ok, err)
@@ -462,5 +477,51 @@ func TestChosenRoot(t *testing.T) {
 	}
 	if !Holds(chosen) {
 		t.Fatal("a notebook's folder does not hold it")
+	}
+}
+
+func TestOpenDatabasePreservesPragmasWithSpecialPathCharacters(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "notes #1 100% [draft]")
+	store := openStore(t, root)
+	defer store.Close()
+
+	var journalMode string
+	if err := store.db.QueryRow(`PRAGMA journal_mode`).Scan(&journalMode); err != nil {
+		t.Fatal(err)
+	}
+	if journalMode != "wal" {
+		t.Fatalf("journal_mode = %q, want wal", journalMode)
+	}
+	var synchronous int
+	if err := store.db.QueryRow(`PRAGMA synchronous`).Scan(&synchronous); err != nil {
+		t.Fatal(err)
+	}
+	if synchronous != 2 {
+		t.Fatalf("synchronous = %d, want 2 (FULL)", synchronous)
+	}
+	var foreignKeys int
+	if err := store.db.QueryRow(`PRAGMA foreign_keys`).Scan(&foreignKeys); err != nil {
+		t.Fatal(err)
+	}
+	if foreignKeys != 1 {
+		t.Fatalf("foreign_keys = %d, want 1", foreignKeys)
+	}
+
+	// Verify orphaned .partial backup sweep works even with glob metacharacters
+	// ([ and ]) in the notebook directory name.
+	backupFolder := filepath.Join(root, backupDir)
+	if err := os.MkdirAll(backupFolder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	orphan := filepath.Join(backupFolder, backupPrefix+"20260101-000000"+backupSuffix+".partial")
+	if err := os.WriteFile(orphan, []byte("partial"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.backup(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(orphan); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("orphaned .partial backup was not swept in bracketed path: %v", err)
 	}
 }

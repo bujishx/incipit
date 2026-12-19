@@ -6,14 +6,15 @@ import (
 
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/motion"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 func TestBreathingRepaintsOnlyTheCaret(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "A breathing caret")
 	builds := 0
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := newTester(t, func(c *ui.Ctx) {
 		builds++
 		el.View(c)
 	}, 900, 600)
@@ -21,14 +22,14 @@ func TestBreathingRepaintsOnlyTheCaret(t *testing.T) {
 	el.Editor.active = tester.Now().Add(-motion.CaretSolid)
 	tester.Frame()
 	painted, built := el.paintNow, builds
-	caret := el.fromPage(el.caret.Value())
+	caret := el.fromPage(textRect(el.caret.Value()))
 	x, y := int(caret.X+caret.W/2), int(caret.Y+caret.H/2)
-	before := tester.Image().RGBAAt(x, y)
+	before := tester.Image().NRGBAAt(x, y)
 	tester.Advance(motion.CaretBreath / 2)
 	if builds != built || el.paintNow != painted {
 		t.Fatalf("Breathing rebuilt or repainted the document: builds %d to %d, paint %v to %v.", built, builds, painted, el.paintNow)
 	}
-	if after := tester.Image().RGBAAt(x, y); after == before {
+	if after := tester.Image().NRGBAAt(x, y); after == before {
 		t.Fatal("The caret should fade as it breathes.")
 	}
 	tester.SetFocused(false)
@@ -39,9 +40,10 @@ func TestBreathingRepaintsOnlyTheCaret(t *testing.T) {
 }
 
 func TestCaretBreathingResumesAfterMovementAndInput(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "A breathing caret")
-	tester := ui.NewTester(el.View, 900, 600)
+	tester := newTester(t, el.View, 900, 600)
 	tester.Advance(time.Second)
 	el.Editor.Do(vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Backward}, tester.Now())
 	tester.Frame()
@@ -62,17 +64,18 @@ func TestCaretBreathingResumesAfterMovementAndInput(t *testing.T) {
 }
 
 func TestCaretBreathingUsesTimedFrames(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "A breathing caret")
-	tester := ui.NewTester(el.View, 600, 300)
+	tester := newTester(t, el.View, 600, 300)
 	tester.Advance(2 * time.Second)
-	caret := el.fromPage(el.caret.Value())
+	caret := el.fromPage(textRect(el.caret.Value()))
 	x, y := int(caret.X+caret.W/2), int(caret.Y+caret.H/2)
-	last := tester.Image().RGBAAt(x, y)
+	last := tester.Image().NRGBAAt(x, y)
 	changes := 0
 	for range 120 {
 		tester.Advance(time.Second / 120)
-		if pixel := tester.Image().RGBAAt(x, y); pixel != last {
+		if pixel := tester.Image().NRGBAAt(x, y); pixel != last {
 			changes++
 			last = pixel
 		}
@@ -86,10 +89,11 @@ func TestCaretBreathingUsesTimedFrames(t *testing.T) {
 }
 
 func TestReducedMotionCaretStaysStill(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "A solid caret")
-	tester := ui.NewTester(el.View, 600, 300)
-	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tester := newTester(t, el.View, 600, 300)
+	tester.SetReduceMotion(true)
 	tester.Advance(time.Second)
 	painted := el.paintNow
 	tester.Advance(time.Second)
@@ -99,6 +103,7 @@ func TestReducedMotionCaretStaysStill(t *testing.T) {
 }
 
 func TestCaretAnchorsToBaselineAndScalesWithHeadings(t *testing.T) {
+	t.Parallel()
 	abs := func(v float32) float32 {
 		if v < 0 {
 			return -v
@@ -108,14 +113,14 @@ func TestCaretAnchorsToBaselineAndScalesWithHeadings(t *testing.T) {
 
 	el := newElement(t)
 	typeText(el, "Hello")
-	tt := ui.NewTester(el.View, 900, 600)
+	tt := newTester(t, el.View, 900, 600)
 	tt.Advance(time.Second)
 
 	cmLatin, ok := el.Editor.layout.caretMetrics(el.shownSelection().Head)
 	if !ok || !cmLatin.hasBaseline {
 		t.Fatal("expected caret baseline metrics on Latin prose")
 	}
-	cLatin := el.caret.Value()
+	cLatin := textRect(el.caret.Value())
 	if want := cmLatin.baseline - cLatin.H*caretAscentShare; abs(cLatin.Y-want) > 0.01 {
 		t.Fatalf("Latin caret Y = %v, want baseline-anchored %v (baseline=%v H=%v)", cLatin.Y, want, cmLatin.baseline, cLatin.H)
 	}
@@ -128,7 +133,7 @@ func TestCaretAnchorsToBaselineAndScalesWithHeadings(t *testing.T) {
 	if !ok || !cmMixed.hasBaseline {
 		t.Fatal("expected caret baseline metrics on mixed Latin/CJK line")
 	}
-	cMixed := el.caret.Value()
+	cMixed := textRect(el.caret.Value())
 	if abs((cmMixed.baseline-cMixed.Y)-(cmLatin.baseline-cLatin.Y)) > 0.01 {
 		t.Fatalf("baseline offset drifted between Latin (%v) and mixed CJK (%v)",
 			cmLatin.baseline-cLatin.Y, cmMixed.baseline-cMixed.Y)
@@ -145,13 +150,13 @@ func TestCaretAnchorsToBaselineAndScalesWithHeadings(t *testing.T) {
 	} {
 		hEl := newElement(t)
 		typeText(hEl, tc.prefix+" Heading")
-		htt := ui.NewTester(hEl.View, 900, 600)
+		htt := newTester(t, hEl.View, 900, 600)
 		htt.Advance(time.Second)
 		cm, ok := hEl.Editor.layout.caretMetrics(hEl.shownSelection().Head)
 		if !ok || !cm.hasBaseline {
 			t.Fatalf("H%d: missing baseline metrics", tc.level)
 		}
-		got := hEl.caret.Value()
+		got := textRect(hEl.caret.Value())
 		wantH := hEl.Prose.CaretHeight() * headingScale[tc.level]
 		if abs(got.H-wantH) > 0.05 {
 			t.Fatalf("H%d caret height = %v, want %v", tc.level, got.H, wantH)
@@ -163,9 +168,10 @@ func TestCaretAnchorsToBaselineAndScalesWithHeadings(t *testing.T) {
 }
 
 func TestSubheadingMorphsSmoothlyWithoutTerminalJump(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "###")
-	tt := ui.NewTester(el.View, 900, 600)
+	tt := newTester(t, el.View, 900, 600)
 	tt.Advance(time.Second)
 	unit := func() *unitLayout { return el.Editor.layout.units[0] }
 	small := unit().h
@@ -196,5 +202,46 @@ func TestSubheadingMorphsSmoothlyWithoutTerminalJump(t *testing.T) {
 	// With unit-spring precision, the final step should never produce a visible jump.
 	if n := len(deltas); n < 2 || deltas[n-1] > 1.0 {
 		t.Fatalf("expected tiny terminal delta after settling, got deltas %v", deltas)
+	}
+}
+
+func TestCaretTracksTypewriterAndScrollGlideWithoutSticking(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	for range 30 {
+		typeText(el, "A paragraph of prose for typewriter scroll glide testing.")
+		el.Editor.Do(vocab.Break{}, time.Unix(100, 0))
+	}
+	tt := newTester(t, el.View, 900, 500)
+	tt.Advance(time.Second)
+
+	// Enable typewriter mode: page starts gliding to center the caret's line even
+	// though the caret's document-local coordinate did not move.
+	el.Typewriter = true
+	el.wake()
+	tt.StepFrame(16 * time.Millisecond)
+	if !el.caretMoving {
+		t.Fatal("expected caretMoving=true immediately when typewriter scroll glide starts")
+	}
+
+	startScroll := el.scroll
+	sawIntermediate := false
+	for range 40 {
+		tt.StepFrame(16 * time.Millisecond)
+		if el.scroll != startScroll && el.glide.Moving() {
+			if !el.caretMoving {
+				t.Fatal("caretMoving dropped to false while typewriter glide was still moving")
+			}
+			sawIntermediate = true
+		}
+	}
+	if !sawIntermediate {
+		t.Fatalf("expected typewriter glide to advance smoothly across frames (start=%v end=%v)", startScroll, el.scroll)
+	}
+
+	// After settling, caret returns cleanly to solid/breathing mode without sticking.
+	tt.Advance(2 * time.Second)
+	if el.caretMoving {
+		t.Fatal("expected caretMoving=false after typewriter glide settled")
 	}
 }

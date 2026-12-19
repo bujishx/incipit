@@ -8,7 +8,9 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/present"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
 )
 
 func (pl *pageLayout) unitAtY(y float32) (*unitLayout, float32) {
@@ -80,8 +82,8 @@ func (pl *pageLayout) hit(x, y float32) (vocab.Place, bool) {
 	if c, id, ok := s.boxAt(x-ox, ly); ok {
 		return vocab.Place{Stop: c, Node: id}, true
 	}
-	at := s.layout.PositionAt(ui.Point{X: x - ox, Y: ly})
-	st := s.nearest(at.Index)
+	at := s.layout.PositionAt(components.PtF{X: x - ox, Y: ly})
+	st := s.nearest(s.layout.runeToU16(at.Index))
 	if st == nil {
 		return vocab.Place{}, false
 	}
@@ -93,14 +95,15 @@ func (pl *pageLayout) hit(x, y float32) (vocab.Place, bool) {
 // line, or, past the line's edge, the one on the other side; zero on an
 // empty line. Read from the layout's own carets, it holds in either
 // direction of text.
-func over(l *ui.TextLayout, at ui.TextCaretPosition, x float32) vocab.Direction {
+func over(l *textLayout, at text.CaretPosition, x float32) vocab.Direction {
+	laid := l.ensure()
 	edge := l.CaretAt(at)
 	side := 1
 	if x < edge.X {
 		side = -1
 	}
 	for _, d := range []int{side, -side} {
-		next := l.MoveCaret(at, d)
+		next := laid.MoveCaret(at, d)
 		if next.Index == at.Index || l.CaretAt(next).Y != edge.Y {
 			continue
 		}
@@ -162,7 +165,7 @@ func anyShown(u *unitLayout) bool {
 
 // objectRect is the laid-out rectangle of the inline object segs[i]
 // stands for: the objects are laid out in the order their segments run.
-func (sl *surfaceLayout) objectRect(i int) (ui.Rect, bool) {
+func (sl *surfaceLayout) objectRect(i int) (text.Rect, bool) {
 	objs := sl.layout.Objects()
 	n := 0
 	for j, sg := range sl.segs {
@@ -173,16 +176,16 @@ func (sl *surfaceLayout) objectRect(i int) (ui.Rect, bool) {
 			if n < len(objs) {
 				return objs[n].Rect, true
 			}
-			return ui.Rect{}, false
+			return text.Rect{}, false
 		}
 		n++
 	}
-	return ui.Rect{}, false
+	return text.Rect{}, false
 }
 
 // coverRanges are the UTF-16 runs a published cover spans in each of a
 // unit's surfaces, one per surface.
-func (pl *pageLayout) coverRanges(u *unitLayout, c present.Cover) map[*surfaceLayout]ui.TextInputRange {
+func (pl *pageLayout) coverRanges(u *unitLayout, c present.Cover) map[*surfaceLayout]input.TextRange {
 	// A run of one surface broken by another's stops, as a line's by its
 	// formula's card, is one run.
 	runs := map[int][2]int{}
@@ -196,12 +199,12 @@ func (pl *pageLayout) coverRanges(u *unitLayout, c present.Cover) map[*surfaceLa
 		}
 		runs[sp.Surface] = [2]int{min(r[0], sp.From), max(r[1], sp.To)}
 	}
-	out := map[*surfaceLayout]ui.TextInputRange{}
+	out := map[*surfaceLayout]input.TextRange{}
 	for i, r := range runs {
 		from, ok1 := pl.lookup(u.pres.Stops[r[0]].Caret)
 		to, ok2 := pl.lookup(u.pres.Stops[r[1]].Caret)
 		if ok1 && ok2 && from.stop.u <= to.stop.u {
-			out[u.surfaces[i]] = ui.TextInputRange{Start: from.stop.u, End: to.stop.u}
+			out[u.surfaces[i]] = input.TextRange{Start: from.stop.u, End: to.stop.u}
 		}
 	}
 	return out
@@ -369,7 +372,7 @@ func besides(band []*surfaceLayout, s *surfaceLayout) bool {
 
 // area is the room a surface of u takes, in the page: the box its object
 // sets it in, or its own extent.
-func (u *unitLayout) area(s *surfaceLayout) ui.Rect {
+func (u *unitLayout) area(s *surfaceLayout) text.Rect {
 	if u.kind != nil {
 		if r, ok := u.kind.cover(u, s); ok {
 			r.X += u.x
@@ -378,7 +381,7 @@ func (u *unitLayout) area(s *surfaceLayout) ui.Rect {
 		}
 	}
 	x, y := u.origin(s)
-	return ui.Rect{X: x, Y: y, W: s.w, H: s.h}
+	return text.Rect{X: x, Y: y, W: s.w, H: s.h}
 }
 
 // surfaceAt is the surface of u shown at a page point, but a card, which
@@ -421,7 +424,7 @@ func (pl *pageLayout) hitSurface(u *unitLayout, s *surfaceLayout, x, y float32) 
 	if c, _, ok := s.boxAt(x-ox, ly); ok {
 		return c
 	}
-	idx := s.layout.IndexAt(ui.Point{X: x - ox, Y: ly})
+	idx := s.layout.IndexAt(components.PtF{X: x - ox, Y: ly})
 	for i, l := range s.layout.Lines() {
 		if ly >= l.Rect.Y && ly < l.Rect.Y+l.Rect.H {
 			idx = s.onLine(idx, i)

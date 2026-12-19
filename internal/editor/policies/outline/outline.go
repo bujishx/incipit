@@ -5,6 +5,7 @@ package outline
 
 import (
 	"strings"
+	"sync/atomic"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/policy"
@@ -18,16 +19,15 @@ type Heading struct {
 	Title string
 }
 
-// Summary is the page summary the compiled policy exposes. It is assigned
-// when the policy is built.
-var Summary *policy.SummaryKind[[]Heading]
+// summary holds the page summary handle stored by the compiled policy.
+var summary atomic.Pointer[policy.SummaryKind[[]Heading]]
 
 // Policy is the outline policy.
 var Policy = policy.Define("outline", func(p *policy.P) {
-	Summary = policy.Summarize(p, "page", policy.Summary[[]Heading]{
+	summary.Store(policy.Summarize(p, "page", policy.Summary[[]Heading]{
 		Leaf:    leaf,
 		Combine: combine,
-	})
+	}))
 }, policy.Label("policies.outline"), policy.Description("policies.outline.description"))
 
 // combine joins two heading slices without mutating either cached slice.
@@ -90,8 +90,8 @@ func HeadingsOf(n *doc.Node) []Heading {
 // Page returns a page's headings in document order, using the policy's
 // memoised summary once the outline policy is part of the compiled program.
 func Page(store *policy.Store, root *doc.Node) []Heading {
-	if store != nil && Summary != nil {
-		return policy.SummaryOf(store, Summary, root)
+	if s := summary.Load(); store != nil && s != nil {
+		return policy.SummaryOf(store, s, root)
 	}
 	return HeadingsOf(root)
 }

@@ -190,9 +190,6 @@ func (s *Store) open() error {
 // a write-ahead log, a commit counting only once it is synced, a full
 // flush to the platter on macOS, and foreign keys enforced.
 func openDatabase(path string) (*sql.DB, error) {
-	if strings.ContainsRune(path, '?') {
-		return nil, fmt.Errorf("storage: the notebook path cannot contain '?': %s", path)
-	}
 	pragmas := []string{
 		"busy_timeout(5000)",
 		"journal_mode(WAL)",
@@ -201,11 +198,13 @@ func openDatabase(path string) (*sql.DB, error) {
 		"checkpoint_fullfsync(1)",
 		"foreign_keys(1)",
 	}
-	dsn := path + "?_txlock=immediate"
+	var query strings.Builder
+	query.WriteString("_txlock=immediate")
 	for _, pragma := range pragmas {
-		dsn += "&_pragma=" + pragma
+		query.WriteString("&_pragma=")
+		query.WriteString(pragma)
 	}
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sql.Open("sqlite", sqliteFileDSN(path, query.String()))
 	if err != nil {
 		return nil, err
 	}

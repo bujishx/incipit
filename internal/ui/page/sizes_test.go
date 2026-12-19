@@ -3,17 +3,16 @@ package page
 import (
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // A paragraph made a heading grows to the heading's size through the sizes
 // between, its marker with it, and the text after it moves with it; a
 // heading made a paragraph again shrinks back the same way.
 func TestAHeadingGrowsToItsSize(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "#")
-	tt := ui.NewTester(el.View, 900, 600)
+	tt := newTester(t, el.View, 900, 600)
 	tt.Advance(time.Second)
 	unit := func() *unitLayout { return el.Editor.layout.units[0] }
 	small := unit().h

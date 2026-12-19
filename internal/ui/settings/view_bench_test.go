@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
-	"github.com/egoist/mygo/ui"
 )
 
 // BenchmarkSettingsFrame draws every section of the settings, one card
@@ -14,7 +13,7 @@ func BenchmarkSettingsFrame(b *testing.B) {
 	state := New()
 	state.Data = appsettings.DefaultState().Data()
 	state.Apply = func(appsettings.Change) {}
-	tester := ui.NewTester(state.cards(), 600, 4000)
+	tester := newTester(b, state.cards(), 600, 4000)
 	tester.Frame()
 	b.ReportAllocs()
 	for b.Loop() {

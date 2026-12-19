@@ -7,18 +7,18 @@ import (
 
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/i18n"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 // Words written search: the field shows the sheets found, and Return opens
 // the first on the desk.
 func TestWordsWrittenSearchAndReturnOpensTheFirst(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	tester.Type("chap")
 	settle(tester)
 
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyEnter)
 	settle(tester)
 	if !slices.Contains(library.calls, "open found 7 chap") || !state.OnDesk() {
 		t.Fatalf("Return should open the first found on the desk, but the calls are %v.", library.calls)
@@ -28,6 +28,7 @@ func TestWordsWrittenSearchAndReturnOpensTheFirst(t *testing.T) {
 // The field follows words written in the pill once the writing pauses,
 // not once a key; a ribbon written it follows at once.
 func TestTheFieldFollowsTheWritingAsItPauses(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	step := func(d time.Duration) {
 		tester.Advance(d)
@@ -56,6 +57,7 @@ func TestTheFieldFollowsTheWritingAsItPauses(t *testing.T) {
 // A condition written whole, a space after it, becomes a ribbon, and
 // Backspace with nothing written takes it away.
 func TestAConditionWrittenBecomesARibbon(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	tester.Type("$trash ")
 	settle(tester)
@@ -63,7 +65,7 @@ func TestAConditionWrittenBecomesARibbon(t *testing.T) {
 		t.Fatalf("$trash and a space should become a ribbon, but the query is %q with %q written.", q, state.field.words)
 	}
 
-	tester.Key(0, ui.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
 	settle(tester)
 	if q := state.FieldQuery(); q != "" {
 		t.Fatalf("Backspace with nothing written should take the ribbon away, but the query is %q.", q)
@@ -73,19 +75,20 @@ func TestAConditionWrittenBecomesARibbon(t *testing.T) {
 // Escape lets go of the pill, the query kept; pressed on and on, it
 // never takes the words or the conditions away and never goes anywhere.
 func TestEscapeComesBackOneStepAtATime(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	state.SetFieldQuery("$in:Novel chap")
 	settle(tester)
 	if !state.field.open {
 		t.Fatal("The pill should hold the keyboard on the field.")
 	}
-	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, input.KeyEscape)
 	settle(tester)
 	if state.field.open || state.FieldQuery() != "$in:Novel chap" {
 		t.Fatalf("Escape in the pill should let go of it, the query kept, but it is open %v with %q.", state.field.open, state.FieldQuery())
 	}
 	for range 3 {
-		tester.Key(0, ui.KeyEscape)
+		tester.Key(0, input.KeyEscape)
 		settle(tester)
 		if q := state.FieldQuery(); q != "$in:Novel chap" || state.OnDesk() {
 			t.Fatalf("Escape should keep the query and the field, but the query is %q, on the desk %v.", q, state.OnDesk())
@@ -96,6 +99,7 @@ func TestEscapeComesBackOneStepAtATime(t *testing.T) {
 // Back and Forward walk the places the field has been, each with what was
 // written in it.
 func TestBackAndForwardWalkThePlaces(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	state.SetFieldQuery("chap")
 	settle(tester)
@@ -127,6 +131,7 @@ func TestBackAndForwardWalkThePlaces(t *testing.T) {
 // value taken becomes a ribbon, and the field answers the query without
 // what is half written, showing no card for the suggestions.
 func TestSuggestionsStandAroundThePillAndTabTakesThem(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	tester.Type("$up")
 	settle(tester)
@@ -136,7 +141,7 @@ func TestSuggestionsStandAroundThePillAndTabTakesThem(t *testing.T) {
 	if got := shownBlocks(state); !slices.Equal(got, []string{"group:1", "group:2"}) {
 		t.Fatalf("The field should answer the query without what is half written, but shows %v.", got)
 	}
-	tester.Key(0, ui.KeyTab)
+	tester.Key(0, input.KeyTab)
 	settle(tester)
 	if state.field.opened == nil || state.field.opened.Name != "updated" || state.field.words != "" {
 		t.Fatalf("Tab should open the key, nothing of it written, but the pill holds %q.", state.field.words)
@@ -149,9 +154,9 @@ func TestSuggestionsStandAroundThePillAndTabTakesThem(t *testing.T) {
 	if !ok || today.Y <= tag.Y {
 		t.Fatalf("The keys should stay, the values under them: Tag %v, today %v.", tag, today)
 	}
-	tester.Key(0, ui.KeyDown)
-	tester.Key(0, ui.KeyDown)
-	tester.Key(0, ui.KeyTab)
+	tester.Key(0, input.KeyDown)
+	tester.Key(0, input.KeyDown)
+	tester.Key(0, input.KeyTab)
 	settle(tester)
 	if !slices.Equal(state.field.conditions, []string{"$updated:yesterday"}) || state.field.words != "" {
 		t.Fatalf("Down twice then Tab should take the second value as a ribbon, but the query is %v %q.", state.field.conditions, state.field.words)
@@ -162,6 +167,7 @@ func TestSuggestionsStandAroundThePillAndTabTakesThem(t *testing.T) {
 // let go of, only what the query holds. An idle key pressed is written in
 // the pill, for its value to be chosen.
 func TestIdleFiltersStandAroundTheOpenPill(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	settle(tester)
 	if _, ok := tester.Find("Tag"); !ok {
@@ -184,6 +190,7 @@ func TestIdleFiltersStandAroundTheOpenPill(t *testing.T) {
 // A tag pressed is taken and stays for more, pressed again let go; and
 // the pill let go of, the field never answers the half written key.
 func TestTagsToggleAndHalfWrittenKeysNeverReachTheField(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	settle(tester)
 	if err := tester.Click("Tag"); err != nil {
@@ -218,6 +225,7 @@ func TestTagsToggleAndHalfWrittenKeysNeverReachTheField(t *testing.T) {
 // first; a key whose value is written, as a title's, takes the words; a
 // condition's × takes it away, whatever stands after it.
 func TestOpenKeysNarrowTakeAndLetGo(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	settle(tester)
 	if err := tester.Click("Tag"); err != nil {
@@ -229,12 +237,12 @@ func TestOpenKeysNarrowTakeAndLetGo(t *testing.T) {
 	if _, ok := tester.Find("work"); ok {
 		t.Fatal("What is written should narrow the values.")
 	}
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyEnter)
 	settle(tester)
 	if !slices.Equal(state.field.conditions, []string{"$tag:weekly"}) {
 		t.Fatalf("Return should take the first value: %v.", state.field.conditions)
 	}
-	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, input.KeyEscape)
 	settle(tester)
 	if err := tester.Click("More Filters"); err != nil {
 		t.Fatal(err)
@@ -245,7 +253,7 @@ func TestOpenKeysNarrowTakeAndLetGo(t *testing.T) {
 	}
 	settle(tester)
 	tester.Type("plan")
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyEnter)
 	settle(tester)
 	if len(state.field.conditions) != 2 || state.field.opened != nil || state.field.words != "" {
 		t.Fatalf("Return should take the title as written and close: %v %q.", state.field.conditions, state.field.words)
@@ -262,6 +270,7 @@ func TestOpenKeysNarrowTakeAndLetGo(t *testing.T) {
 // The pill let go of, what was under way in it settles: an open key comes
 // back closed.
 func TestAnOpenKeyClosesAsThePillIsLetGo(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	settle(tester)
 	if err := tester.Click("Tag"); err != nil {
@@ -281,6 +290,7 @@ func TestAnOpenKeyClosesAsThePillIsLetGo(t *testing.T) {
 }
 
 func TestHorizonStatsUpdateAndAnimate(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	search, ok := tester.Find("Search")
 	if !ok {
@@ -325,7 +335,7 @@ func TestHorizonStatsUpdateAndAnimate(t *testing.T) {
 	}
 
 	// Clearing the filter rolls back upward cleanly; interrupting mid-flight settles to 0.
-	tester.Key(0, ui.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
 	tester.Frame()
 	tester.Advance(32 * time.Millisecond)
 	tester.Frame()
@@ -341,7 +351,7 @@ func TestHorizonStatsUpdateAndAnimate(t *testing.T) {
 	}
 
 	// Clear filter, then switch between commands (>) and settings ($settings).
-	tester.Key(0, ui.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
 	settle(tester)
 	if !tester.HasText("1,204") {
 		t.Fatalf("Clearing filter did not restore full library stats: %v", tester.Texts())
@@ -356,7 +366,7 @@ func TestHorizonStatsUpdateAndAnimate(t *testing.T) {
 		t.Fatal("Commands mode should collapse the words stats section.")
 	}
 
-	tester.Key(0, ui.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
 	tester.Type("$settings")
 	settle(tester)
 	if !tester.HasText("sections") && !tester.HasText("section") {
@@ -368,6 +378,7 @@ func TestHorizonStatsUpdateAndAnimate(t *testing.T) {
 }
 
 func TestRibbonTransitionsMirrorVerticallyAroundPill(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	tester.ClickAt(12, 12)
 	settle(tester)
@@ -391,7 +402,7 @@ func TestRibbonTransitionsMirrorVerticallyAroundPill(t *testing.T) {
 		t.Fatalf("Expected Group (%v) above and Tag (%v) below pill (%v).", topRest, bottomRest, pill)
 	}
 
-	midY := func(r ui.Rect) float32 { return r.Y + r.H/2 }
+	midY := func(r testRect) float32 { return r.Y + r.H/2 }
 	if !(midY(bottomIn) < midY(bottomRest) && midY(topIn) > midY(topRest)) {
 		t.Fatalf("Entering ribbons should mirror outward from pill: bottom (%v -> %v) down, top (%v -> %v) up.",
 			midY(bottomIn), midY(bottomRest), midY(topIn), midY(topRest))
@@ -417,6 +428,7 @@ func TestRibbonTransitionsMirrorVerticallyAroundPill(t *testing.T) {
 // Window unfocus runs dismiss animations smoothly for the focused search pill
 // and its ribbons rather than snapping in a single frame.
 func TestWindowBlurAnimatesFocusedPillAndRibbonsSmoothly(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	if !tester.Focused("Search") || !state.field.open {
 		t.Fatal("Search pill should start focused and open.")
@@ -464,6 +476,7 @@ func TestWindowBlurAnimatesFocusedPillAndRibbonsSmoothly(t *testing.T) {
 // What is written and narrowed by is cleared beside the count of what it
 // finds, not in the pill; with nothing written, there is no Clear.
 func TestClearStandsBesideTheCount(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	if _, ok := tester.Find("Clear"); ok {
 		t.Fatal("Clear stands with nothing written.")
@@ -484,11 +497,9 @@ func TestClearStandsBesideTheCount(t *testing.T) {
 // it, and neither a number, a unit nor Clear is ever cut. The window made
 // wide again, it comes back.
 func TestTheStatsAreNeverCutInANarrowWindow(t *testing.T) {
-	lang := "en"
-	i18n.SetLocaleFunc(func() string { return lang })
-	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
-	for _, lang = range []string{"en", "ja", "zh-Hans", "zh-Hant"} {
+	for _, lang := range []string{"en", "ja", "zh-Hans", "zh-Hant"} {
 		t.Run(lang, func(t *testing.T) {
+			t.Setenv("ETCH_LOCALE", lang)
 			count, sheets, clearWord := components.Thousands(15), locales.UnitSheets(15), locales.ClearWord()
 			words, wordUnit := components.Thousands(2604), locales.UnitWords(2604)
 			state, library, tester := onField(t, 1260, 950)
@@ -535,7 +546,7 @@ func TestTheStatsAreNeverCutInANarrowWindow(t *testing.T) {
 				t.Fatal("The pill should be open.")
 			}
 			stand()
-			tester.Key(0, ui.KeyEscape)
+			tester.Key(0, input.KeyEscape)
 			settle(tester)
 			if state.field.open {
 				t.Fatal("Escape left the pill open.")
@@ -552,6 +563,7 @@ func TestTheStatsAreNeverCutInANarrowWindow(t *testing.T) {
 // Mac's buttons do: it stays open, not closing as the press lands and
 // opening again as the place it goes to asks for it.
 func TestPressingTheLaneLeavesThePillOpen(t *testing.T) {
+	t.Parallel()
 	state, _, tester := settingsState(t)
 	for _, label := range []string{"Show settings", "Hide settings", "Show Trash", "Leave Trash", "View as List", "Home"} {
 		if err := tester.Click("Search"); err != nil {
@@ -575,10 +587,11 @@ func TestPressingTheLaneLeavesThePillOpen(t *testing.T) {
 // The actions standing about the pill's end take room as the ribbons do:
 // what stands near moves aside for them rather than under them.
 func TestOpenActionsPushWhatStandsNear(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	settle(tester)
 	// The pill let go of, no keys it offers hold room.
-	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, input.KeyEscape)
 	settle(tester)
 	if state.field.open {
 		t.Fatal("Escape left the pill open.")

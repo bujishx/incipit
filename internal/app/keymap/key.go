@@ -1,6 +1,11 @@
 package keymap
 
-import "github.com/egoist/mygo/ui"
+import (
+	"runtime"
+
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
+)
 
 // Platform selects the native meaning of the primary modifier and platform
 // keyboard conventions. PlatformCurrent follows the operating system running
@@ -15,7 +20,7 @@ const (
 
 // CurrentPlatform is the platform this process runs on.
 func CurrentPlatform() Platform {
-	if ui.DefaultKeyStyle == ui.KeyStyleMac {
+	if runtime.GOOS == "darwin" {
 		return PlatformDarwin
 	}
 	return PlatformOther
@@ -28,37 +33,30 @@ func (p Platform) resolved() Platform {
 	return p
 }
 
-func (p Platform) style() ui.KeyStyle {
-	if p.resolved() == PlatformDarwin {
-		return ui.KeyStyleMac
-	}
-	return ui.KeyStyleStandard
-}
-
-// NormalizeModifiers converts MyGo's modifier bits to canonical modifiers.
+// NormalizeModifiers converts Etch input modifier bits to canonical modifiers.
 // On macOS Command is primary and Control stays distinct; elsewhere Control
-// is primary and Super stays distinct. MyGo reports no Function modifier.
-func NormalizeModifiers(modifiers ui.Modifiers, platform Platform) Modifiers {
+// is primary and Super stays distinct. Etch reports no Function modifier.
+func NormalizeModifiers(modifiers input.Modifiers, platform Platform) Modifiers {
 	var normalized Modifiers
-	if modifiers&ui.Shift != 0 {
+	if modifiers&input.ModShift != 0 {
 		normalized = normalized.With(ModifierShift)
 	}
-	if modifiers&ui.Alt != 0 {
+	if modifiers&input.ModAlt != 0 {
 		normalized = normalized.With(ModifierAlt)
 	}
 	if platform.resolved() == PlatformDarwin {
-		if modifiers&ui.Ctrl != 0 {
+		if modifiers&input.ModCtrl != 0 {
 			normalized = normalized.With(ModifierControl)
 		}
-		if modifiers&ui.Super != 0 {
+		if modifiers&input.ModSuper != 0 {
 			normalized = normalized.With(ModifierPrimary)
 		}
 		return normalized
 	}
-	if modifiers&ui.Ctrl != 0 {
+	if modifiers&input.ModCtrl != 0 {
 		normalized = normalized.With(ModifierPrimary)
 	}
-	if modifiers&ui.Super != 0 {
+	if modifiers&input.ModSuper != 0 {
 		normalized = normalized.With(ModifierSuper)
 	}
 	return normalized
@@ -66,27 +64,27 @@ func NormalizeModifiers(modifiers ui.Modifiers, platform Platform) Modifiers {
 
 // NativeModifiers is the inverse of NormalizeModifiers. A chord with Fn, or
 // with both Control and Super where the platform folds one into primary,
-// has no MyGo spelling.
-func NativeModifiers(modifiers Modifiers, platform Platform) (ui.Modifiers, bool) {
+// has no Etch input spelling.
+func NativeModifiers(modifiers Modifiers, platform Platform) (input.Modifiers, bool) {
 	if modifiers.Has(ModifierFunction) {
 		return 0, false
 	}
-	var native ui.Modifiers
+	var native input.Modifiers
 	if modifiers.Has(ModifierShift) {
-		native |= ui.Shift
+		native |= input.ModShift
 	}
 	if modifiers.Has(ModifierAlt) {
-		native |= ui.Alt
+		native |= input.ModAlt
 	}
 	if platform.resolved() == PlatformDarwin {
 		if modifiers.Has(ModifierSuper) {
 			return 0, false
 		}
 		if modifiers.Has(ModifierControl) {
-			native |= ui.Ctrl
+			native |= input.ModCtrl
 		}
 		if modifiers.Has(ModifierPrimary) {
-			native |= ui.Super
+			native |= input.ModSuper
 		}
 		return native, true
 	}
@@ -94,17 +92,17 @@ func NativeModifiers(modifiers Modifiers, platform Platform) (ui.Modifiers, bool
 		return 0, false
 	}
 	if modifiers.Has(ModifierPrimary) {
-		native |= ui.Ctrl
+		native |= input.ModCtrl
 	}
 	if modifiers.Has(ModifierSuper) {
-		native |= ui.Super
+		native |= input.ModSuper
 	}
 	return native, true
 }
 
-// Native spells chord as the MyGo modifiers and key that press it.
-func Native(chord Chord, platform Platform) (ui.Modifiers, ui.Key, bool) {
-	key, ok := ui.KeyNamed(chord.Key)
+// Native spells chord as the Etch modifiers and key that press it.
+func Native(chord Chord, platform Platform) (input.Modifiers, input.Key, bool) {
+	key, ok := input.KeyNamed(chord.Key)
 	if !ok {
 		return 0, 0, false
 	}
@@ -117,7 +115,7 @@ func Native(chord Chord, platform Platform) (ui.Modifiers, ui.Key, bool) {
 // considered only when the layout reports none and a shortcut modifier is
 // held, so typing on non-US layouts is not disturbed.
 func EventChords(event ui.InputEvent, platform Platform) []Chord {
-	if event.Kind != ui.InputKeyDown {
+	if event.Kind != ui.EventKeyDown {
 		return nil
 	}
 	modifiers := NormalizeModifiers(event.Mods, platform)
@@ -125,8 +123,8 @@ func EventChords(event ui.InputEvent, platform Platform) []Chord {
 	if key, ok := event.Key.Name(); ok {
 		chords = append(chords, NewChord(key, modifiers))
 	}
-	if event.Key == ui.KeyUnknown && event.PhysicalKey != ui.KeyUnknown &&
-		event.Mods&(ui.Ctrl|ui.Alt|ui.Super) != 0 {
+	if event.Key == input.KeyUnknown && event.PhysicalKey != input.KeyUnknown &&
+		event.Mods&(input.ModCtrl|input.ModAlt|input.ModSuper) != 0 {
 		if key, ok := event.PhysicalKey.Name(); ok {
 			chord := NewChord(key, modifiers)
 			if len(chords) == 0 || chords[0] != chord {

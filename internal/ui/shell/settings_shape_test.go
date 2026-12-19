@@ -9,6 +9,7 @@ import (
 // A category lists its first six sections, and one row for the rest,
 // however tall the field would let it stand.
 func TestACategoryListsSixSections(t *testing.T) {
+	t.Parallel()
 	s := &State{}
 	s.Settings.UIFontSize = theme.DefaultUIFontSize
 	m := s.fieldMetrics(1400, 4000)

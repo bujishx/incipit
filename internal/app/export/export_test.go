@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
@@ -58,6 +60,7 @@ func paths(p Plan) []string {
 // copied beside it, a picture used twice once, and its figures link them,
 // to the assets folder it gets where one is there already.
 func TestPlanSheetLinksItsPicturesWhereTheyGo(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "assets"), 0o755); err != nil {
 		t.Fatal(err)
@@ -105,6 +108,7 @@ func TestPlanSheetLinksItsPicturesWhereTheyGo(t *testing.T) {
 // A group is a folder of its sheets, its groups folders within; a name
 // taken at the destination or in the plan is numbered, and says so.
 func TestPlanFolderMirrorsGroupsAndNumbersWhatIsTaken(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "Work"), 0o755); err != nil {
 		t.Fatal(err)
@@ -150,6 +154,7 @@ func TestPlanFolderMirrorsGroupsAndNumbersWhatIsTaken(t *testing.T) {
 // Typeset, a sheet is written as the PDF the host makes of it, its
 // pictures within it: no assets folder, no front matter.
 func TestATypesetSheetIsWrittenAsItsPDF(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	sheet := Sheet{Title: "Notes", Read: page(t, heading("Notes"))}
 	typeset := func(snap *doc.Snapshot, title string) ([]byte, int, error) {
@@ -177,6 +182,7 @@ func TestATypesetSheetIsWrittenAsItsPDF(t *testing.T) {
 // Front matter heads a sheet's file with its title, times and tags, as
 // YAML reads them back, only where the plan says.
 func TestFrontMatterSaysTheSheet(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 20, 9, 14, 0, 0, time.UTC)
 	sheet := Sheet{Title: "Plan: Q4", Created: at, Updated: at.Add(time.Hour), Tags: []string{"work", "two words", "yes"},
 		Read: page(t, heading("Plan"))}
@@ -202,6 +208,7 @@ func TestFrontMatterSaysTheSheet(t *testing.T) {
 // writes files, and depends on nothing that holds the notebook or shows
 // it, so what it writes is only what the host hands it.
 func TestExportDependsOnlyOnStructure(t *testing.T) {
+	t.Parallel()
 	allowed := []string{"internal/app/markdown", "internal/editor/doc"}
 	for _, dir := range []string{".", "../markdown"} {
 		files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
@@ -230,11 +237,12 @@ func TestExportDependsOnlyOnStructure(t *testing.T) {
 }
 
 func TestWriteRollsBackCreatedArtifactsOnFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	missingPic := filepath.Join(dir, "missing.png")
 	plan, err := PlanFolder(dir, Folder{
 		Name:   "Project",
-		Sheets:  []Sheet{{Title: "Note", Read: page(t, heading("Hello"))}},
+		Sheets: []Sheet{{Title: "Note", Read: page(t, heading("Hello"))}},
 		Folders: []Folder{{
 			Name: "Sub",
 		}},
@@ -257,5 +265,159 @@ func TestWriteRollsBackCreatedArtifactsOnFailure(t *testing.T) {
 	}
 	if len(entries) != 0 {
 		t.Fatalf("expected rollback to remove all newly created export artifacts, remaining: %v", entries)
+	}
+}
+
+func TestFileNameEscapesWindowsReservedDevicesAndCaseCollisions(t *testing.T) {
+	t.Parallel()
+	reserved := []string{"CON", "prn", "Aux", "nul", "com1", "COM9", "lpt1", "LPT9"}
+	for _, r := range reserved {
+		if got := fileName(r); got != r+"_" {
+			t.Errorf("fileName(%q) = %q, want %q", r, got, r+"_")
+		}
+		if got := fileName(r + ".txt"); got != r+"_.txt" {
+			t.Errorf("fileName(%q) = %q, want %q", r+".txt", got, r+"_.txt")
+		}
+	}
+	if got := fileName("con .tar.gz"); got != "con_.tar.gz" {
+		t.Errorf("fileName(%q) = %q, want %q", "con .tar.gz", got, "con_.tar.gz")
+	}
+	for _, okName := range []string{"COM0", "COM10", "LPT0", "LPT10", "CONSOLE", "CON_"} {
+		if got := fileName(okName); got != okName {
+			t.Errorf("fileName(%q) = %q, want unchanged", okName, got)
+		}
+	}
+
+	dir := t.TempDir()
+	folder := Folder{
+		Name: "Work",
+		Sheets: []Sheet{
+			{Title: "Notes", Read: page(t, heading("A"))},
+			{Title: "notes", Read: page(t, heading("B"))},
+			{Title: "NOTES", Read: page(t, heading("C"))},
+			{Title: "CON", Read: page(t, heading("D"))},
+			{Title: "con", Read: page(t, heading("E"))},
+			{Title: "CON_", Read: page(t, heading("F"))},
+		},
+		Folders: []Folder{
+			{Name: "Sub"},
+			{Name: "sub"},
+			{Name: "AUX"},
+		},
+	}
+	plan, err := PlanFolder(dir, folder, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"Work",
+		"Work/Notes.md",
+		"Work/notes 2.md",
+		"Work/NOTES 3.md",
+		"Work/CON_.md",
+		"Work/con_ 2.md",
+		"Work/CON_ 3.md",
+		"Work/Sub",
+		"Work/sub 2",
+		"Work/AUX_",
+	}
+	if got := paths(plan); !slices.Equal(got, want) {
+		t.Fatalf("paths = %v, want %v", got, want)
+	}
+}
+
+func TestFileNameTruncatesOnUTF8ByteBudget(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		title string
+	}{
+		{"cjk", strings.Repeat("潮", 120)},
+		{"emoji", strings.Repeat("🌊", 120)},
+		{"mixed", strings.Repeat("a潮🌊", 50)},
+		{"trailing dot after cut", strings.Repeat("潮", 66) + ". " + strings.Repeat("本", 20)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := fileName(tc.title)
+			if len(got) == 0 || len(got) > 200 {
+				t.Fatalf("len(fileName) = %d, want 1..200", len(got))
+			}
+			if !utf8.ValidString(got) {
+				t.Fatalf("fileName produced invalid UTF-8: %q", got)
+			}
+			if strings.HasSuffix(got, ".") || strings.HasSuffix(got, " ") {
+				t.Fatalf("fileName kept trailing dot/space: %q", got)
+			}
+			dir := t.TempDir()
+			plan, err := PlanSheet(dir, Sheet{Title: tc.title, Read: page(t, heading("ok"))}, nil, nil)
+			if err != nil {
+				t.Fatalf("PlanSheet failed: %v", err)
+			}
+			if base := filepath.Base(plan.Top); len(base) > 255 {
+				t.Fatalf("planned filename %d bytes exceeds 255", len(base))
+			}
+			if _, err := plan.Write(nil); err != nil {
+				t.Fatalf("Write failed: %v", err)
+			}
+		})
+	}
+}
+
+func TestPlanSheetSanitizesPictureExtension(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		picName string
+		want    string
+	}{
+		{"photo.png ", "assets/photo.png"},
+		{"photo.p:ng", "assets/photo.png"},
+		{"photo.a*b?c", "assets/photo.abc"},
+		{"photo.p\x00\nng", "assets/photo.png"},
+		{"photo.", "assets/photo"},
+		{"photo. ", "assets/photo"},
+		{"CON.p:ng", "assets/CON_.png"},
+		{"photo." + strings.Repeat("é", 40), "assets/photo." + strings.Repeat("é", 16)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.picName, func(t *testing.T) {
+			dir := t.TempDir()
+			src := filepath.Join(t.TempDir(), "src.png")
+			if err := os.WriteFile(src, []byte("png"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			s := profile.Schema()
+			sheet := Sheet{Title: "Sheet", Read: page(t,
+				profile.NewFigure(s, profile.Picture{Media: "m1", Width: 1, Height: 1}, "cap"),
+			)}
+			pics := func(media string) (Picture, bool) {
+				return Picture{Path: src, Name: tc.picName, Type: "image/png", Width: 1, Height: 1}, media == "m1"
+			}
+			plan, err := PlanSheet(dir, sheet, pics, nil)
+			if err != nil {
+				t.Fatalf("PlanSheet failed: %v", err)
+			}
+			var picPath string
+			for _, f := range plan.Files {
+				if f.Kind == KindPicture {
+					picPath = f.Path
+				}
+			}
+			if picPath != tc.want {
+				t.Fatalf("picPath = %q, want %q", picPath, tc.want)
+			}
+			base := filepath.Base(picPath)
+			if strings.ContainsAny(base, `/\:*?"<>|`) {
+				t.Fatalf("picPath contains forbidden char: %q", base)
+			}
+			for _, r := range base {
+				if unicode.IsControl(r) {
+					t.Fatalf("picPath contains control char: %q", base)
+				}
+			}
+			if _, err := plan.Write(nil); err != nil {
+				t.Fatalf("Write failed: %v", err)
+			}
+		})
 	}
 }

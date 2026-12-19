@@ -15,6 +15,7 @@ import (
 // view's presenter, as its snapshot; one that has changed nodes, which it
 // changes in place, through a presenter of its own.
 func TestAnUnchangedTransactionReadsAsItsSnapshot(t *testing.T) {
+	t.Parallel()
 	prog, err := policy.Compile(policy.Manifest{Profile: profile.Profile, Enabled: []*policy.Policy{core.Policy}, Strict: true}, nil)
 	if err != nil {
 		t.Fatal(err)

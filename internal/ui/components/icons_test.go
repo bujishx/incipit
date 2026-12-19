@@ -3,6 +3,7 @@ package components
 import "testing"
 
 func TestSourceIconsLoadAtOneOpticalSize(t *testing.T) {
+	t.Parallel()
 	seen := make(map[any]IconName, len(AllIcons))
 	for _, name := range AllIcons {
 		icon := name.SVG()
@@ -20,6 +21,7 @@ func TestSourceIconsLoadAtOneOpticalSize(t *testing.T) {
 }
 
 func TestGroupIconsLoad(t *testing.T) {
+	t.Parallel()
 	for _, name := range GroupIcons {
 		if icon := name.SVG(); icon == nil {
 			t.Fatalf("%s did not load", name)

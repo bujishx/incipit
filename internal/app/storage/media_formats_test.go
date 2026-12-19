@@ -7,6 +7,7 @@ import (
 )
 
 func TestAcceptedExtensionsAndStoredFormats(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		decoder   string
 		aliases   []string
@@ -51,6 +52,7 @@ func TestAcceptedExtensionsAndStoredFormats(t *testing.T) {
 }
 
 func TestFormatMetadataIsNotMutableByCallers(t *testing.T) {
+	t.Parallel()
 	format, _ := MediaDecoderFormat("jpeg")
 	format.Extensions[0] = "changed"
 	extensions := MediaExtensions()

@@ -52,6 +52,7 @@ func (p *page) wantInCaption() {
 }
 
 func TestAPictureReplacesAnEmptyParagraphAndTakesTheCaret(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.placeFigure()
 	p.want("page(figure())")
@@ -64,6 +65,7 @@ func TestAPictureReplacesAnEmptyParagraphAndTakesTheCaret(t *testing.T) {
 }
 
 func TestAPictureSplitsTheTextItLandsIn(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("ab")
 	p.do(left)
@@ -76,6 +78,7 @@ func TestAPictureSplitsTheTextItLandsIn(t *testing.T) {
 // Return in a caption breaks beside the figure, as in any object's own
 // slot that keeps no lines: a paragraph opens after it, the caption whole.
 func TestReturnInACaptionContinuesBelow(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.placeFigure()
 	p.typeText("Dawn light")
@@ -88,6 +91,7 @@ func TestReturnInACaptionContinuesBelow(t *testing.T) {
 }
 
 func TestEscapeMovesBetweenAFigureAndItsCaption(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.placeFigure()
 	p.typeText("Dawn")
@@ -102,6 +106,7 @@ func TestEscapeMovesBetweenAFigureAndItsCaption(t *testing.T) {
 }
 
 func TestReturnOnASelectedFigureOpensAParagraphBelow(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.placeFigure()
 	p.do(vocab.Dismiss{})
@@ -112,6 +117,7 @@ func TestReturnOnASelectedFigureOpensAParagraphBelow(t *testing.T) {
 }
 
 func TestBackspaceHoldsAFigureThenDeletesIt(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.placeFigure()
 	p.typeText("D")
@@ -129,6 +135,7 @@ func TestBackspaceHoldsAFigureThenDeletesIt(t *testing.T) {
 // with text cannot join a figure, so the figure stands beside the caret
 // and is held.
 func TestBackspaceAfterAFigure(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.placeFigure()
 	p.do(vocab.Dismiss{})
@@ -155,6 +162,7 @@ func TestBackspaceAfterAFigure(t *testing.T) {
 }
 
 func TestMotionCrossesAFigureThroughItsCaption(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a")
 	p.placeFigure()
@@ -181,6 +189,7 @@ func TestMotionCrossesAFigureThroughItsCaption(t *testing.T) {
 }
 
 func TestResizingAndAligningAFigure(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.placeFigure()
 	id := p.figure()
@@ -193,6 +202,7 @@ func TestResizingAndAligningAFigure(t *testing.T) {
 }
 
 func TestTypingOverASelectedFigureReplacesIt(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.placeFigure()
 	p.do(vocab.Dismiss{})
@@ -201,6 +211,7 @@ func TestTypingOverASelectedFigureReplacesIt(t *testing.T) {
 }
 
 func TestAnEmptyCaptionOpensOnlyWhileItsFigureIsHeld(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a")
 	p.placeFigure()
@@ -228,6 +239,7 @@ func TestAnEmptyCaptionOpensOnlyWhileItsFigureIsHeld(t *testing.T) {
 // Return from the start of any line after a figure enters it: the line's
 // edge and the boundary crossed going back are no scope to enter.
 func TestReturnAfterAFigureEntersIt(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"", "x", "# x"} {
 		p := open(t)
 		p.placeFigure()
@@ -245,6 +257,7 @@ func TestReturnAfterAFigureEntersIt(t *testing.T) {
 // A figure's picture is asked of the host to use, and replaced in place:
 // the caption, alignment and span stay.
 func TestAFiguresPictureIsUsedAndReplacedInPlace(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.placeFigure()
 	p.typeText("Dawn")

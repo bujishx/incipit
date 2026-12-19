@@ -10,6 +10,7 @@ import (
 // stands where it was handed over: it does not swing back past it along
 // its path and snap ahead the frame after.
 func TestAGlideSteppedBeforeItStartsStandsWhereItStarts(t *testing.T) {
+	t.Parallel()
 	var g Glide
 	t0 := time.Unix(100, 0)
 	g.To(0, 300, t0)

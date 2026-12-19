@@ -6,18 +6,20 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/motion"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
 // paint draws the grid beneath its cells' text, in each of its parts:
 // the header's inset, the lines between the cells, and its edge; and the
 // lines that left, as they were, in the rooms they still have.
-func (Kind) Paint(h Host, p *ui.Painter, u *Unit, ux, uy float32) float32 {
+func (Kind) Paint(h Host, p components.VectorPainter, u *Unit, ux, uy float32) float32 {
 	t := u.Table
 	if t == nil {
 		return 0
 	}
-	for _, Part := range t.parts(u.Box) {
+	for _, Part := range t.Parts(u.Box) {
 		Part.X += ux
 		Part.Y += uy
 		t.paintGrid(h, p, Part, u.Frame, ux, uy, true, true)
@@ -36,7 +38,7 @@ func (Kind) Paint(h Host, p *ui.Painter, u *Unit, ux, uy float32) float32 {
 
 // paintGone draws a line that left as it was kept, its cells' text within
 // the room it still has, fading out.
-func paintGone(h Host, p *ui.Painter, rows bool, g goneRoom, room ui.Rect, ux, uy float32) {
+func paintGone(h Host, p components.VectorPainter, rows bool, g goneRoom, room text.Rect, ux, uy float32) {
 	ku := g.kept.u
 	kt := ku.Table
 	if kt == nil || g.alpha < 0.002 || room.W < 0.5 || room.H < 0.5 {
@@ -49,7 +51,7 @@ func paintGone(h Host, p *ui.Painter, rows bool, g goneRoom, room ui.Rect, ux, u
 	}
 	room.X += ux
 	room.Y += uy
-	p.Clip(room, 0, func() {
+	clipRect(p, room, 0, func() {
 		for i, s := range ku.Surfaces {
 			cc := kt.cells[i]
 			if cc.Row < 0 || !(rows && cc.Row == g.kept.index || !rows && cc.Column == g.kept.index) {
@@ -63,14 +65,14 @@ func paintGone(h Host, p *ui.Painter, rows bool, g goneRoom, room ui.Rect, ux, u
 			if kt.header && cc.Row == 0 {
 				ground = h.Theme().Surface.Inset
 			}
-			p.Fill(ui.Rect{X: sx, Y: sy, W: s.W, H: s.H}, ground.Alpha(1-g.alpha), 0)
+			fillRect(p, text.Rect{X: sx, Y: sy, W: s.W, H: s.H}, ground.WithAlpha(1-g.alpha), 0)
 		}
 	})
 }
 
 // furthest is the line gliding furthest from its place, over those
 // gliding with it; false while none glides.
-func (t *Layout) furthest() (axis, index int, ok bool) {
+func (t *Layout) Furthest() (axis, index int, ok bool) {
 	lm := t.in.lines
 	if lm == nil {
 		return 0, 0, false
@@ -89,51 +91,54 @@ func (t *Layout) furthest() (axis, index int, ok bool) {
 // paintGrid draws the grid within frame, its corners rounded by radius and
 // the unit drawn at ux, uy: the header's inset, the lines between its rows
 // and between its columns as asked, and the frame's edge.
-func (t *Layout) paintGrid(h Host, p *ui.Painter, frame ui.Rect, radius, ux, uy float32, rows, columns bool) {
+func (t *Layout) paintGrid(h Host, p components.VectorPainter, frame text.Rect, radius, ux, uy float32, rows, columns bool) {
 	line := h.Theme().Border.Default
-	p.Clip(frame, radius, func() {
+	clipRect(p, frame, radius, func() {
 		if t.header && len(t.rows) > 0 {
-			p.Fill(ui.Rect{X: frame.X, Y: uy + t.rows[0], W: frame.W, H: t.heights[0]}, h.Theme().Surface.Inset, 0)
+			fillRect(p, text.Rect{X: frame.X, Y: uy + t.rows[0], W: frame.W, H: t.heights[0]}, h.Theme().Surface.Inset, 0)
 		}
 		for r := range t.rows {
 			if at := uy + t.rows[r]; rows && at > frame.Y+0.5 && at < frame.Y+frame.H-0.5 {
-				p.Fill(ui.Rect{X: frame.X, Y: at, W: frame.W, H: 1}, line, 0)
+				fillRect(p, text.Rect{X: frame.X, Y: at, W: frame.W, H: 1}, line, 0)
 			}
 		}
 		for c := range t.columns {
 			if at := ux + t.left - t.scroll + t.columns[c]; columns && at > frame.X+0.5 && at < frame.X+frame.W-0.5 {
-				p.Fill(ui.Rect{X: at, Y: frame.Y, W: 1, H: frame.H}, line, 0)
+				fillRect(p, text.Rect{X: at, Y: frame.Y, W: 1, H: frame.H}, line, 0)
 			}
 		}
 	})
-	p.Stroke(frame, line, radius, 1)
+	strokeRect(p, frame, line, radius, 1)
 }
 
 // over fades the sides of a table wider than its room where more of it
 // lies past them, as far as it does, up to a line's width.
-func (Kind) Over(h Host, p *ui.Painter, u *Unit, ux, uy float32) {
+func (Kind) Over(h Host, p components.VectorPainter, u *Unit, ux, uy float32) {
 	t := u.Table
 	if t == nil || t.overflow <= 0 {
 		return
 	}
 	reach := h.Metrics().Line()
 	page := h.Theme().Surface.Page
-	box := ui.Rect{X: ux + u.Box.X, Y: uy + u.Box.Y, W: u.Box.W, H: u.Box.H}
+	box := text.Rect{X: ux + u.Box.X, Y: uy + u.Box.Y, W: u.Box.W, H: u.Box.H}
 	if past := min(t.scroll, reach); past > 0.5 {
-		p.FillGradient(ui.Rect{X: box.X, Y: box.Y, W: past, H: box.H}, ui.LinearGradient{From: page, To: page.Alpha(0), Angle: 90}, 0)
+		p.FillBrush(geom.RectF{X: float64(box.X), Y: float64(box.Y), W: float64(past), H: float64(box.H)}, [4]float32{},
+			ui.LinearGradientPoints(0, 0, 1, 0, ui.ColorStop(0, page), ui.ColorStop(1, page.WithAlpha(0))))
 	}
 	if past := min(t.overflow-t.scroll, reach); past > 0.5 {
-		p.FillGradient(ui.Rect{X: box.X + box.W - past, Y: box.Y, W: past, H: box.H}, ui.LinearGradient{From: page.Alpha(0), To: page, Angle: 90}, 0)
+		x0 := box.X + box.W - past
+		p.FillBrush(geom.RectF{X: float64(x0), Y: float64(box.Y), W: float64(past), H: float64(box.H)}, [4]float32{},
+			ui.LinearGradientPoints(0, 0, 1, 0, ui.ColorStop(0, page.WithAlpha(0)), ui.ColorStop(1, page)))
 	}
 }
 
 // cover is a cell's box.
-func (Kind) Cover(u *Unit, s *Surface) (ui.Rect, bool) {
+func (Kind) Cover(u *Unit, s *Surface) (text.Rect, bool) {
 	t := u.Table
 	if t == nil || s.Index >= len(t.cells) || t.cells[s.Index].Row < 0 {
-		return ui.Rect{}, false
+		return text.Rect{}, false
 	}
-	return t.cell(t.cells[s.Index]), true
+	return t.CellRect(t.cells[s.Index]), true
 }
 
 // tableScroll is how far a table wider than its room is scrolled across:
@@ -166,14 +171,17 @@ func (Kind) Settle(h Host, u *Unit, frame bool) bool {
 // Wheel scrolls a table wider than its room across by dx, by hand, with
 // the pointer over it: a notch of a mouse wheel glides it across, a
 // touchpad's precise gesture moves it as it comes.
-func (Kind) Wheel(h Host, u *Unit, x, y float32, ev ui.InputEvent, dx float32) bool {
+func (Kind) Wheel(h Host, u *Unit, x, y float32, ev ui.InputEvent, dx float32, at time.Time) bool {
 	t := u.Table
 	if t == nil || t.overflow <= 0 || y < u.Y || y >= u.Bottom() || x < u.X+u.Box.X || x >= u.X+u.Box.X+u.Box.W {
 		return false
 	}
+	if at.IsZero() {
+		at = h.Now()
+	}
 	ts := h.Scroll(u.Pres.Unit, true)
 	ts.Glide.Cancel()
-	ts.X = components.OverscrollPanel.Scroll(&ts.Wheel, &ts.Over, ts.X, dx, 0, t.overflow, u.Box.W, h.UIFontSize(), ev)
+	ts.X = components.OverscrollPanel.ScrollAt(&ts.Wheel, &ts.Over, ts.X, dx, 0, t.overflow, u.Box.W, h.UIFontSize(), ev, at)
 	t.scrollTo(u, ts.X-ts.Over.Offset())
 	return true
 }

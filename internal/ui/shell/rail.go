@@ -1,29 +1,16 @@
 package shell
 
 import (
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
-// A list's contents stand in the field lane, under how the place is shown
-// and down to the kept box (field-and-desk.md §4.7.6): a ruler of short
-// ticks on one left edge, one for each divider, the divider at the list's
-// top marked, scrolling where it holds more than its room. The pointer
-// coming near, the ticks under it lengthen and brighten, the nearest most
-// and the rest less as they go, a wave travelling with it, and a card
-// beside the rail names the divider under it and what it holds. Pressed,
-// the list goes to that divider. An open sheet on the desk shares the same
-// ruler along its left margin for its heading outline (pageRail).
-
-// railStop is one of the rail's dividers: its name, the group it is if it
-// is one, how far down the list it stands, and how many sheets stand
-// under it.
 type railStop struct {
 	name   string
 	group  *GroupItem
@@ -31,15 +18,13 @@ type railStop struct {
 	sheets int
 }
 
-// railState keeps a tick rail's scroll position and last hovered stop across
-// frames.
 type railState struct {
 	scroll ui.ScrollState
 	shown  int
+	over   bool
+	localY float32
 }
 
-// railStops appends to stops the dividers of the list f found, laid out
-// in frames.
 func railStops(stops []railStop, f *found, frames []stageFrame) []railStop {
 	for i, wide := range listWide(f.cards) {
 		if !wide {
@@ -68,9 +53,6 @@ func railStops(stops []railStop, f *found, frames []stageFrame) []railStop {
 	return stops
 }
 
-// Its measures, at the reference type size: a stop's room, a tick at rest
-// and at its longest, how far the wave reaches either side of the
-// pointer, and the card's width.
 const (
 	railStep  = 10
 	railTick  = 6
@@ -82,9 +64,11 @@ const (
 type railSpec struct {
 	key            string
 	state          *railState
-	left, width    float32 // width 0 fills parent (Left(0).Right(0))
+	left, width    float32 // width 0 fills parent (InsetLeft(0).InsetRight(0))
+	offset         float32
 	top, bottom    float32
 	count, current int
+	disabled       bool
 	cardWidth      float32 // 0 defaults to railCard*k
 	label          func(int) string
 	tickWidth      func(int) float32
@@ -92,7 +76,7 @@ type railSpec struct {
 	cardBody       func(int)
 }
 
-func drawRail(c *ui.Context, semantic theme.Theme, spec railSpec, k float32, animate bool) {
+func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float32, animate bool) {
 	if spec.count < 2 || spec.bottom-spec.top < railStep*k {
 		return
 	}
@@ -102,30 +86,52 @@ func drawRail(c *ui.Context, semantic theme.Theme, spec railSpec, k float32, ani
 		top += (bottom - top - held) / 2
 		bottom = top + held
 	}
-	strip := ui.Box(c).Key(spec.key).Absolute().Left(0).Top(top).Height(bottom - top).
-		Role(ui.RoleGroup).Label(locales.Contents()).
-		Transition(appearingIf(animate, components.MotionNormal, &ui.Motion{Opacity: 0, X: -8 * k}, &ui.Motion{Opacity: 0}))
+	ui.Key(c, spec.key, func() {
+	strip := ui.Box(c).Float().InsetLeft(0).InsetTop(top).H(ui.Px(bottom - top)).
+			Access(ui.Access{Role: input.RoleGroup, Label: locales.Contents()})
+		if spec.disabled {
+			spec.state.over = false
+		} else {
+			strip.Input(ui.Input{
+			OnPointerHover: func(entered bool, ev *ui.InputEvent) {
+				spec.state.over = entered
+				if entered && ev != nil {
+					spec.state.localY = ev.LocalY
+				}
+				s.markDirty()
+			},
+			OnPointerMove: func(ev *ui.InputEvent) {
+				if ev != nil {
+					spec.state.over = true
+					spec.state.localY = ev.LocalY
+					s.markDirty()
+				}
+			},
+		})
+		}
 	if spec.width > 0 {
-		strip.Width(spec.width)
+		strip.W(ui.Px(spec.width))
 	} else {
-		strip.Right(0)
+		strip.InsetRight(0)
 	}
-	_, py, over := strip.PointerPosition()
-	near := map[bool]float32{true: 1}[over]
-	if animate {
-		near = components.Follow(strip, "near", near, components.MotionQuick)
+	if spec.offset != 0 {
+		strip.TranslateX(spec.offset)
 	}
-	along := py + spec.state.scroll.Y
+	near := followHandle(c, strip, "near", boolFloat(spec.state.over), components.MotionQuick, animate)
+	_, sy := spec.state.scroll.Offset()
+	py := spec.state.localY
+	along := py + sy
 	under := -1
-	if over {
+	if spec.state.over {
 		under = max(0, min(spec.count-1, int(along/step)))
 		spec.state.shown = under
 	}
 	current := max(0, min(spec.current, spec.count-1))
-	strip.Children(func() {
-		ui.Scroll(c).Key("ruler").Fill().Scrollbars(false).TrackScroll(&spec.state.scroll).Children(func() {
-			ui.Box(c).Key("ticks").WidthPercent(100).Height(step * float32(spec.count)).Children(func() {
+	strip.Body(func() {
+		ui.Box(c).Fill().Scroll(ui.ScrollOpts{State: &spec.state.scroll, Axes: ui.ScrollVertical}).Body(func() {
+			ui.Box(c).W(ui.Pct(1)).H(ui.Px(step * float32(spec.count))).Body(func() {
 				for i := range spec.count {
+					idx := i
 					at := step * float32(i)
 					wave := near * max(0, 1-abs32(along-(at+step/2))/(railReach*k))
 					if i == under {
@@ -135,17 +141,22 @@ func drawRail(c *ui.Context, semantic theme.Theme, spec railSpec, k float32, ani
 					if spec.tickWidth != nil {
 						baseW = spec.tickWidth(i)
 					}
-					btn := ui.ButtonBase(c.Key("rail-" + strconv.Itoa(i))).Absolute().Left(0).Right(0).Top(at).Height(step).
-						AlignItems(ui.Center).Justify(ui.Start).PaddingStart(spec.left).FocusRing(false).KeepFocus().Label(locales.GoTo(spec.label(i)))
-					if btn.Clicked() && spec.onClick != nil {
-						spec.onClick(i)
-					}
-					ink := components.Blend(semantic.Border.Default, semantic.Text.Muted, wave)
-					if i == current || i == under {
-						ink = components.Blend(ink, semantic.Text.Heading, max(wave, 0.6))
-					}
-					btn.Children(func() {
-						ui.Box(c).Key("tick").Width((baseW + (railLong-baseW)*wave) * k).Height(2 * k).Radius(k).Shrink(0).Background(ink)
+					ui.Key(c, i, func() {
+						btn := ui.Row(c).Float().InsetLeft(0).InsetRight(0).InsetTop(at).H(ui.Px(step)).
+							Align(ui.AlignStart, ui.AlignCenter).Pad(ui.Edge{Left: spec.left}).
+							Access(ui.Access{Role: input.RoleButton, Label: locales.GoTo(spec.label(i)), Actions: input.ActionPress}).
+							OnClick(func(*ui.InputEvent) {
+								if spec.onClick != nil {
+									spec.onClick(idx)
+								}
+							})
+						ink := components.Blend(semantic.Border.Default, semantic.Text.Muted, wave)
+						if i == current || i == under {
+							ink = components.Blend(ink, semantic.Text.Heading, max(wave, 0.6))
+						}
+						btn.Body(func() {
+							ui.Box(c).W(ui.Px((baseW + (railLong-baseW)*wave) * k)).H(ui.Px(2 * k)).Radius(k).Shrink(0).Bg(ink)
+						})
 					})
 				}
 			})
@@ -155,24 +166,24 @@ func drawRail(c *ui.Context, semantic theme.Theme, spec railSpec, k float32, ani
 		return
 	}
 	shown := max(0, min(spec.state.shown, spec.count-1))
-	y := top + step*float32(shown) - spec.state.scroll.Y + step/2
-	if animate {
-		y = components.Follow(strip, "card-y", y, components.MotionQuick)
-	}
+	y := top + step*float32(shown) - sy + step/2
+	y = followHandle(c, strip, "card-y", y, components.MotionQuick, animate)
 	cardW := spec.cardWidth
 	if cardW <= 0 {
 		cardW = railCard * k
 	}
 	cardTop := max(spec.top, min(y-24*k, max(spec.top, spec.bottom-72*k)))
-	card := ui.Column(c).Key("rail-card").Absolute().Left(spec.left+(railLong+12)*k).Top(cardTop).Width(cardW).
-		Padding(12*k).Gap(4*k).Radius(12*k).IgnoreInput(true).AccessHidden(true).ZIndex(1).
-		Background(semantic.Surface.Elevated).Border(1, semantic.Border.Variant).Opacity(near)
-	card.Children(func() { spec.cardBody(shown) })
+	card := ui.Col(c).Float().Pos(spec.left+(railLong+12)*k, cardTop).W(ui.Px(cardW)).
+		PadAll(12*k).Gap(4*k).Radius(12*k).PassThrough().ZOrder(1).
+		Bg(semantic.Surface.Elevated).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Opacity(near)
+	if spec.offset != 0 {
+		card.TranslateX(spec.offset)
+	}
+	card.Body(func() { spec.cardBody(shown) })
+	})
 }
 
-// contentsRail draws the list's rail in the lane, about the lane's middle
-// line mid, in the room between top and bottom.
-func (s *State) contentsRail(c *ui.Context, semantic theme.Theme, mid, top, bottom, k float32, animate bool) {
+func (s *State) contentsRail(c *ui.Ctx, semantic theme.Theme, mid, top, bottom, offset, k float32, animate bool) {
 	stops := s.field.rail
 	if !s.field.listed || len(stops) < 2 {
 		return
@@ -183,28 +194,26 @@ func (s *State) contentsRail(c *ui.Context, semantic theme.Theme, mid, top, bott
 			current = i
 		}
 	}
-	drawRail(c, semantic, railSpec{
+	s.drawRail(c, semantic, railSpec{
 		key: "contents-rail", state: &s.field.railState,
-		left: mid - railTick*k/2, top: top, bottom: bottom,
+		left: mid - railTick*k/2, width: s.laneRoom(), offset: offset, top: top, bottom: bottom,
 		count: len(stops), current: current,
 		label:   func(i int) string { return stops[i].name },
 		onClick: func(i int) { s.field.home, s.field.homeTo = true, max(s.field.lo, min(stops[i].y, s.field.hi)) },
 		cardBody: func(shown int) {
 			st := stops[shown]
-			ui.Row(c).Key("name").Gap(8 * k).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(8 * k).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
 				if g := st.group; g != nil {
-					ui.Icon(c, groupIcon(*g).SVG()).FontSize(15 * k).TextColor(groupInk(semantic, *g, semantic.Icon.Muted)).Shrink(0)
+					components.Icon(c, groupIcon(*g).SVG(), 15*k, groupInk(semantic, *g, semantic.Icon.Muted))
 				}
-				components.CenteredLabel(c, st.name, theme.TextDefault, semantic.Text.Heading).MinWidth(0)
+				components.CenteredLabel(c, st.name, theme.TextDefault, semantic.Text.Heading).MinW(ui.Px(0))
 			})
-			components.CenteredLabel(c, locales.SheetsTotal(st.sheets, thousands(st.sheets)), theme.TextSmall, semantic.Text.Muted).FontFeatures("tnum")
+			components.TabularCenteredLabel(c, locales.SheetsTotal(st.sheets, thousands(st.sheets)), theme.TextSmall, semantic.Text.Muted)
 		},
 	}, k, animate)
 }
 
-// pageRail draws the active sheet's in-page outline ruler along its column's
-// left margin, sharing the list rail's tick wave and preview card.
-func (s *State) pageRail(c *ui.Context, semantic theme.Theme, column string, colW, textLeft, topBound, bottomBound, k float32, animate bool) {
+func (s *State) pageRail(c *ui.Ctx, semantic theme.Theme, column string, colW, textLeft, topBound, bottomBound, k float32, interactive, animate bool) {
 	items := s.Outline
 	if len(items) < 2 || textLeft < 28*k {
 		return
@@ -218,10 +227,10 @@ func (s *State) pageRail(c *ui.Context, semantic theme.Theme, column string, col
 	}
 	stripW := min(laneWidth*k, textLeft)
 	left := min(16*k, max(8*k, (stripW-12*k)/2))
-	drawRail(c, semantic, railSpec{
+	s.drawRail(c, semantic, railSpec{
 		key: "page-outline-rail", state: &s.desk.rail,
 		left: left, width: stripW, top: topBound, bottom: bottomBound,
-		count: len(items), current: s.OutlineCurrent,
+		count: len(items), current: s.OutlineCurrent, disabled: !interactive,
 		cardWidth: min(railCard*k, max(120*k, colW-(left+(railLong+12)*k)-16*k)),
 		label:     func(i int) string { return items[i].Title },
 		tickWidth: func(i int) float32 {
@@ -260,10 +269,5 @@ func outlineParent(items []OutlineItem, index int) string {
 	return ""
 }
 
-// appearingIf is appearing while animate, else at once.
-func appearingIf(animate bool, d time.Duration, enter, exit *ui.Motion) ui.ElementTransition {
-	if !animate {
-		return ui.ElementTransition{Duration: 1}
-	}
-	return appearing(d, enter, exit)
-}
+// Keep unused text import out if unneeded.
+var _ = text.Style{}

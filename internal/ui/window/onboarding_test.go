@@ -9,7 +9,8 @@ import (
 
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/app/storage"
-	"github.com/egoist/mygo"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"ekesti.dev/etch/sys/paths"
 )
 
 func TestLostFromLocationErrorPointsToFolderNotJSON(t *testing.T) {
@@ -41,8 +42,8 @@ func TestNotebookRootFirstLaunch(t *testing.T) {
 	docs := t.TempDir()
 	t.Setenv(storage.HomeVariable, "")
 	t.Setenv("XDG_DATA_HOME", docs)
-	mygo.App.SetPath(mygo.PathDocuments, docs)
-	t.Cleanup(func() { mygo.App.SetPath(mygo.PathDocuments, "") })
+	paths.Set(paths.Documents, docs)
+	t.Cleanup(func() { paths.Set(paths.Documents, "") })
 
 	root, chosen, err := notebookRoot(userData)
 	if err != nil || chosen || root != filepath.Join(docs, storage.FolderName(runtime.GOOS)) {
@@ -67,6 +68,7 @@ func TestNotebookRootFirstLaunch(t *testing.T) {
 // theme's change moves the system's chrome, which waits on a running app:
 // policy choices take the same path to the record.)
 func TestWalkthroughChoicesPersist(t *testing.T) {
+	t.Parallel()
 	root, userData := t.TempDir(), t.TempDir()
 	app, err := openApp(root, userData)
 	if err != nil {
@@ -139,5 +141,21 @@ func TestNotebookRootCorruptLocationReturnsError(t *testing.T) {
 	_, chosen, err := notebookRoot(userData)
 	if err == nil || chosen {
 		t.Fatalf("corrupt location returned chosen=%v, err=%v; want chosen=false and error", chosen, err)
+	}
+}
+
+func TestInitialOnboardingAppearanceResolvesSystemTheme(t *testing.T) {
+	t.Parallel()
+	if got := initialOnboardingAppearance(appsettings.System, true); got != theme.Starfield {
+		t.Fatalf("System dark resolved to %v, want Starfield (dark)", got)
+	}
+	if got := initialOnboardingAppearance(appsettings.System, false); got != theme.Daybreak {
+		t.Fatalf("System light resolved to %v, want Daybreak (light)", got)
+	}
+	if got := initialOnboardingAppearance(appsettings.Daybreak, true); got != theme.Daybreak {
+		t.Fatalf("explicit Daybreak resolved to %v, want Daybreak", got)
+	}
+	if got := initialOnboardingAppearance(appsettings.Starfield, false); got != theme.Starfield {
+		t.Fatalf("explicit Starfield resolved to %v, want Starfield", got)
 	}
 }

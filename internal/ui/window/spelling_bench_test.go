@@ -13,14 +13,13 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo"
 )
 
 // A keystroke at the end of a long paragraph, presented, with the
 // system's checker: it reads the sentence typed in, once, and every other
 // sentence's marks are kept.
 func BenchmarkAKeystrokeInALongParagraphChecksItsSentence(b *testing.B) {
-	if !mygo.Spelling.Available() {
+	if !spellingAvailable() {
 		b.Skip("no system checker")
 	}
 	spelling.Use(systemSpelling{})

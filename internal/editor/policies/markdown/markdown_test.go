@@ -98,6 +98,7 @@ func (p *page) want(s string) {
 }
 
 func TestTypedListJoinsTheListBeforeIt(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- one")
 	p.do(vocab.Break{})
@@ -107,6 +108,7 @@ func TestTypedListJoinsTheListBeforeIt(t *testing.T) {
 }
 
 func TestTypedListJoinsTheListAfterIt(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("one")
 	p.do(vocab.Break{})
@@ -117,6 +119,7 @@ func TestTypedListJoinsTheListAfterIt(t *testing.T) {
 }
 
 func TestTypedListKeepsADifferentStyleApart(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- one")
 	p.do(vocab.Break{})
@@ -126,6 +129,7 @@ func TestTypedListKeepsADifferentStyleApart(t *testing.T) {
 }
 
 func TestTypedTaskMarkersBecomeItemState(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		typed string
 		want  profile.Task
@@ -147,6 +151,7 @@ func TestTypedTaskMarkersBecomeItemState(t *testing.T) {
 }
 
 func TestATaskContinuesAsAnOpenTask(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- [x] done")
 	p.do(vocab.Break{})
@@ -160,6 +165,7 @@ func TestATaskContinuesAsAnOpenTask(t *testing.T) {
 }
 
 func TestAnInputMethodCommitOpensAMark(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("*")
 	// A commit from an input method arrives as one Type of its whole text.
@@ -177,6 +183,7 @@ func TestAnInputMethodCommitOpensAMark(t *testing.T) {
 // typed right after it, as after a space: what follows is marked as it is
 // typed, before its closer. A Latin word and an underscore still hug.
 func TestAMarkOpensRightAfterCJK(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		typed, want string
 		mark        doc.MarkKind
@@ -207,6 +214,7 @@ func TestAMarkOpensRightAfterCJK(t *testing.T) {
 }
 
 func TestMidLineInlineMarkupOpensAndCloses(t *testing.T) {
+	t.Parallel()
 	left := vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
 	for _, tc := range []struct {
 		name      string
@@ -242,6 +250,7 @@ func TestMidLineInlineMarkupOpensAndCloses(t *testing.T) {
 }
 
 func TestMidLineLiteralDelimitersStayLiteral(t *testing.T) {
+	t.Parallel()
 	left := vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
 	p := open(t)
 	p.typeText("hello world")
@@ -257,6 +266,7 @@ func TestMidLineLiteralDelimitersStayLiteral(t *testing.T) {
 }
 
 func TestDoubleTildeStrikethrough(t *testing.T) {
+	t.Parallel()
 	// Typing ~~text~~ marks text with Strike and stops the mark after closing.
 	p := open(t)
 	p.typeText("~~gone~~ after")
@@ -304,6 +314,7 @@ func TestDoubleTildeStrikethrough(t *testing.T) {
 }
 
 func TestTypingInsideEmptyBalancedDelimitersOpensMark(t *testing.T) {
+	t.Parallel()
 	left := vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
 	for _, tc := range []struct {
 		delims string

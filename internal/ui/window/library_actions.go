@@ -3,12 +3,16 @@ package window
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"strings"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/app/library"
 	"github.com/caelyreth/incipit/internal/app/storage"
 	"github.com/caelyreth/incipit/internal/app/workspace"
+	"github.com/caelyreth/incipit/internal/editor/doc"
+	"github.com/caelyreth/incipit/internal/editor/profile"
+	editorstore "github.com/caelyreth/incipit/internal/editor/store"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/locales"
 )
@@ -64,6 +68,15 @@ func (a *AppState) OpenSheet(name string, alongside bool) {
 	a.selectMounted()
 }
 
+// cloneSnapshot builds an independent snapshot copy with its own mark interner
+// and node-ID seed so editing a duplicated sheet never shares state with the original.
+func cloneSnapshot(snap *doc.Snapshot) (*doc.Snapshot, error) {
+	if snap == nil {
+		return nil, nil
+	}
+	return editorstore.Load(profile.Schema(), doc.NewInterner(), snap.Root().ID(), rand.Uint64(), editorstore.Rows(snap))
+}
+
 // DuplicateSheet is part of shell.Library: a copy of the sheet as it is
 // now, filed just after it.
 func (a *AppState) DuplicateSheet(name string) string {
@@ -75,14 +88,31 @@ func (a *AppState) DuplicateSheet(name string) string {
 	if !ok {
 		return ""
 	}
+	var snap *doc.Snapshot
+	var err error
+	if srcSnap := source.text(); srcSnap != nil {
+		snap, err = cloneSnapshot(srcSnap)
+	} else if a.notebook != nil && a.notebook.store != nil {
+		snap, err = a.notebook.store.LoadPage(source.key, profile.Schema(), doc.NewInterner())
+	}
+	if err != nil {
+		a.fail(locales.CouldntDuplicateSheet(), err)
+		return ""
+	}
+	summary := source.summary
+	if snap != nil {
+		var sum storage.Summarizer
+		summary = sum.Summarize(snap.Root())
+	}
 	id, err := a.Workspace.CreatePageFrom(func(id workspace.PageID) (workspace.Session, error) {
-		return a.newSession(id, source.summary), nil
+		return a.newSession(id, summary), nil
 	})
 	if err != nil {
 		a.fail(locales.CouldntDuplicateSheet(), err)
 		return ""
 	}
-	copied := library.SheetID(a.sessions[id].key)
+	dup := a.sessions[id]
+	copied := library.SheetID(dup.key)
 	siblings := a.library.Sheets(sheet.Group)
 	position := len(siblings)
 	for index, sibling := range siblings {
@@ -96,6 +126,14 @@ func (a *AppState) DuplicateSheet(name string) string {
 		a.selectMounted()
 		a.fail(locales.CouldntDuplicateSheet(), err)
 		return ""
+	}
+	if snap != nil {
+		dup.initial = snap
+		if a.notebook != nil && !a.notebook.closed {
+			a.notebook.saver.Content(dup.key, dup.summary, snap)
+			dup.handed = snap
+			dup.saved = true
+		}
 	}
 	a.libraryChanged()
 	return sheetName(id)

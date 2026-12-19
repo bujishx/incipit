@@ -6,6 +6,7 @@ import (
 )
 
 func TestSettingsLiveBesideTheLayoutRecord(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store := openStore(t, root)
 	if data, err := store.LoadSettings(); err != nil || data != nil {

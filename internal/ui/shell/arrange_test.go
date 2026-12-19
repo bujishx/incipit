@@ -10,6 +10,7 @@ import (
 // The group the query is in heads no block: its sheets stand on their own,
 // browsed or searched, so narrowing in it keeps them where they are.
 func TestTheScopeHeadsNoBlock(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	state.SetFieldQuery("$in:Novel")
 	settle(tester)
@@ -27,6 +28,7 @@ func TestTheScopeHeadsNoBlock(t *testing.T) {
 // found in several, the sheets stand in their groups' blocks, each saying
 // where its group is from the query's.
 func TestBlocksTellGroupsApart(t *testing.T) {
+	t.Parallel()
 	state, library := nestedGroupState()
 	state.ShowField()
 	state.SetFieldQuery("chapter")
@@ -72,6 +74,7 @@ func cardIDs(f found) []string {
 // In a group, as in a block's rows, the groups inside it come first, then
 // its sheets, then the area that makes one.
 func TestAGroupShowsItsGroupsThenItsSheets(t *testing.T) {
+	t.Parallel()
 	state, _ := nestedGroupState()
 	state.ShowField()
 	state.SetFieldQuery("$in:Novel")
@@ -83,6 +86,7 @@ func TestAGroupShowsItsGroupsThenItsSheets(t *testing.T) {
 // The trash heads no block, as a group the query is in: the groups in it,
 // then its sheets, each on its own.
 func TestTheTrashHeadsNoBlock(t *testing.T) {
+	t.Parallel()
 	state, _ := libraryState()
 	state.ShowField()
 	state.toggleTrash()
@@ -99,6 +103,7 @@ func TestTheTrashHeadsNoBlock(t *testing.T) {
 // blocks no taller than its half of the field holds, so a long group
 // does not take the pill up to the window's top.
 func TestALoneRowStandsSideBySideInItsHalf(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	library.extraSheets = 30
 	library.rev++

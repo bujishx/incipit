@@ -6,12 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 // While a key's values are written, the room the ribbons take only grows:
 // what they narrow to never pulls the field back.
 func TestNarrowingAKeysValuesLeavesTheFieldBe(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	state.Search()
 	settle(tester)
@@ -29,7 +30,7 @@ func TestNarrowingAKeysValuesLeavesTheFieldBe(t *testing.T) {
 	if nowNovel, _ := tester.Find("Novel"); nowNovel != novel {
 		t.Fatalf("Narrowing the values should leave Novel where it was: %v, now %v.", novel, nowNovel)
 	}
-	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, input.KeyEscape)
 	settle(tester)
 	if nowInbox, _ := tester.Find("Inbox"); nowInbox.Y >= inbox.Y {
 		t.Fatalf("The key closed, the field should close in about the pill again: %v -> %v.", inbox, nowInbox)
@@ -39,6 +40,7 @@ func TestNarrowingAKeysValuesLeavesTheFieldBe(t *testing.T) {
 // What is written on keeps what it still finds where it stood, until the
 // writing pauses; then it is ranked again.
 func TestWritingKeepsTheRankUntilItPauses(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	library.homes = map[string]string{"8": "1"}
 	library.order = func(text string) []string {
@@ -73,6 +75,7 @@ func TestWritingKeepsTheRankUntilItPauses(t *testing.T) {
 // rising into the room left empty over it; written in, the pill keeps
 // still.
 func TestTheHorizonRisesIntoEmptyRoomAndKeepsStillWhileWritten(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	library.order = func(string) []string { return []string{"7"} }
 	state.SetFieldQuery("chapter")
@@ -100,6 +103,7 @@ func TestTheHorizonRisesIntoEmptyRoomAndKeepsStillWhileWritten(t *testing.T) {
 // However many columns the window holds, a field of one card stands even
 // about the pill at rest: in an even count, the card goes across to it.
 func TestALoneCardStandsUnderThePillInAnyColumns(t *testing.T) {
+	t.Parallel()
 	for _, w := range []int{900, 1260, 1600} {
 		state, library, tester := onField(t, w, 850)
 		library.order = func(string) []string { return []string{"7"} }
@@ -122,6 +126,7 @@ func TestALoneCardStandsUnderThePillInAnyColumns(t *testing.T) {
 // The room a condition's ribbons took is given back as it goes, however
 // it goes: the field comes back home as it first stood.
 func TestTheBandGivesBackWhatAConditionTook(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	tester.ClickAt(12, 12)
 	settle(tester)
@@ -146,6 +151,7 @@ func TestTheBandGivesBackWhatAConditionTook(t *testing.T) {
 // Written away in the pill, a field that had risen and gone across for
 // little settles back once the writing pauses, the pill still held.
 func TestTheFieldSettlesAsTheWritingPauses(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	tester.ClickAt(12, 12)
 	settle(tester)
@@ -160,7 +166,7 @@ func TestTheFieldSettlesAsTheWritingPauses(t *testing.T) {
 	state.Search()
 	settle(tester)
 	for range len("chapter") {
-		tester.Key(0, ui.KeyBackspace)
+		tester.Key(0, input.KeyBackspace)
 	}
 	tester.Frame()
 	heldPill, _ := tester.Find("Search")
@@ -179,6 +185,7 @@ func TestTheFieldSettlesAsTheWritingPauses(t *testing.T) {
 // Opening a key never moves the pill from under the pointer, though its
 // values take room under it.
 func TestOpeningAKeyKeepsThePillStill(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	state.Search()
 	settle(tester)
@@ -195,6 +202,7 @@ func TestOpeningAKeyKeepsThePillStill(t *testing.T) {
 // The ribbons are the pill's own: however many stand on one side of it,
 // the pill stands at the window's middle while the cards stand even.
 func TestRibbonsLeaveThePillAtTheMiddle(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	library.order = func(string) []string { return nil }
 	at := func(q string) float32 {
@@ -215,6 +223,7 @@ func TestRibbonsLeaveThePillAtTheMiddle(t *testing.T) {
 // moves goes on toward its new place at the pace of a change, never
 // covering the whole way in the run's last few frames.
 func TestAKeyToggledFastNeverLeaps(t *testing.T) {
+	t.Parallel()
 	const frame = 16 * time.Millisecond
 	state, _, tester := onField(t, 1260, 850)
 	state.Search()
@@ -257,6 +266,7 @@ func TestAKeyToggledFastNeverLeaps(t *testing.T) {
 // Return pressed on words the field has not answered yet enters what they
 // rank first, not what the words before them ranked.
 func TestReturnRightAfterWritingEntersWhatIsWritten(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	library.order = func(text string) []string {
 		if strings.HasSuffix(text, "ab") {
@@ -270,7 +280,7 @@ func TestReturnRightAfterWritingEntersWhatIsWritten(t *testing.T) {
 	settle(tester)
 	tester.Type("b")
 	tester.Frame()
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyEnter)
 	settle(tester)
 	if !slices.Contains(library.calls, "open found 8 ab") {
 		t.Fatalf("Return should enter what the words written rank first: %v.", library.calls)
@@ -281,6 +291,7 @@ func TestReturnRightAfterWritingEntersWhatIsWritten(t *testing.T) {
 // horizon together in one transition instead of changing cards first and
 // jumping the pill after a second pause. Rapid type-and-delete cancels cleanly.
 func TestTypingDebouncesAndMovesCardsWithPillTogether(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	tester.SetSize(820, 850)
 	state.AppSettings = &fakeSettings{tall: 520, showTheme: true}
@@ -296,7 +307,7 @@ func TestTypingDebouncesAndMovesCardsWithPillTogether(t *testing.T) {
 	tester.Type("z")
 	tester.Advance(writingQuiet / 3)
 	tester.Frame()
-	tester.Key(0, ui.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
 	settle(tester)
 	if got := shownBlocks(state); !slices.Equal(got, beforeBlocks) {
 		t.Fatalf("Cancelling within debounce should leave blocks unchanged: got %v, want %v.", got, beforeBlocks)
@@ -344,6 +355,7 @@ func TestTypingDebouncesAndMovesCardsWithPillTogether(t *testing.T) {
 // The horizon leans toward what the field needs: all of a little need,
 // less of each step further, never all the room.
 func TestTheHorizonLeansLessTheFurtherItIsAsked(t *testing.T) {
+	t.Parallel()
 	const room = 400
 	if got := lean(10, room); got < 9.7 {
 		t.Fatalf("A little need should be met nearly whole: %v.", got)
@@ -362,6 +374,7 @@ func TestTheHorizonLeansLessTheFurtherItIsAsked(t *testing.T) {
 // part of the way: the pill keeps near the middle, the section's foot a
 // scroll away.
 func TestATallSectionLeavesThePillNearTheMiddle(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	state.AppSettings = &fakeSettings{tall: 600}
 	settle(tester)

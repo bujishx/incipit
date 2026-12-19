@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/caelyreth/incipit/internal/app/markdown"
 	"github.com/caelyreth/incipit/internal/editor/doc"
@@ -44,14 +45,6 @@ type Sheet struct {
 	Tags             []string
 	// Read is its document now, or nil for a sheet that holds nothing.
 	Read func() (*doc.Snapshot, error)
-}
-
-// Snapshot is the sheet's document now, nil where it holds nothing.
-func (s Sheet) Snapshot() (*doc.Snapshot, error) {
-	if s.Read == nil {
-		return nil, nil
-	}
-	return s.Read()
 }
 
 // Folder is a group to write: its name, its sheets in order, and its
@@ -96,8 +89,6 @@ type File struct {
 	// Wanted is the name it would have had, had that not been taken; empty
 	// when it has it.
 	Wanted string
-	// Sheet is the sheet a sheet's file is of.
-	Sheet Sheet
 	// A sheet's front matter and body, written together as front matter
 	// says (Plan.Text); a typeset sheet's body is what it says, shown
 	// before it is written, and Typeset the file.
@@ -254,8 +245,9 @@ func (p *planner) folder(rel string, depth int, f Folder) error {
 		if assets == "" {
 			assets, _ = p.free(rel, assetsDir, "")
 		}
-		ext := path.Ext(pic.Name)
-		name, wanted := p.free(assets, fileName(strings.TrimSuffix(pic.Name, ext)), ext)
+		rawExt := path.Ext(pic.Name)
+		ext := fileExt(rawExt)
+		name, wanted := p.free(assets, fileName(strings.TrimSuffix(pic.Name, rawExt)), ext)
 		var size int64
 		if info, err := os.Stat(pic.Path); err == nil {
 			size = info.Size()
@@ -268,14 +260,17 @@ func (p *planner) folder(rel string, depth int, f Folder) error {
 	}
 	for _, sheet := range f.Sheets {
 		var body string
-		snap, err := sheet.Snapshot()
-		if err != nil {
-			return fmt.Errorf("%s: %w", sheet.Title, err)
+		var snap *doc.Snapshot
+		if sheet.Read != nil {
+			var err error
+			if snap, err = sheet.Read(); err != nil {
+				return fmt.Errorf("%s: %w", sheet.Title, err)
+			}
+			if snap != nil {
+				body = markdown.Document(snap.Root(), link)
+			}
 		}
-		if snap != nil {
-			body = markdown.Document(snap.Root(), link)
-		}
-		file := File{Kind: KindSheet, Depth: depth, Sheet: sheet, Body: body}
+		file := File{Kind: KindSheet, Depth: depth, Body: body}
 		ext := ".md"
 		if p.typeset != nil {
 			out, pages, err := p.typeset(snap, sheet.Title)
@@ -312,11 +307,11 @@ func (p *planner) free(parent, name, ext string) (rel, wanted string) {
 		return parent + "/" + n + ext
 	}
 	rel = join(name)
-	for n := 2; p.taken[rel] || exists(filepath.Join(p.dir, filepath.FromSlash(rel))); n++ {
+	for n := 2; p.taken[strings.ToLower(rel)] || exists(filepath.Join(p.dir, filepath.FromSlash(rel))); n++ {
 		wanted = name + ext
 		rel = join(name + " " + strconv.Itoa(n))
 	}
-	p.taken[rel] = true
+	p.taken[strings.ToLower(rel)] = true
 	return rel, wanted
 }
 
@@ -473,14 +468,92 @@ func fileName(title string) string {
 	name = strings.Join(strings.Fields(name), " ")
 	name = strings.TrimLeft(name, ".")
 	name = strings.TrimRight(name, ". ")
-	const most = 120
-	if r := []rune(name); len(r) > most {
-		name = strings.TrimRight(string(r[:most]), ". ")
+	if stem, rest, hasDot := strings.Cut(name, "."); isWindowsReservedName(strings.TrimRight(stem, " ")) {
+		escaped := strings.TrimRight(stem, " ") + "_"
+		if hasDot {
+			name = escaped + "." + rest
+		} else {
+			name = escaped
+		}
+	}
+	const (
+		mostRunes = 120
+		mostBytes = 200
+	)
+	runes := 0
+	end := 0
+	for i := 0; i < len(name); {
+		_, size := utf8.DecodeRuneInString(name[i:])
+		if runes >= mostRunes || i+size > mostBytes {
+			break
+		}
+		i += size
+		end = i
+		runes++
+	}
+	if end < len(name) {
+		name = strings.TrimRight(name[:end], ". ")
 	}
 	if name == "" {
 		name = "_"
 	}
 	return name
+}
+
+// fileExt sanitizes a picture extension so forbidden Windows characters,
+// control characters, trailing spaces/dots, and oversized extensions cannot
+// break file creation or exceed filename byte limits.
+func fileExt(raw string) string {
+	ext := strings.TrimPrefix(raw, ".")
+	ext = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`/\:*?"<>|`, r) || unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, ext)
+	ext = strings.Trim(ext, ". ")
+	const maxExtBytes = 32
+	if len(ext) > maxExtBytes {
+		ext = strings.TrimRight(truncateUTF8Bytes(ext, maxExtBytes), ". ")
+	}
+	if ext == "" {
+		return ""
+	}
+	return "." + ext
+}
+
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	end := 0
+	for i := 0; i < len(s); {
+		_, size := utf8.DecodeRuneInString(s[i:])
+		if i+size > maxBytes {
+			break
+		}
+		i += size
+		end = i
+	}
+	return s[:end]
+}
+
+func isWindowsReservedName(s string) bool {
+	if len(s) < 3 || len(s) > 4 {
+		return false
+	}
+	upper := strings.ToUpper(s)
+	switch upper {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	}
+	if len(upper) == 4 && upper[3] >= '1' && upper[3] <= '9' {
+		switch upper[:3] {
+		case "COM", "LPT":
+			return true
+		}
+	}
+	return false
 }
 
 func exists(path string) bool {

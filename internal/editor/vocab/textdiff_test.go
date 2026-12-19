@@ -7,6 +7,7 @@ import (
 )
 
 func TestMinimalTextChangesKeepsInsertionsToTheirText(t *testing.T) {
+	t.Parallel()
 	empty := doc.NewInterner().Empty()
 	changes := MinimalTextChanges(
 		[]doc.Item{doc.TextItem("你好English", empty)},
@@ -19,6 +20,7 @@ func TestMinimalTextChangesKeepsInsertionsToTheirText(t *testing.T) {
 }
 
 func TestMinimalTextChangesFindsSeparateHunks(t *testing.T) {
+	t.Parallel()
 	empty := doc.NewInterner().Empty()
 	changes := MinimalTextChanges(
 		[]doc.Item{doc.TextItem("a,b...c", empty)},
@@ -36,6 +38,7 @@ func TestMinimalTextChangesFindsSeparateHunks(t *testing.T) {
 }
 
 func TestMinimalTextChangesRepresentsMarkChanges(t *testing.T) {
+	t.Parallel()
 	in := doc.NewInterner()
 	bold := in.Intern([]doc.Mark{{Kind: 2}})
 	changes := MinimalTextChanges(
@@ -49,6 +52,7 @@ func TestMinimalTextChangesRepresentsMarkChanges(t *testing.T) {
 }
 
 func TestMapOffsetThroughChanges(t *testing.T) {
+	t.Parallel()
 	empty := doc.NewInterner().Empty()
 
 	// Insertion right at caret stays ahead of caret when keepBeforeAt is true.

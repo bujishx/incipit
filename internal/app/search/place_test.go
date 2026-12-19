@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheFirstMatchIsFoundInReadingOrder(t *testing.T) {
+	t.Parallel()
 	text := func(s string) doc.Item { return doc.TextItem(s, nil) }
 	heading := doc.NewNode(profile.Heading, profile.Schema().Canonical(profile.Heading, doc.Attrs{}), doc.InlineSlot(text("Plans")))
 	para := profile.NewParagraph(text("Café budget"))

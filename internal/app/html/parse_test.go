@@ -31,6 +31,7 @@ func pasteAndValidate(t *testing.T, s vocab.Slice) *doc.Snapshot {
 }
 
 func TestHTMLParseCommonAppPayloads(t *testing.T) {
+	t.Parallel()
 	t.Run("Google Docs normal-weight bold wrapper with CSS marks", func(t *testing.T) {
 		raw := `<b style="font-weight:normal" id="docs-internal-guid-1"><p><span>Hello </span><span style="font-weight:700">bold</span><span> and </span><span style="font-style:italic">em</span><span> and </span><span style="text-decoration:line-through">gone</span></p></b>`
 		s, rich := Parse([]byte(raw))

@@ -6,7 +6,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 // typefaceState is the section's state with every face of the catalog,
@@ -34,6 +34,7 @@ type asked struct {
 // the faces held of the other style after them, and tells the host what
 // is asked.
 func TestTypefaceChoosesGlyphForms(t *testing.T) {
+	t.Parallel()
 	state := typefaceState(appsettings.AppearanceSettings{Typeface: fonts.Serif, CJKForms: "sc"}, map[string]FontRow{
 		"serif-sc": {Kept: true},
 		"serif-tc": {Coming: true, Done: 1e6, Total: 4e6, Wanted: true},
@@ -41,7 +42,7 @@ func TestTypefaceChoosesGlyphForms(t *testing.T) {
 	})
 	var acts []asked
 	state.Font = func(id string, act FontAct) { acts = append(acts, asked{id, act}) }
-	tester := ui.NewTester(state.cards(appsettings.Appearance), 700, 2000)
+	tester := newTester(t, state.cards(appsettings.Appearance), 700, 2000)
 	tester.Frame()
 	for _, text := range []string{"System Font", "Chinese, Simplified", "Chinese, Hong Kong", "Japanese", "Also on This Computer",
 		"Noto Serif SC · 29.6 MB · Downloaded", "Noto Serif TC · 1.0 MB of 4.0 MB", "Noto Sans JP"} {
@@ -64,6 +65,7 @@ func TestTypefaceChoosesGlyphForms(t *testing.T) {
 // TestTypefaceStyleCarriesTheForms sets the style and asks for the face of
 // the glyph forms chosen in it.
 func TestTypefaceStyleCarriesTheForms(t *testing.T) {
+	t.Parallel()
 	state := typefaceState(appsettings.AppearanceSettings{Typeface: fonts.Serif, CJKForms: "jp"}, map[string]FontRow{
 		"serif-jp": {Kept: true},
 	})
@@ -71,7 +73,7 @@ func TestTypefaceStyleCarriesTheForms(t *testing.T) {
 	state.Font = func(id string, act FontAct) { acts = append(acts, asked{id, act}) }
 	var changes []appsettings.Change
 	state.Apply = func(change appsettings.Change) { changes = append(changes, change) }
-	tester := ui.NewTester(state.cards(appsettings.Appearance), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Appearance), 600, 1600)
 	tester.Frame()
 	if err := tester.Click("Sans"); err != nil {
 		t.Fatal(err)
@@ -88,8 +90,9 @@ func TestTypefaceStyleCarriesTheForms(t *testing.T) {
 // TestTypefaceWithNoFace draws Chinese and Japanese in the system's fonts,
 // nothing held under the pickers.
 func TestTypefaceWithNoFace(t *testing.T) {
+	t.Parallel()
 	state := typefaceState(appsettings.AppearanceSettings{}, nil)
-	tester := ui.NewTester(state.cards(appsettings.Appearance), 600, 1800)
+	tester := newTester(t, state.cards(appsettings.Appearance), 600, 1800)
 	tester.Frame()
 	if !tester.HasText("System Font") || tester.HasText("Remove") {
 		t.Errorf("with no face: %v", tester.Texts())
@@ -97,6 +100,7 @@ func TestTypefaceWithNoFace(t *testing.T) {
 }
 
 func TestTypefaceChoosesAndCarriesLatinNoto(t *testing.T) {
+	t.Parallel()
 	state := typefaceState(appsettings.AppearanceSettings{Typeface: fonts.Serif, ProseFont: "Noto Serif"}, map[string]FontRow{
 		"serif-latin": {Kept: true},
 		"sans-latin":  {Kept: false},
@@ -105,7 +109,7 @@ func TestTypefaceChoosesAndCarriesLatinNoto(t *testing.T) {
 	state.Font = func(id string, act FontAct) { acts = append(acts, asked{id, act}) }
 	var changes []appsettings.Change
 	state.Apply = func(change appsettings.Change) { changes = append(changes, change) }
-	tester := ui.NewTester(state.cards(appsettings.Appearance), 700, 2000)
+	tester := newTester(t, state.cards(appsettings.Appearance), 700, 2000)
 	tester.Frame()
 	if !tester.HasText("Noto for Latin") || !tester.HasText("Noto Serif · 3.7 MB · Downloaded") {
 		t.Fatalf("missing Latin Noto row in %v", tester.Texts())
@@ -123,8 +127,9 @@ func TestTypefaceChoosesAndCarriesLatinNoto(t *testing.T) {
 }
 
 func TestFontPickerFiltersAndSelectsSystemFont(t *testing.T) {
+	t.Parallel()
 	state := typefaceState(appsettings.AppearanceSettings{Typeface: fonts.Serif}, nil)
-	state.SystemFonts = []ui.FontFamily{
+	state.SystemFonts = []FontFamily{
 		{Name: "Georgia"},
 		{Name: "JetBrains Mono", Monospaced: true},
 		{Name: "Palatino"},
@@ -134,7 +139,7 @@ func TestFontPickerFiltersAndSelectsSystemFont(t *testing.T) {
 		changes = append(changes, change)
 		state.Data.AppearanceValues.Apply(change.Appearance)
 	}
-	tester := ui.NewTester(state.cards(appsettings.Appearance), 700, 2000)
+	tester := newTester(t, state.cards(appsettings.Appearance), 700, 2000)
 	tester.Frame()
 	if err := tester.Click("System Default"); err != nil {
 		t.Fatalf("open font picker: %v", err)
@@ -164,5 +169,29 @@ func TestFontPickerFiltersAndSelectsSystemFont(t *testing.T) {
 	tester.Frame()
 	if len(changes) != 2 || changes[1].Appearance.Kind != appsettings.SetProseFont || changes[1].Appearance.Font != "" {
 		t.Fatalf("reset changes = %+v", changes)
+	}
+}
+
+func TestFontPickerUpDownScrollsActiveItemIntoView(t *testing.T) {
+	t.Parallel()
+	state := typefaceState(appsettings.AppearanceSettings{Typeface: fonts.Serif}, nil)
+	for i := 0; i < 20; i++ {
+		state.SystemFonts = append(state.SystemFonts, FontFamily{Name: string(rune('A'+i)) + " Font"})
+	}
+	tester := newTester(t, state.cards(appsettings.Appearance), 700, 2000)
+	tester.Frame()
+	if err := tester.Click("System Default"); err != nil {
+		t.Fatalf("open font picker: %v", err)
+	}
+	tester.Frame()
+	if state.fontPicker.scroll == nil {
+		t.Fatal("fontPicker.scroll not initialized")
+	}
+	for i := 0; i < 12; i++ {
+		tester.Key(0, input.KeyDown)
+		tester.Frame()
+	}
+	if _, sy := state.fontPicker.scroll.Offset(); sy <= 0 {
+		t.Fatalf("expected font picker scroll Y > 0 after KeyDown navigation, got %v", sy)
 	}
 }

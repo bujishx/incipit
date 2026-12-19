@@ -4,11 +4,16 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/dialog"
+	"ekesti.dev/etch/sys/locale"
+	"ekesti.dev/etch/sys/paths"
+	sysshell "ekesti.dev/etch/sys/shell"
+	"ekesti.dev/etch/ui"
 
 	"github.com/caelyreth/incipit/internal/app/export"
 	"github.com/caelyreth/incipit/internal/app/library"
@@ -85,7 +90,7 @@ func (a *AppState) Export(id string) {
 	}
 	if a.exportPage.Width <= 0 && a.running {
 		// The region is the system's, known once the app runs.
-		a.exportPage = pdf.PaperFor(mygo.App.Region().Locale)
+		a.exportPage = pdf.PaperFor(locale.CurrentRegion().Locale)
 	}
 	a.exporting = job
 	a.openExportWindow()
@@ -93,8 +98,8 @@ func (a *AppState) Export(id string) {
 }
 
 func defaultExportDir() string {
-	for _, kind := range []mygo.PathName{mygo.PathDesktop, mygo.PathDocuments} {
-		if dir, err := mygo.App.Path(kind); err == nil && isDir(dir) {
+	for _, kind := range []paths.Name{paths.Desktop, paths.Documents} {
+		if dir, err := paths.Get(kind); err == nil && isDir(dir) {
 			return dir
 		}
 	}
@@ -313,8 +318,14 @@ func (a *AppState) exportLayout() sheetLayout {
 			}
 		}
 		d, flow := page.Print(engine.New(snap, prog, engine.Options{}), colors, prose, &page.Pictures{Read: read}, width, tall)
-		return pdf.Lay(d, pdf.Options{Page: paper, Title: title, Ground: colors.Surface.Page, Made: time.Now(), Flow: flow,
-			Foot: func(pages int) *ui.Drawing { return page.Folios(pages, colors, prose, width) }})
+		return pdf.Lay(d, pdf.Options{
+			Page:   paper,
+			Title:  title,
+			Ground: colors.Surface.Page,
+			Made:   time.Now(),
+			Flow:   flow,
+			Foot:   func(pages int) *pdf.Drawing { return page.Folios(pages, colors, prose, width) },
+		})
 	}
 }
 
@@ -386,8 +397,8 @@ func (a *AppState) exportInto(dir string) {
 // another.
 func (a *AppState) exportPlaces() []string {
 	var places []string
-	for _, name := range []mygo.PathName{mygo.PathDesktop, mygo.PathDocuments, mygo.PathDownloads} {
-		if dir, err := mygo.App.Path(name); err == nil && isDir(dir) {
+	for _, name := range []paths.Name{paths.Desktop, paths.Documents, paths.Downloads} {
+		if dir, err := paths.Get(name); err == nil && isDir(dir) {
 			places = append(places, dir)
 		}
 	}
@@ -411,12 +422,21 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
+func (a *AppState) newExportPictures() *page.Pictures {
+	return &page.Pictures{
+		Read:    a.readPicture,
+		MaxSide: exportPreviewSide,
+		Wake:    func() { a.onUI(a.invalidateExport) },
+	}
+}
+
 // openExportWindow shows the export window, modal to the main window, as
 // a sheet of it on macOS.
 func (a *AppState) openExportWindow() {
 	scale := a.Shell.Settings.UIFontSize / theme.DefaultUIFontSize
-	a.exporting.pictures = &page.Pictures{Read: a.readPicture, MaxSide: exportPreviewSide, Wake: a.invalidateExport}
-	window := mygo.NewWindow(mygo.WindowOptions{
+	a.exporting.pictures = a.newExportPictures()
+	view := ui.New(a.exportView)
+	window, err := etch.NewWindow(etch.WindowOptions{
 		Title:           locales.ExportTitle(a.exporting.name),
 		Width:           int(880 * scale),
 		Height:          int(720 * scale),
@@ -424,10 +444,15 @@ func (a *AppState) openExportWindow() {
 		MinHeight:       int(600 * scale),
 		Parent:          a.mainWindow,
 		Modal:           true,
-		Content:         ui.View(a.exportView),
+		Content:         view.Content(),
 		BackgroundColor: colorHex(a.Shell.Settings.Semantic().Surface.Background),
 	})
-	window.OnClose(func(e *mygo.CloseEvent) {
+	if err != nil {
+		a.exporting = nil
+		a.fail(locales.CouldntRunCommand(), err)
+		return
+	}
+	window.OnClose(func(e *etch.CloseEvent) {
 		if a.exportingBusy() {
 			e.PreventDefault()
 			a.warnExportBusy(window)
@@ -437,9 +462,10 @@ func (a *AppState) openExportWindow() {
 		if a.exporting != nil {
 			a.exporting.dropPages()
 		}
-		a.exporting, a.exportWindow = nil, nil
+		a.exporting, a.exportWindow, a.exportUI = nil, nil, nil
 		a.syncMenu()
 	})
+	a.exportUI = view
 	a.exportWindow = window
 	a.syncMenu()
 }
@@ -448,7 +474,7 @@ func (a *AppState) exportingBusy() bool {
 	return a != nil && a.exporting != nil && a.exporting.writing
 }
 
-func (a *AppState) warnExportBusy(parent *mygo.Window) {
+func (a *AppState) warnExportBusy(parent *etch.Window) {
 	if a == nil {
 		return
 	}
@@ -464,9 +490,9 @@ func (a *AppState) warnExportBusy(parent *mygo.Window) {
 		a.exportWindow.Focus()
 	}
 	go func() {
-		_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+		_, _ = dialog.Message(dialog.MessageOptions{
 			Parent:  parent,
-			Type:    mygo.MessageInfo,
+			Type:    dialog.MessageInfo,
 			Title:   locales.ExportInProgressTitle(),
 			Message: locales.ExportInProgressMessage(),
 		})
@@ -475,6 +501,7 @@ func (a *AppState) warnExportBusy(parent *mygo.Window) {
 
 // invalidateExport redraws the export window.
 func (a *AppState) invalidateExport() {
+	a.bumpExport()
 	if w := a.exportWindow; w != nil && !w.IsDestroyed() {
 		w.Invalidate()
 	}
@@ -498,20 +525,21 @@ func (a *AppState) chooseExportDir() {
 		return
 	}
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		paths, err := dialog.Open(dialog.OpenOptions{
 			Parent: window, Title: locales.ChooseExportFolder(), DefaultPath: job.dir,
 			Directory: true, CreateDirectories: true, ButtonLabel: locales.ChooseFolder(),
 		})
 		if err != nil {
-			go func() {
-				_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+			if window != nil && !window.IsDestroyed() {
+				_, _ = dialog.Message(dialog.MessageOptions{
 					Parent:  window,
-					Type:    mygo.MessageError,
+					Type:    dialog.MessageError,
 					Title:   locales.CouldntOpenDialog(),
 					Message: describeNotice(err),
 				})
-			}()
-			a.fail(locales.CouldntOpenDialog(), err)
+				return
+			}
+			a.onUI(func() { a.fail(locales.CouldntOpenDialog(), err) })
 			return
 		}
 		if len(paths) == 0 {
@@ -547,17 +575,28 @@ func (a *AppState) runExport() {
 			}
 			a.closeExport()
 			a.Notices.Post(Notice{Kind: NoticeSuccess, Title: locales.Exported(job.name), Description: shownPath(top),
-				Action: locales.RevealInFileManager(), OnAction: func() { mygo.Shell.ShowItemInFolder(top) }})
+				Action: locales.RevealInFileManager(), OnAction: func() {
+					if err := sysshell.ShowItemInFolder(top); err != nil {
+						a.fail(locales.RevealInFileManager(), err)
+					}
+				}})
 		})
 	}()
 }
 
-// shownPath is a path as people read it: the home folder as ~.
+// shownPath is a path as people read it: the home folder as ~ on Unix, and
+// the full native path on Windows.
 func shownPath(path string) string {
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		if rest, ok := strings.CutPrefix(path, home); ok && (rest == "" || rest[0] == os.PathSeparator) {
-			return "~" + rest
-		}
+	home, _ := os.UserHomeDir()
+	return shownPathFor(path, home, runtime.GOOS)
+}
+
+func shownPathFor(path, home, goos string) string {
+	if goos == "windows" || home == "" {
+		return path
+	}
+	if rest, ok := strings.CutPrefix(path, home); ok && (rest == "" || rest[0] == os.PathSeparator) {
+		return "~" + rest
 	}
 	return path
 }

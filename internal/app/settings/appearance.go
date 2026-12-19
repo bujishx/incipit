@@ -81,7 +81,7 @@ func (m CaretMotion) String() string {
 	}
 }
 
-// AppearanceSettings is app-wide product display state, independent of MyGo.
+// AppearanceSettings is app-wide product display state, independent of Etch.
 type AppearanceSettings struct {
 	Appearance ThemeChoice
 	// DarkTheme and LightTheme select the color scheme ID used when the

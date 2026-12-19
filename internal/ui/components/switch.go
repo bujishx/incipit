@@ -2,11 +2,12 @@ package components
 
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/kit/control"
+	"ekesti.dev/etch/ui"
 )
 
-// Switch is Incipit's controlled settings switch. Its track and thumb use
-// the source 34x20/14 geometry and the shared normal spring transition.
+// Switch is Incipit's controlled settings switch using the source 34x20/14 geometry
+// and shared normal spring transition.
 type Switch struct {
 	Key      string
 	Label    string
@@ -16,53 +17,73 @@ type Switch struct {
 	Action   func(bool)
 }
 
-func (s Switch) View(c *ui.Context, semantic theme.Theme) ui.Element {
+func (s Switch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	scale := UIFontSize(c)
 	metrics := theme.DefaultControls.Scaled(scale)
-	height := metrics.Height - 12*scale/theme.DefaultUIFontSize
-	width := height + 14*scale/theme.DefaultUIFontSize
-	thumb := height - 6*scale/theme.DefaultUIFontSize
-	outerWidth := width + 12*scale/theme.DefaultUIFontSize
+	k := scale / theme.DefaultUIFontSize
+	height := metrics.Height - 12*k
+	width := height + 14*k
+	thumb := height - 6*k
+	outerWidth := width + 12*k
 
-	value := s.Selected
-	toggle := ui.ToggleBase(c.Key(s.Key), &value).
-		Role(ui.RoleSwitch).Label(s.Label).
-		Disabled(s.Disabled).
-		Height(metrics.Height).Width(outerWidth).Padding(0).
-		Background(ui.Transparent).FocusRing(false).KeepFocus()
-	if s.Disabled {
-		toggle.Opacity(DisabledOpacity)
-	}
-	target := float32(0)
-	if s.Selected {
-		target = 1
-	}
-	progress := target
-	if s.Animate && !s.Disabled {
-		progress = Follow(toggle, "switch-progress", target, MotionNormal)
-	}
-	// The thumb keeps one margin on every side of the track. The track's
-	// focus border is a Rim, and an absolute child is placed from inside
-	// it, so its offsets drop the rim.
-	border := Rim
-	margin := (height - thumb) / 2
-	toggle.Children(func() {
-		track := ui.Box(c).Width(width).Height(height).Radius(height/2).
-			Border(border, ui.Transparent).
-			Background(blend(semantic.Element.Selected, semantic.Accent.Foreground, progress)).
-			Children(func() {
-				ui.Box(c).Absolute().
-					Left(margin-border+(width-thumb-2*margin)*progress).
-					Top(margin-border).
-					Size(thumb, thumb).Radius(thumb / 2).
-					Background(blend(semantic.Text.Muted, semantic.Accent.OnAccent, progress))
-			})
-		if toggle.FocusVisible() {
-			track.Border(1, semantic.Border.Focused)
+	var h ui.Handle
+	ui.Key(c, s.Key, func() {
+		checkedSt := ui.Use(c, func() *ui.State[bool] {
+			return ui.NewState(s.Selected)
+		})
+		if checkedSt.Peek() != s.Selected {
+			checkedSt.Set(s.Selected)
 		}
+
+		border := Rim
+		margin := (height - thumb) / 2
+		travel := width - thumb - 2*margin
+
+		h = control.Switch(c, checkedSt, func(c *ui.Ctx, h ui.Handle, on bool) {
+			target := float32(0)
+			if on {
+				target = 1
+			}
+			progress := ui.Float{}.Add(c, target)
+			if s.Animate && !s.Disabled {
+				progress = ui.Spring(c, target, Glide(MotionNormal))
+			}
+
+			trackRef := ui.UseRef(c)
+			trackCol := ui.Mix(c, semantic.Element.Selected, semantic.Accent.Foreground, progress)
+			thumbCol := ui.Mix(c, semantic.Text.Muted, semantic.Accent.OnAccent, progress)
+
+			h = h.Ref(trackRef).Size(ui.Px(outerWidth), ui.Px(metrics.Height)).
+				Align(ui.AlignCenter, ui.AlignCenter)
+			if s.Disabled {
+				h = h.Opacity(DisabledOpacity)
+			}
+			trackFocused := trackRef.IsFocusVisible()
+			trackBorder := ui.Transparent()
+			if trackFocused {
+				trackBorder = semantic.Border.Focused
+			}
+			h.Body(func() {
+				ui.Box(c).
+					Size(ui.Px(width), ui.Px(height)).
+					Radius(height / 2).
+					Border(ui.Border{Width: border, Color: trackBorder}).
+					Bg(trackCol).
+					Body(func() {
+						ui.Box(c).
+							Pos(margin, margin).
+							Float().
+							BindTranslateX(ui.Lerp(c, 0, travel, progress)).
+							Size(ui.Px(thumb), ui.Px(thumb)).
+							Radius(thumb / 2).
+							Bg(thumbCol)
+					})
+			})
+		}, control.SwitchOpts{
+			Label:    s.Label,
+			Disabled: s.Disabled,
+			OnChange: s.Action,
+		})
 	})
-	if !s.Disabled && toggle.Changed() && s.Action != nil {
-		s.Action(value)
-	}
-	return toggle
+	return h
 }

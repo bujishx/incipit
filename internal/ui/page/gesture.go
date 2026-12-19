@@ -5,7 +5,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 // gesture is a press on the text, which no control took: the page's drag
@@ -113,8 +113,8 @@ func (el *Element) textGesture() *gesture {
 	return g
 }
 
-func (g *gesture) key() controlKey   { return controlKey{} }
-func (g *gesture) cursor() ui.Cursor { return 0 }
+func (g *gesture) key() controlKey      { return controlKey{} }
+func (g *gesture) cursor() input.Cursor { return 0 }
 
 // move records the newest pointer place. It does not publish it; the
 // next paint resolves one preview for the frame.

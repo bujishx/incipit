@@ -1,10 +1,6 @@
 package pdf
 
-import (
-	"sort"
-
-	"github.com/egoist/mygo/ui"
-)
+import "sort"
 
 // Flow is what a drawing's pages are cut by, where what drew it knows: the
 // places it may be cut and how well each reads, the stretches shown again
@@ -141,26 +137,28 @@ func (f *Flow) cuts(tall float32) []cut {
 // cutsOf cuts a drawing no flow tells of: each page ends between lines, at
 // the lowest place in its last half that no line of text, picture or small
 // mark stands across, else where it is full.
-func cutsOf(d *ui.Drawing, tall float32) []cut {
+func cutsOf(d *Drawing, tall float32) []cut {
 	var keep []span
 	end := float32(0)
-	for _, it := range d.Items {
-		b, ok := bounds(it)
-		if !ok {
-			continue
-		}
-		end = max(end, b.Y+b.H)
-		switch it.Kind {
-		case ui.DrawGlyphs, ui.DrawImage, ui.DrawPath:
-		case ui.DrawFill:
-			if b.H > 24 {
-				continue // a panel or a bar, which may run on
+	if d != nil && d.Recorder != nil {
+		for _, op := range d.Recorder.Ops() {
+			b, ok := bounds(op)
+			if !ok {
+				continue
 			}
-		default:
-			continue
-		}
-		if b.H < tall {
-			keep = append(keep, span{b.Y, b.Y + b.H})
+			end = max(end, b.Y+b.H)
+			switch op.Kind {
+			case OpText, OpImage, OpFillPath, OpStrokePath:
+			case OpFillRect:
+				if b.H > 24 {
+					continue // a panel or a bar, which may run on
+				}
+			default:
+				continue
+			}
+			if b.H < tall {
+				keep = append(keep, span{b.Y, b.Y + b.H})
+			}
 		}
 	}
 	sort.Slice(keep, func(i, j int) bool { return keep[i].top < keep[j].top })

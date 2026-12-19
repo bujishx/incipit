@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"fmt"
 	"slices"
 	"sort"
 	"time"
@@ -10,7 +9,9 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // What the field shows comes from its sources (field-and-desk.md §4.4):
@@ -58,7 +59,7 @@ const (
 // cardKind is what a card holds, and how it is laid out and drawn.
 type cardKind interface {
 	// shape lays the card out at the field's measures.
-	shape(s *State, c *ui.Context, m blockMetrics) shape
+	shape(s *State, c *ui.Ctx, m blockMetrics) shape
 	// rows are the rows the keys go along in it, in order.
 	rows() []string
 	// ground reports whether the card stands on a card's ground, framed.
@@ -68,7 +69,7 @@ type cardKind interface {
 	drawsLive(s *State) bool
 	// view fills box, the card at its own size, as sh lays it out; current
 	// while the field still shows it, not on its way out.
-	view(s *State, c *ui.Context, semantic theme.Theme, box ui.Element, fr stageFrame, sh shape, current bool, m blockMetrics, animate bool)
+	view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, fr stageFrame, sh shape, current bool, m blockMetrics, animate bool)
 }
 
 // source answers the field's query text with cards, added to f.
@@ -254,50 +255,57 @@ func (s *State) computeFieldStats(text string, cards []card) fieldStats {
 }
 
 // cardView draws cd shaped sh as fr says, the field's origin at at.
-func (s *State) cardView(c *ui.Context, semantic theme.Theme, fr stageFrame, cd card, sh shape, at stagePoint, current bool, m blockMetrics, animate bool) {
-	scale := fr.Rect.W / max(fr.Size.W, 1)
-	// Its frame stands as tall as the change has it, its contents laid out
-	// at their own height within: a card growing or shrinking shows more
-	// or less of itself, and is never stretched. It moves by its transform,
-	// never its layout: standing, a translation paints its text as text at
-	// rest (Evil's paint), on whole pixels and with subpixel antialiasing.
-	frame := ui.Box(c.Key("card-"+fr.ID)).Absolute().Left(0).Top(0).Size(fr.Size.W, fr.Rect.H/max(scale, 0.01)).
-		TransformOrigin(0, 0).Scale(scale, scale).Translate(at.X+fr.Rect.X, at.Y+fr.Rect.Y).
-		Opacity(fr.Shown).Radius(12 * m.k).Clip().Role(ui.RoleGroup)
-	// The rim is inside the card's edge and takes room from what it holds:
-	// the contents stand within it, padded the less, so they are m.pad
-	// from the edge all round.
-	ground := cd.kind.ground()
-	var groundColor ui.Color
-	rim := float32(0)
-	if ground {
-		rim = components.Rim
-		// Arriving, it is marked, unless it is its own row, which is.
-		arriving := float32(0)
-		if !slices.Contains(cd.rows, fr.ID) {
-			arriving = s.arrivalAt(fr.ID, c.Now())
-		}
-		groundColor = components.Blend(semantic.Surface.Page, semantic.Accent.Tint, arriving)
-		frame.Background(groundColor).Border(rim, semantic.Border.Variant)
-	}
-	s.field.drawing = cardPlace{rect: fr.Rect, scale: scale, box: frame.LayoutBounds()}
-	frame.Children(func() {
-		box := ui.Column(c.Key("content")).Size(fr.Size.W-2*rim, fr.Size.H-2*rim).Shrink(0).Padding(m.pad - rim)
-		if ground {
-			// A cached layer keeps subpixel antialiasing only when its root
-			// paints an opaque background; the frame's ground is behind it,
-			// not in it, so the box carries the same ground.
-			box.Background(groundColor)
-		}
-		if ground && !cd.kind.drawsLive(s) {
-			// A card without a ground of its own cannot make its layer
-			// opaque; those few draw live, keeping their text's subpixels.
-			box.Cache()
-		}
-		if !current {
-			box.IgnoreInput(true)
-		}
-		cd.kind.view(s, c, semantic, box, fr, sh, current, m, animate)
+func (s *State) cardView(c *ui.Ctx, semantic theme.Theme, fr stageFrame, cd card, sh shape, at stagePoint, current bool, m blockMetrics, animate bool) {
+	ui.Key(c, fr.ID, func() {
+		ui.Scope(c, func(c *ui.Ctx) {
+			scale := fr.Rect.W / max(fr.Size.W, 1)
+			place := ui.Use(c, func() *cardPlace { return &cardPlace{} })
+			place.rect = fr.Rect
+			place.scale = scale
+			place.rows = place.rows[:0]
+			// Its frame stands as tall as the change has it, its contents laid out
+			// at their own height within: a card growing or shrinking shows more
+			// or less of itself, and is never stretched. It moves by its transform,
+			// never its layout: standing, a translation paints its text as text at
+			// rest, on whole pixels and with subpixel antialiasing.
+			frame := ui.Box(c).Float().Pos(0, 0).Size(ui.Px(fr.Size.W), ui.Px(fr.Rect.H/max(scale, 0.01))).
+				TransformOrigin(0, 0).ScaleXY(scale, scale).Translate(at.X+fr.Rect.X, at.Y+fr.Rect.Y).
+				Opacity(fr.Shown).Radius(12*m.k).Clip(ui.ClipRounded).Access(ui.Access{Role: input.RoleGroup}).
+				RelayoutBoundary()
+			// The rim is inside the card's edge and takes room from what it holds:
+			// the contents stand within it, padded the less, so they are m.pad
+			// from the edge all round.
+			ground := cd.kind.ground()
+			var groundColor ui.Color
+			rim := float32(0)
+			if ground {
+				rim = components.Rim
+				// Arriving, it is marked, unless it is its own row, which is.
+				arriving := float32(0)
+				if !slices.Contains(cd.rows, fr.ID) {
+					arriving = s.arrivalAt(fr.ID, s.frameNow(c))
+				}
+				groundColor = components.Blend(semantic.Surface.Page, semantic.Accent.Tint, arriving)
+				frame = frame.Bg(groundColor).Border(ui.Border{Width: rim, Color: semantic.Border.Variant})
+			}
+			frame.OnLayout(func(b, _ geom.RectF) {
+				place.box = b
+				s.syncCardRowPlaces(place)
+			})
+		frame.Body(func() {
+			box := ui.Col(c).Size(ui.Px(sh.size.W-2*rim), ui.Px(sh.size.H-2*rim)).Shrink(0).PadAll(m.pad - rim)
+			if ground {
+				box = box.Bg(groundColor)
+			}
+			if !current {
+				box = box.PassThrough().Disabled(true)
+			}
+			prevDrawing := s.field.drawingPlace
+			s.field.drawingPlace = place
+			cd.kind.view(s, c, semantic, box, fr, sh, current, m, animate)
+			s.field.drawingPlace = prevDrawing
+		})
+		})
 	})
 }
 
@@ -345,33 +353,35 @@ func stackUpTo(rows []row, shown int, m blockMetrics) shape {
 }
 
 // cardRows draws sh's rows, column by column, each as draw says.
-func cardRows(c *ui.Context, sh shape, m blockMetrics, draw func(row)) {
+func cardRows(c *ui.Ctx, sh shape, m blockMetrics, draw func(row)) {
 	if len(sh.cols) == 0 {
 		return
 	}
-	ui.Row(c).Key("cols").AlignItems(ui.Start).Children(func() {
+	ui.Row(c).Align(ui.AlignStart, ui.AlignStart).Body(func() {
 		for i, col := range sh.cols {
-			ui.Column(c).Key(fmt.Sprint(i)).Width(m.col).Gap(m.rowGap).Shrink(0).Children(func() {
-				for _, r := range col {
-					draw(r)
-				}
+			ui.Key(c, i, func() {
+				ui.Col(c).W(ui.Px(m.col)).Gap(m.rowGap).Shrink(0).Body(func() {
+					for _, r := range col {
+						draw(r)
+					}
+				})
 			})
 		}
 	})
 }
 
 // cardHead is a card's head that only says what the card is.
-func cardHead(c *ui.Context, semantic theme.Theme, icon components.IconName, title string, m blockMetrics) {
-	ui.Row(c).Key("head").Height(m.head).WidthPercent(100).PaddingX(8 * m.k).Gap(8 * m.k).
-		AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Icon(c, icon.SVG()).FontSize(15 * m.k).TextColor(semantic.Icon.Muted).Shrink(0)
-		components.CenteredLabel(c, title, theme.TextDefault, semantic.Text.Heading).Grow(1).MinWidth(0)
+func cardHead(c *ui.Ctx, semantic theme.Theme, icon components.IconName, title string, m blockMetrics) {
+	ui.Row(c).H(ui.Px(m.head)).W(ui.Pct(1)).PadXY(8*m.k, 0).Gap(8*m.k).
+		Align(ui.AlignStart, ui.AlignCenter).Shrink(0).Body(func() {
+		components.Icon(c, icon.SVG(), 15*m.k, semantic.Icon.Muted).Shrink(0)
+		components.CenteredLabel(c, title, theme.TextDefault, semantic.Text.Heading).W(ui.Flex(1)).MinW(ui.Px(0))
 	})
 }
 
 // moreLabel says how many rows a card leaves out.
-func moreLabel(c *ui.Context, semantic theme.Theme, more int, h float32, m blockMetrics) {
-	ui.Row(c).Key("more").Height(h).PaddingX(rowPad(m.scale)).AlignItems(ui.Center).Children(func() {
-		components.CenteredLabel(c, locales.More(thousands(more)), theme.TextXSmall, semantic.Text.Muted).FontFeatures("tnum")
+func moreLabel(c *ui.Ctx, semantic theme.Theme, more int, h float32, m blockMetrics) {
+	ui.Row(c).H(ui.Px(h)).PadXY(rowPad(m.scale), 0).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
+		components.TabularCenteredLabel(c, locales.More(thousands(more)), theme.TextXSmall, semantic.Text.Muted)
 	})
 }

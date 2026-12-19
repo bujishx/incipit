@@ -9,7 +9,9 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/motion"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 type decoKey struct {
@@ -43,7 +45,7 @@ type shownDeco struct {
 // decoRow is one line's piece of a decoration, in page coordinates: the
 // box hugging its glyphs and the line's baseline and descent.
 type decoRow struct {
-	box           ui.Rect
+	box           text.Rect
 	base, descent float32
 	// object marks an object's piece, drawn around its box, rounded by
 	// radius (0: outlineRadius's).
@@ -61,7 +63,7 @@ type decoRow struct {
 // comes into view or its layout is replaced, which drops them. A style
 // fades in from when its unit's layout first appeared, so one coming into
 // view shows as far in as it would have faded out of view.
-func (el *Element) paintDecos(p *ui.Painter, pl *pageLayout, paints []present.Paint, ox, oy, top, bottom float32, now time.Time, animate bool) {
+func (el *Element) paintDecos(p components.VectorPainter, pl *pageLayout, paints []present.Paint, ox, oy, top, bottom float32, now time.Time, animate bool) {
 	if el.decos == nil {
 		el.decos = map[decoKey]*shownDeco{}
 	}
@@ -91,7 +93,7 @@ func (el *Element) paintDecos(p *ui.Painter, pl *pageLayout, paints []present.Pa
 	counts := el.decoCounts
 	note := func(u *unitLayout, surface int, highlight bool, style uint64, d deco, origin uint64, direction vocab.Direction, duration time.Duration, visible bool, rows func() []decoRow) {
 		look := d
-		look.rg = ui.TextInputRange{}
+		look.rg = input.TextRange{}
 		k := decoKey{unit: u.pres.Unit, surface: surface, highlight: highlight, origin: origin,
 			direction: direction, duration: duration, style: style}
 		// Stretches of one look are told apart by their order, counted
@@ -122,7 +124,7 @@ func (el *Element) paintDecos(p *ui.Painter, pl *pageLayout, paints []present.Pa
 		return !(uy > bottom || uy+u.h < top)
 	}
 	for _, pt := range paints {
-		d := decoOf(ui.TextInputRange{}, el.Editor.theme.Resolve([]vocab.Group{pt.Group}))
+		d := decoOf(input.TextRange{}, el.Editor.theme.Resolve([]vocab.Group{pt.Group}))
 		if !d.drawn() {
 			continue
 		}
@@ -174,12 +176,12 @@ func (el *Element) paintDecos(p *ui.Painter, pl *pageLayout, paints []present.Pa
 			sd.alpha = pulseAlpha(now.Sub(sd.started), sd.duration, animate)
 			sd.fade.Set(sd.alpha)
 			if animate && now.Before(sd.started.Add(sd.duration)) {
-				p.AnimationFrame()
+				el.animating = true
 			}
 		} else {
 			sd.alpha = sd.fade.Step(sd.seen, now, animate)
 			if sd.fade.Moving() {
-				p.AnimationFrame()
+				el.animating = true
 			}
 			if sd.fade.Gone() {
 				delete(el.decos, k)
@@ -203,7 +205,7 @@ func (el *Element) paintDecos(p *ui.Painter, pl *pageLayout, paints []present.Pa
 
 // paintDecoLines draws every decoration's line, over the backgrounds and
 // the selection's wash, so a mark under selected text stays in sight.
-func (el *Element) paintDecoLines(p *ui.Painter, ox, oy float32, now time.Time, animate bool) {
+func (el *Element) paintDecoLines(p components.VectorPainter, ox, oy float32, now time.Time, animate bool) {
 	for _, sd := range el.decos {
 		if !sd.away {
 			el.paintLine(p, sd, ox, oy, now, animate)
@@ -285,12 +287,12 @@ func revealed(sd *shownDeco, now time.Time, animate bool) []decoRow {
 
 // decoRows are a range's pieces, a line each, hugging the line's glyphs;
 // an empty range is a point, a piece with no width where its caret stands.
-func decoRows(s *surfaceLayout, rg ui.TextInputRange, x, y float32) []decoRow {
+func decoRows(s *surfaceLayout, rg input.TextRange, x, y float32) []decoRow {
 	var out []decoRow
 	rects := s.layout.SelectionRects(rg)
 	if rg.Start == rg.End {
 		c := s.caretRect(rg.Start)
-		rects = []ui.Rect{{X: c.X, Y: c.Y, H: c.H}}
+		rects = []text.Rect{{X: c.X, Y: c.Y, H: c.H}}
 	}
 	for _, r := range rects {
 		row := decoRow{box: glyphBox(s, r), base: r.H}
@@ -305,20 +307,20 @@ func decoRows(s *surfaceLayout, rg ui.TextInputRange, x, y float32) []decoRow {
 	return out
 }
 
-func (el *Element) paintBackground(p *ui.Painter, sd *shownDeco, ox, oy float32, now time.Time, animate bool) {
+func (el *Element) paintBackground(p components.VectorPainter, sd *shownDeco, ox, oy float32, now time.Time, animate bool) {
 	for _, row := range revealed(sd, now, animate) {
 		r := row.box
 		if row.object || r.W == 0 || sd.look.bg == (ui.Color{}) {
 			continue
 		}
-		p.Fill(ui.Rect{X: ox + r.X - decoPad, Y: oy + r.Y - decoPad/2, W: r.W + decoPad*2, H: r.H + decoPad}, sd.look.bg.Alpha(sd.alpha), 3)
+		fillRect(p, text.Rect{X: ox + r.X - decoPad, Y: oy + r.Y - decoPad/2, W: r.W + decoPad*2, H: r.H + decoPad}, sd.look.bg.ScaleAlpha(sd.alpha), 3)
 	}
 }
 
 // paintOutlines draws every paint's outlines around the objects it holds,
 // over what the objects draw, so an outline on an object's own frame takes
 // the frame's place.
-func (el *Element) paintOutlines(p *ui.Painter, ox, oy float32, now time.Time, animate bool) {
+func (el *Element) paintOutlines(p components.VectorPainter, ox, oy float32, now time.Time, animate bool) {
 	for _, sd := range el.decos {
 		for _, row := range revealed(sd, now, animate) {
 			if !row.object {
@@ -331,20 +333,20 @@ func (el *Element) paintOutlines(p *ui.Painter, ox, oy float32, now time.Time, a
 			if radius == 0 {
 				radius = outlineRadius(el.Editor.metrics, r)
 			}
-			components.PaintRing(p, r, radius, 0, sd.look.outline.Alpha(sd.alpha))
+			components.PaintRing(p, el.scaleFactor(), rectF(r), radius, 0, sd.look.outline.ScaleAlpha(sd.alpha))
 		}
 	}
 }
 
-func (el *Element) paintLine(p *ui.Painter, sd *shownDeco, ox, oy float32, now time.Time, animate bool) {
-	if sd.look.line == present.LineNone {
+func (el *Element) paintLine(p components.VectorPainter, sd *shownDeco, ox, oy float32, now time.Time, animate bool) {
+	if sd.look.line == present.LineNone && !sd.look.strike {
 		return
 	}
 	ink := sd.look.ink
 	if ink == (ui.Color{}) {
 		ink = el.Theme.Prose.Text
 	}
-	ink = ink.Alpha(sd.alpha)
+	ink = ink.ScaleAlpha(sd.alpha)
 	for _, row := range revealed(sd, now, animate) {
 		if row.object {
 			continue
@@ -353,14 +355,22 @@ func (el *Element) paintLine(p *ui.Painter, sd *shownDeco, ox, oy float32, now t
 		y := oy + row.base + max(underlineGap, row.descent*0.45)
 		switch sd.look.line {
 		case present.LineUnder:
-			p.Line(x, y, x+w, y, underlineWidth, ink)
+			p.Line([2]float32{x, y}, [2]float32{x + w, y}, underlineWidth, ink)
 		case present.LineWave:
 			paintWave(p, x, y, w, ink)
 		case present.LineBox:
 			// A box around the text, as an object it marks is outlined,
 			// standing off it as a background does.
-			r := outset(ui.Rect{X: x, Y: oy + row.box.Y, W: w, H: row.box.H}, decoPad, 1)
-			components.PaintRing(p, r, outlineRadius(el.Editor.metrics, r), 0, ink)
+			r := outset(text.Rect{X: x, Y: oy + row.box.Y, W: w, H: row.box.H}, decoPad, 1)
+			components.PaintRing(p, el.scaleFactor(), rectF(r), outlineRadius(el.Editor.metrics, r), 0, ink)
+		}
+		if sd.look.strike && w > 0 {
+			sy := oy + row.box.Y + row.box.H*0.52
+			if row.base > row.box.Y {
+				sy = oy + row.base - (row.base-row.box.Y)*0.36
+			}
+			thick := max(row.box.H*0.06, 1)
+			fillRect(p, text.Rect{X: x, Y: sy - thick/2, W: w, H: thick}, ink, 0)
 		}
 	}
 }
@@ -368,7 +378,7 @@ func (el *Element) paintLine(p *ui.Painter, sd *shownDeco, ox, oy float32, now t
 // paintWave draws a wavy line from x to x+w along y, as a spell checker
 // marks a word: a smooth wave, its period stretched a little so a word
 // holds whole half waves and the line ends where it starts, on y.
-func paintWave(p *ui.Painter, x, y, w float32, ink ui.Color) {
+func paintWave(p components.VectorPainter, x, y, w float32, ink ui.Color) {
 	if w <= 0 {
 		return
 	}
@@ -380,7 +390,7 @@ func paintWave(p *ui.Painter, x, y, w float32, ink ui.Color) {
 		t := w * float32(i) / float32(steps)
 		pts[i] = [2]float32{x + t, y + waveHeight*float32(math.Sin(2*math.Pi*float64(t/period)))}
 	}
-	p.StrokePolyline(pts, waveWidth, ink)
+	strokePolyline(p, pts, waveWidth, ink)
 }
 
 const (
@@ -404,8 +414,8 @@ const (
 )
 
 // selectionRows are the selection's rows of text, in the page.
-func selectionRows(pl *pageLayout, paints []present.Paint) []ui.Rect {
-	var out []ui.Rect
+func selectionRows(pl *pageLayout, paints []present.Paint) []text.Rect {
+	var out []text.Rect
 	for _, pt := range paints {
 		if pt.Group != vocab.GroupSelection {
 			continue

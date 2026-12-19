@@ -10,6 +10,7 @@ import (
 )
 
 func TestSettingsRoundTrip(t *testing.T) {
+	t.Parallel()
 	state := DefaultState()
 	state.Presentation = PresentationState{Motion: true, Typewriter: true}
 	state.Appearance = AppearanceSettings{
@@ -55,6 +56,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 }
 
 func TestSettingsDecodeLeavesTheStateOnFailure(t *testing.T) {
+	t.Parallel()
 	state := DefaultState()
 	state.Presentation.Typewriter = true
 	before := state
@@ -72,6 +74,7 @@ func TestSettingsDecodeLeavesTheStateOnFailure(t *testing.T) {
 // System is kept as chosen, and shows Starfield while the system is dark,
 // Daybreak while it is light.
 func TestSystemThemeKeptAndResolved(t *testing.T) {
+	t.Parallel()
 	state := DefaultState()
 	if _, err := state.Apply(NewAppearanceChange(AppearanceChange{Kind: SetTheme, Theme: uint8(System)})); err != nil {
 		t.Fatal(err)
@@ -93,6 +96,7 @@ func TestSystemThemeKeptAndResolved(t *testing.T) {
 }
 
 func TestDecodeNewerVersionReturnsErrNewerVersion(t *testing.T) {
+	t.Parallel()
 	s := DefaultState()
 	err := s.Decode([]byte(`{"version": 999, "theme": "system", "uiFontSize": 13, "proseFontSize": 17, "lineSpacing": 1.6}`))
 	if !errors.Is(err, ErrNewerVersion) {
@@ -101,6 +105,7 @@ func TestDecodeNewerVersionReturnsErrNewerVersion(t *testing.T) {
 }
 
 func TestSettingsMigrateV1ToV2(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		legacy string
 		want   ThemeChoice
@@ -126,6 +131,7 @@ func TestSettingsMigrateV1ToV2(t *testing.T) {
 }
 
 func TestColorSchemePersistence(t *testing.T) {
+	t.Parallel()
 	// Custom dark/light theme IDs round-trip cleanly in v2 and never fail decode even if uninstalled.
 	state := DefaultState()
 	if _, err := state.Apply(NewAppearanceChange(AppearanceChange{Kind: SetTheme, Theme: uint8(System)})); err != nil {

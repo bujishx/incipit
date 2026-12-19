@@ -3,12 +3,13 @@ package keymap
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 func TestNormalizeModifiersUsesPlatformPrimary(t *testing.T) {
 	t.Parallel()
-	native := ui.Ctrl | ui.Alt | ui.Shift | ui.Super
+	native := input.ModCtrl | input.ModAlt | input.ModShift | input.ModSuper
 	if got, want := NormalizeModifiers(native, PlatformDarwin),
 		ModifiersControl|ModifiersAlt|ModifiersShift|ModifiersPrimary; got != want {
 		t.Fatalf("darwin modifiers = %v, want %v", got, want)
@@ -17,10 +18,10 @@ func TestNormalizeModifiersUsesPlatformPrimary(t *testing.T) {
 		ModifiersPrimary|ModifiersAlt|ModifiersShift|ModifiersSuper; got != want {
 		t.Fatalf("other modifiers = %v, want %v", got, want)
 	}
-	if got := NormalizeModifiers(ui.Ctrl, PlatformDarwin); got != ModifiersControl {
+	if got := NormalizeModifiers(input.ModCtrl, PlatformDarwin); got != ModifiersControl {
 		t.Fatalf("darwin control = %v", got)
 	}
-	if got := NormalizeModifiers(ui.Super, PlatformDarwin); got != ModifiersPrimary {
+	if got := NormalizeModifiers(input.ModSuper, PlatformDarwin); got != ModifiersPrimary {
 		t.Fatalf("darwin command = %v", got)
 	}
 }
@@ -40,7 +41,7 @@ func TestDefaultChordsRoundTripThroughNativeKeys(t *testing.T) {
 				name, _ := key.Name()
 				back := NewChord(name, NormalizeModifiers(modifiers, platform))
 				if back != chord {
-					t.Fatalf("platform %d %s: %s → %s", platform, command.ID, chord, back)
+					t.Fatalf("platform %d %s: %s -> %s", platform, command.ID, chord, back)
 				}
 			}
 		}
@@ -57,11 +58,11 @@ func TestResolveEventPrefersLogicalAndFallsBackToPhysical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	logical := ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyA, PhysicalKey: ui.KeyS, Mods: ui.Super}
+	logical := ui.InputEvent{Kind: ui.EventKeyDown, Key: input.KeyA, PhysicalKey: input.KeyS, Mods: input.ModSuper}
 	if got, ok := ResolveEvent(keymap, logical, PlatformDarwin); !ok || got != NewPage {
 		t.Fatalf("logical lookup = %q,%v", got, ok)
 	}
-	physical := ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyUnknown, PhysicalKey: ui.KeyS, Mods: ui.Super}
+	physical := ui.InputEvent{Kind: ui.EventKeyDown, Key: input.KeyUnknown, PhysicalKey: input.KeyS, Mods: input.ModSuper}
 	if got, ok := ResolveEvent(keymap, physical, PlatformDarwin); !ok || got != ClosePage {
 		t.Fatalf("physical lookup = %q,%v", got, ok)
 	}
@@ -71,7 +72,7 @@ func TestResolveEventPrefersLogicalAndFallsBackToPhysical(t *testing.T) {
 		t.Fatal("positional shortcut resolved without a shortcut modifier")
 	}
 	otherLogical := physical
-	otherLogical.Key = ui.KeyJ
+	otherLogical.Key = input.KeyJ
 	if _, ok := ResolveEvent(keymap, otherLogical, PlatformDarwin); ok {
 		t.Fatal("physical key replaced a logical key that is not configured")
 	}
@@ -79,10 +80,10 @@ func TestResolveEventPrefersLogicalAndFallsBackToPhysical(t *testing.T) {
 
 func TestNonKeyEventsProduceNoChords(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []ui.InputKind{
-		ui.InputKeyUp, ui.InputText, ui.InputCompose, ui.InputCommand, ui.InputPointerDown,
+	for _, kind := range []ui.EventKind{
+		ui.EventKeyUp, ui.EventTextInput, ui.EventPointerDown,
 	} {
-		event := ui.InputEvent{Kind: kind, Key: ui.KeyRight}
+		event := ui.InputEvent{Kind: kind, Key: input.KeyRight}
 		if chords := EventChords(event, PlatformDarwin); len(chords) != 0 {
 			t.Fatalf("%v produced chords: %#v", kind, chords)
 		}

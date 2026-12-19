@@ -6,12 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caelyreth/incipit/internal/app/export"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/app/themes"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 func TestAppStateAppliesBuiltInAndCustomColorSchemes(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -82,5 +84,67 @@ func TestAppStateAppliesBuiltInAndCustomColorSchemes(t *testing.T) {
 	}
 	if app.Shell.Settings.Semantic().SchemeID != themes.DefaultDarkID {
 		t.Fatalf("missing custom theme did not fall back to %s, got %q", themes.DefaultDarkID, app.Shell.Settings.Semantic().SchemeID)
+	}
+}
+
+func TestExportViewAndReopenedMainViewCompleteThemeTransition(t *testing.T) {
+	t.Parallel()
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Close() }()
+	app.Product.Presentation.Motion = true
+	app.Shell.Appearance.Motion = true
+
+	// Simulate a long-running main window whose frame clock advances well past 0.
+	first := newWindowTester(t, app.View, 1000, 700)
+	first.Frame()
+	first.Advance(5 * time.Second)
+	first.Close()
+
+	// Switch appearance after the window closed (macOS keeps app running).
+	app.Settings.Apply(appsettings.NewAppearanceChange(appsettings.AppearanceChange{
+		Kind:  appsettings.SetTheme,
+		Theme: uint8(appsettings.Daybreak),
+	}))
+
+	// Reopen a fresh main window (c.Now() restarts at 0) and confirm the theme
+	// transition completes and settles idle without spinning RequestFrame().
+	reopened := newWindowTester(t, app.View, 1000, 700)
+	reopened.Frame()
+	reopened.Advance(1200 * time.Millisecond)
+	got, changing := app.colors.At(app.Shell.Settings, app.colors.Now())
+	wantDay := app.Shell.Settings.Semantic()
+	if changing || got.Surface.Background != wantDay.Surface.Background {
+		t.Fatalf("reopened main view did not settle theme transition: changing=%v bg=%v want=%v", changing, got.Surface.Background, wantDay.Surface.Background)
+	}
+	if st := reopened.tv.IdleStatus(); !st.Idle {
+		t.Fatalf("reopened main view failed to settle idle after theme transition: %+v", st)
+	}
+
+	// Open an export window (separate ui.View with c.Now() starting at 0) and
+	// switch theme while it is open.
+	app.exporting = &exportJob{
+		name: "Notes",
+		dir:  t.TempDir(),
+		plan: &export.Plan{},
+	}
+	exp := newWindowTester(t, app.exportView, 900, 620)
+	exp.Frame()
+
+	app.Settings.Apply(appsettings.NewAppearanceChange(appsettings.AppearanceChange{
+		Kind:  appsettings.SetTheme,
+		Theme: uint8(appsettings.Starfield),
+	}))
+	exp.Frame()
+	exp.Advance(1200 * time.Millisecond)
+	got, changing = app.colors.At(app.Shell.Settings, app.colors.Now())
+	wantDark := app.Shell.Settings.Semantic()
+	if changing || got.Surface.Background != wantDark.Surface.Background {
+		t.Fatalf("exportView did not settle theme transition: changing=%v bg=%v want=%v", changing, got.Surface.Background, wantDark.Surface.Background)
+	}
+	if st := exp.tv.IdleStatus(); !st.Idle {
+		t.Fatalf("exportView failed to settle idle after theme transition: %+v", st)
 	}
 }

@@ -8,6 +8,7 @@ import (
 // When a page was last viewed is kept apart from its text: viewing it
 // changes nothing else of it, and writing it keeps when it was viewed.
 func TestWhenAPageWasViewedIsKept(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store := openStore(t, root)
 	saver := store.Autosave()

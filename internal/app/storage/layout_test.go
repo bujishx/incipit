@@ -9,6 +9,7 @@ import (
 )
 
 func TestLayoutEqualComparesByValue(t *testing.T) {
+	t.Parallel()
 	layout := func() Layout {
 		return Layout{Columns: []Column{{Page: 1}, {Page: 2, Scroll: 4}}, Front: 1, HasFront: true, Scroll: map[PageKey]float32{1: 12}}
 	}
@@ -32,6 +33,7 @@ func TestLayoutEqualComparesByValue(t *testing.T) {
 }
 
 func TestSaverOwnsQueuedLayoutAndLibrary(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	saver := store.Autosave()
 	saver.Page(1, Summary{Title: "one"})
@@ -86,6 +88,7 @@ func TestSaverOwnsQueuedLayoutAndLibrary(t *testing.T) {
 }
 
 func TestSaverOwnsConcurrentLayoutSnapshots(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	saver := store.Autosave()
 

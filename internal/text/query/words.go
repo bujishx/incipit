@@ -1,6 +1,7 @@
 package query
 
 import (
+	"runtime"
 	"strings"
 
 	"github.com/caelyreth/incipit/locales"
@@ -44,12 +45,23 @@ var words = map[string]keyWords{
 	"trash":    {label: locales.QueryTrash, help: locales.QueryTrashHelp},
 	"open":     {turned: locales.QueryOpen, help: locales.QueryOpenHelp},
 	"settings": {label: locales.QuerySettings, help: locales.QuerySettingsHelp},
-	"key":      {label: locales.QueryKey, help: locales.QueryKeyHelp, is: locales.QueryKeyIs},
-	"sheet":    {label: locales.QuerySheet, help: locales.QuerySheetHelp},
+	"key":      {label: locales.QueryKey, help: func() string { return locales.QueryKeyHelp(primaryShortcut("K")) }, is: locales.QueryKeyIs},
+	"sheet":    {label: locales.QuerySheet, help: func() string { return locales.QuerySheetHelp(primaryShortcut("F")) }},
 	"sort":     {label: locales.QuerySort, help: locales.QuerySortHelp, is: func(_, v string) string { return locales.QuerySortIs(v) }},
 	"bands":    {label: locales.QueryBands, help: locales.QueryBandsHelp, is: func(_, v string) string { return locales.QueryBandsIs(v) }},
 	"case":     {label: locales.QueryCase, help: locales.QueryCaseHelp},
 	"word":     {label: locales.QueryWord, help: locales.QueryWordHelp},
+}
+
+func primaryShortcut(letter string) string {
+	return primaryShortcutFor(letter, runtime.GOOS)
+}
+
+func primaryShortcutFor(letter, goos string) string {
+	if goos == "darwin" {
+		return "⌘" + letter
+	}
+	return locales.KeyCtrl() + "+" + letter
 }
 
 // Label names the key in words, as a filter shows it: Tag, Updated.

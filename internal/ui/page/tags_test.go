@@ -6,11 +6,11 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
-func key(el *Element, k ui.Key) bool {
-	ok := el.handle(ui.InputEvent{Kind: ui.InputKeyDown, Key: k, Time: time.Unix(500, 0)}, ui.Services{})
+func key(el *Element, k input.Key) bool {
+	ok := sendKey(el, 0, k, time.Unix(500, 0))
 	el.relayout()
 	el.syncTags()
 	return ok
@@ -23,14 +23,15 @@ func taggedElement(t *testing.T) *Element {
 }
 
 func TestATagBeingWrittenOffersTheNotebooksTags(t *testing.T) {
+	t.Parallel()
 	el := taggedElement(t)
 	typeText(el, "see #oc")
 	el.syncTags()
 	if got := fmt.Sprint(el.tags.rows); got != "[{ocean false} {octopus false} {rock false} {oc true}]" {
 		t.Fatalf("rows %s", got)
 	}
-	key(el, ui.KeyDown)
-	if !key(el, ui.KeyEnter) {
+	key(el, input.KeyDown)
+	if !key(el, input.KeyEnter) {
 		t.Fatal("Return did not pick")
 	}
 	if got := firstText(el); got != "see #octopus " {
@@ -42,6 +43,7 @@ func TestATagBeingWrittenOffersTheNotebooksTags(t *testing.T) {
 }
 
 func TestMovingIntoATagOpensNoPicker(t *testing.T) {
+	t.Parallel()
 	el := taggedElement(t)
 	typeText(el, "#ocean x")
 	el.syncTags()
@@ -60,16 +62,17 @@ func TestMovingIntoATagOpensNoPicker(t *testing.T) {
 	if !el.tags.open() {
 		t.Fatal("writing in a tag opened no picker")
 	}
-	key(el, ui.KeyEscape)
+	key(el, input.KeyEscape)
 	if el.tags.open() {
 		t.Fatal("Escape left the picker open")
 	}
-	if key(el, ui.KeyDown); el.tags.open() {
+	if key(el, input.KeyDown); el.tags.open() {
 		t.Fatal("the picker opened again without writing")
 	}
 }
 
 func TestTheTagItIsComesFirstAndMakesNone(t *testing.T) {
+	t.Parallel()
 	rows := tagRows([]string{"Moon", "moonlight", "honeymoon", "sea"}, "moon")
 	if got := fmt.Sprint(rows); got != "[{Moon false} {moonlight false} {honeymoon false}]" {
 		t.Fatalf("rows %s", got)
@@ -86,8 +89,9 @@ func firstText(el *Element) string {
 // Every tag in a line wears its own background, each fading on its own:
 // stretches of one look are told apart by their order.
 func TestEveryTagWearsItsBackground(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
-	tt := ui.NewTester(el.View, 900, 600)
+	tt := newTester(t, el.View, 900, 600)
 	typeText(el, "#a and #b and #c and #d")
 	tt.Frame()
 	tt.Advance(time.Second)
@@ -106,10 +110,11 @@ func TestEveryTagWearsItsBackground(t *testing.T) {
 // The choice stays on the best match as the name is written, until the
 // keys choose; then it stays on the tag chosen while it is offered.
 func TestTheChoiceFollowsTheNameUntilSteered(t *testing.T) {
+	t.Parallel()
 	el := taggedElement(t)
 	typeText(el, "#o")
 	el.syncTags()
-	key(el, ui.KeyDown)
+	key(el, input.KeyDown)
 	if r := el.tags.rows[el.tags.chosen]; r.name != "octopus" {
 		t.Fatalf("chose %v", r)
 	}
@@ -123,5 +128,26 @@ func TestTheChoiceFollowsTheNameUntilSteered(t *testing.T) {
 	el.syncTags()
 	if el.tags.chosen != 0 || el.tags.steered {
 		t.Fatalf("chose %d, steered %v", el.tags.chosen, el.tags.steered)
+	}
+}
+
+func TestTagPickerViewKeyedRowsAndLayoutTransition(t *testing.T) {
+	t.Parallel()
+	el := taggedElement(t)
+	tt := newTester(t, el.View, 900, 600)
+	tt.Frame()
+	typeText(el, "#o")
+	tt.Frame()
+	if !el.tags.open() {
+		t.Fatal("expected tag picker open after typing #o")
+	}
+	// Narrow rows while picker is open so keyed LayoutTransition rows shift and render cleanly.
+	typeText(el, "c")
+	tt.Advance(16 * time.Millisecond)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+	if !el.tags.open() || len(el.tags.rows) == 0 {
+		t.Fatalf("expected filtered tag rows, got open=%v rows=%v", el.tags.open(), el.tags.rows)
 	}
 }

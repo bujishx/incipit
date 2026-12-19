@@ -1,5 +1,5 @@
 // formula_typeset sets a page's TeX as math with untie, in the math font the
-// theme bundles, and draws what it sets with MyGo.
+// theme bundles, and draws what it sets via VectorPainter.
 package page
 
 import (
@@ -16,7 +16,9 @@ import (
 	"github.com/caelyreth/untie"
 	"github.com/caelyreth/untie/render"
 	untiesource "github.com/caelyreth/untie/source"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
 // kept bounds how many formulas stay set between layouts: more than a long
@@ -54,14 +56,14 @@ var (
 )
 
 type formulaDrawing struct {
-	bounds ui.Rect
+	bounds text.Rect
 	ops    []formulaOp
 }
 
 type formulaOp struct {
-	baked *ui.BakedPath
-	rect  ui.Rect
-	at    ui.Point
+	baked svg.Path
+	rect  text.Rect
+	at    components.PtF
 	paint untie.Paint
 	rule  bool
 }
@@ -74,7 +76,7 @@ type formulaGlyphKey struct {
 
 type cachedFormulaGlyph struct {
 	segments []untie.Segment
-	baked    *ui.BakedPath
+	baked    svg.Path
 }
 
 // set is what a source set, and whether it set all of it: nothing it could
@@ -199,7 +201,7 @@ type formulaInks struct {
 
 // Draw draws box with its baseline's start at origin. Colors the formula
 // names itself are kept.
-func drawFormula(p *ui.Painter, box *untie.Box, origin ui.Point, inks formulaInks, moving bool) {
+func drawFormula(p components.VectorPainter, box *untie.Box, origin components.PtF, inks formulaInks) {
 	if p == nil || box == nil {
 		return
 	}
@@ -207,31 +209,32 @@ func drawFormula(p *ui.Painter, box *untie.Box, origin ui.Point, inks formulaInk
 	if drawing == nil || len(drawing.ops) == 0 {
 		return
 	}
-	components.WithTextOrigin(p, origin, moving, func(origin ui.Point) {
-		// The viewport is the box's ink, a pad around it so its edges keep
-		// their smoothing: set from its start and centered across its height,
-		// it puts the baseline's start at origin.
-		const pad = 1
-		viewport := ui.Rect{
-			X: origin.X + drawing.bounds.X - pad, Y: origin.Y + drawing.bounds.Y - pad,
-			W: drawing.bounds.W + 2*pad, H: drawing.bounds.H + 2*pad,
-		}
-		p.Clip(viewport, 0, func() {
-			for i := range drawing.ops {
-				op := &drawing.ops[i]
-				color := resolveFormulaColor(inks, op.paint)
-				if op.rule {
-					p.Fill(ui.Rect{
-						X: origin.X + op.rect.X,
-						Y: origin.Y + op.rect.Y,
-						W: op.rect.W,
-						H: op.rect.H,
-					}, color, 0)
-					continue
-				}
-				p.FillBakedPath(op.baked, origin.X+op.at.X, origin.Y+op.at.Y, color)
+	ox, oy := origin.X, origin.Y
+	// The viewport is the box's ink, a pad around it so its edges keep
+	// their smoothing: set from its start and centered across its height,
+	// it puts the baseline's start at origin.
+	const pad = 1
+	viewport := text.Rect{
+		X: ox + drawing.bounds.X - pad, Y: oy + drawing.bounds.Y - pad,
+		W: drawing.bounds.W + 2*pad, H: drawing.bounds.H + 2*pad,
+	}
+	clipRect(p, viewport, 0, func() {
+		for i := range drawing.ops {
+			op := &drawing.ops[i]
+			color := resolveFormulaColor(inks, op.paint)
+			if op.rule {
+				fillRect(p, text.Rect{
+					X: ox + op.rect.X,
+					Y: oy + op.rect.Y,
+					W: op.rect.W,
+					H: op.rect.H,
+				}, color, 0)
+				continue
 			}
-		})
+			p.PushTranslate(ox+op.at.X, oy+op.at.Y)
+			p.FillPath(op.baked, svg.FillNonZero, color)
+			p.PopTransform()
+		}
 	})
 }
 
@@ -239,9 +242,9 @@ func resolveFormulaColor(inks formulaInks, paint untie.Paint) ui.Color {
 	switch {
 	case paint.HasExplicit:
 		return ui.RGBA(
-			paint.Explicit.R,
-			paint.Explicit.G,
-			paint.Explicit.B,
+			float32(paint.Explicit.R)/255,
+			float32(paint.Explicit.G)/255,
+			float32(paint.Explicit.B)/255,
 			float32(paint.Explicit.A)/255,
 		)
 	case paint.Role == untie.RoleError:
@@ -262,7 +265,7 @@ func cachedFormulaDrawing(box *untie.Box) *formulaDrawing {
 
 	bounds := box.Bounds()
 	d := &formulaDrawing{
-		bounds: ui.Rect{X: bounds.X, Y: bounds.Y, W: bounds.Width, H: bounds.Height},
+		bounds: text.Rect{X: bounds.X, Y: bounds.Y, W: bounds.Width, H: bounds.Height},
 		ops:    make([]formulaOp, 0, len(box.Items)),
 	}
 	_ = render.Walk(box, func(cmd render.Command) error {
@@ -270,17 +273,17 @@ func cachedFormulaDrawing(box *untie.Box) *formulaDrawing {
 		case render.CommandRule:
 			d.ops = append(d.ops, formulaOp{
 				rule:  true,
-				rect:  ui.Rect{X: cmd.Rect.X, Y: cmd.Rect.Y, W: cmd.Rect.Width, H: cmd.Rect.Height},
+				rect:  text.Rect{X: cmd.Rect.X, Y: cmd.Rect.Y, W: cmd.Rect.Width, H: cmd.Rect.Height},
 				paint: cmd.Paint,
 			})
 		case render.CommandPath:
 			baked := bakeFormulaGlyph(cmd.Path.Segments, cmd.Em)
-			if baked == nil {
+			if baked.Empty() {
 				return nil
 			}
 			d.ops = append(d.ops, formulaOp{
 				baked: baked,
-				at:    ui.Point{X: cmd.At.X, Y: cmd.At.Y},
+				at:    components.PtF{X: cmd.At.X, Y: cmd.At.Y},
 				paint: cmd.Paint,
 			})
 		}
@@ -300,9 +303,9 @@ func cachedFormulaDrawing(box *untie.Box) *formulaDrawing {
 	return d
 }
 
-func bakeFormulaGlyph(segs []untie.Segment, em float32) *ui.BakedPath {
+func bakeFormulaGlyph(segs []untie.Segment, em float32) svg.Path {
 	if len(segs) == 0 || em <= 0 {
-		return nil
+		return svg.Path{}
 	}
 	key := formulaGlyphKey{
 		emBits:   math.Float32bits(em),
@@ -318,28 +321,28 @@ func bakeFormulaGlyph(segs []untie.Segment, em float32) *ui.BakedPath {
 	}
 	formulaGlyphCache.Unlock()
 
-	var path ui.Path
+	var pb svg.PathBuilder
 	for _, seg := range segs {
 		switch seg.Op {
 		case untie.SegMoveTo:
-			path.MoveTo(seg.Points[0].X*em, seg.Points[0].Y*em)
+			pb.MoveTo(seg.Points[0].X*em, seg.Points[0].Y*em)
 		case untie.SegLineTo:
-			path.LineTo(seg.Points[0].X*em, seg.Points[0].Y*em)
+			pb.LineTo(seg.Points[0].X*em, seg.Points[0].Y*em)
 		case untie.SegQuadTo:
-			path.QuadTo(seg.Points[0].X*em, seg.Points[0].Y*em, seg.Points[1].X*em, seg.Points[1].Y*em)
+			pb.QuadTo(seg.Points[0].X*em, seg.Points[0].Y*em, seg.Points[1].X*em, seg.Points[1].Y*em)
 		case untie.SegCubeTo:
-			path.CubeTo(
+			pb.CubicTo(
 				seg.Points[0].X*em, seg.Points[0].Y*em,
 				seg.Points[1].X*em, seg.Points[1].Y*em,
 				seg.Points[2].X*em, seg.Points[2].Y*em,
 			)
 		case untie.SegClose:
-			path.Close()
+			pb.Close()
 		}
 	}
-	baked := ui.BakePath(&path)
-	if baked == nil {
-		return nil
+	baked := svg.WrapPath(pb.Commands())
+	if baked.Empty() {
+		return svg.Path{}
 	}
 	cloned := slices.Clone(segs)
 

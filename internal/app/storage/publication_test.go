@@ -10,6 +10,7 @@ import (
 )
 
 func TestPreparedPublicationPreservesDestinationOnFailure(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		failAt string
@@ -73,6 +74,7 @@ func TestPreparedPublicationPreservesDestinationOnFailure(t *testing.T) {
 }
 
 func TestNewPreparedFileDoesNotBroadenTemporaryPermissions(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix permission modes are not portable to Windows")
 	}
@@ -93,6 +95,7 @@ func TestNewPreparedFileDoesNotBroadenTemporaryPermissions(t *testing.T) {
 }
 
 func TestPreparedPublicationPreservesExistingMode(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix permission modes are not portable to Windows")
 	}
@@ -122,6 +125,7 @@ func TestPreparedPublicationPreservesExistingMode(t *testing.T) {
 }
 
 func TestPreparedPublicationReportsCleanupFailure(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	target := filepath.Join(root, "page.txt")
 	if err := os.WriteFile(target, []byte("old"), 0o600); err != nil {
@@ -158,6 +162,7 @@ func TestPreparedPublicationReportsCleanupFailure(t *testing.T) {
 }
 
 func TestDirectorySyncFailureOccursAfterAtomicReplacement(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	target := filepath.Join(root, "page.txt")
 	if err := os.WriteFile(target, []byte("old"), 0o600); err != nil {
@@ -180,6 +185,7 @@ func TestDirectorySyncFailureOccursAfterAtomicReplacement(t *testing.T) {
 }
 
 func TestExternallyPreparedFileKeepsOldDestinationUntilVerified(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	target := filepath.Join(root, "notebook.db")
 	if err := os.WriteFile(target, []byte("old database"), 0o600); err != nil {

@@ -11,7 +11,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/ui/page"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
+	sysshell "ekesti.dev/etch/sys/shell"
+	sysspelling "ekesti.dev/etch/sys/spelling"
 )
 
 // pageRoot is the id of every page's root node; ids are per page.
@@ -74,7 +75,10 @@ func (a *AppState) columnElement(session *sheetSession, col workspace.ColumnID) 
 func (a *AppState) openEngine(session *sheetSession) (*engine.Engine, error) {
 	marks := doc.NewInterner()
 	var snap *doc.Snapshot
-	if a.notebook != nil {
+	if session.initial != nil {
+		snap = session.initial
+		session.initial = nil
+	} else if a.notebook != nil {
 		loaded, err := a.notebook.store.LoadPage(session.key, profile.Schema(), marks)
 		if err != nil {
 			return nil, err
@@ -107,28 +111,38 @@ func (a *AppState) openEditor(session *sheetSession, col workspace.ColumnID) *pa
 	ed.Effect = func(fx policy.Effect) {
 		switch fx.Kind {
 		case policy.EffectBeep:
-			mygo.Shell.Beep()
+			sysshell.Beep()
 		case policy.EffectMedia:
 			if ask, ok := fx.Data.(profile.PictureAsk); ok {
 				a.pictureAsked(ed, ask)
 			}
 		case policy.EffectLearnWord:
 			if ask, ok := fx.Data.(profile.LearnWord); ok {
-				mygo.Spelling.Learn(ask.Word)
+				sysspelling.LearnWord(ask.Word)
 			}
 		}
 	}
 	ed.Keep = a.keep
+	ed.Changed = func(*doc.Snapshot) {
+		a.onEditorChanged()
+	}
 	ed.Tags = func(writing string) []string { return a.notebookTags(session, writing) }
 	ed.Guesses = spellingGuesses
 	ed.Predict = spellingPredict
+	ed.OnClipboardError = func(err error) {
+		a.fail(locales.CouldntRunCommand(), err)
+	}
 	el := page.NewElement(ed)
 	el.Pictures = a.pictures()
 	el.OnScroll = func() bool {
 		if a.frontEditor() != el || len(a.Shell.Outline) < 2 {
 			return false
 		}
-		return a.activeOutline(el) != a.Shell.OutlineCurrent
+		if a.activeOutline(el) != a.Shell.OutlineCurrent {
+			a.bump()
+			return true
+		}
+		return false
 	}
 	if place, ok := a.Workspace.Place(col); ok {
 		el.RestoreScroll(place.Scroll.Y)

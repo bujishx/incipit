@@ -4,7 +4,8 @@ import (
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // fieldSettings is the app's settings as the field shows them
@@ -27,7 +28,7 @@ func (f fieldSettings) Sections(find shell.SettingsFind) []shell.SettingsSection
 	return out
 }
 
-func (f fieldSettings) SectionView(c *ui.Context, semantic theme.Theme, id string, find shell.SettingsFind) {
+func (f fieldSettings) SectionView(c *ui.Ctx, semantic theme.Theme, id string, find shell.SettingsFind) {
 	f.a.Settings.Key = find.Key
 	f.a.Settings.SectionView(c, semantic, id, find.Words)
 }
@@ -37,8 +38,8 @@ func (f fieldSettings) Away() { f.a.Settings.StopRecording() }
 
 // KeyName spells the chord pressed as the Keymap spells the actions' keys,
 // the $key values (settings.KeyNames).
-func (f fieldSettings) KeyName(mods ui.Modifiers, key ui.Key) (string, bool) {
-	chords := keymap.EventChords(ui.InputEvent{Kind: ui.InputKeyDown, Key: key, Mods: mods}, keymap.PlatformCurrent)
+func (f fieldSettings) KeyName(mods input.Modifiers, key input.Key) (string, bool) {
+	chords := keymap.EventChords(ui.InputEvent{Kind: ui.EventKeyDown, Key: key, Mods: mods}, keymap.PlatformCurrent)
 	if len(chords) == 0 {
 		return "", false
 	}

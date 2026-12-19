@@ -9,8 +9,7 @@ import (
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/shell"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 func catalogCommand(t *testing.T, commands []shell.Command, id keymap.CommandID) shell.Command {
@@ -36,6 +35,7 @@ func runListedCommand(t *testing.T, app *AppState, id keymap.CommandID) {
 }
 
 func TestCommandsUseLiveBindings(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +60,7 @@ func TestCommandsUseLiveBindings(t *testing.T) {
 }
 
 func TestCommandsStayWithoutAPage(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -71,6 +72,7 @@ func TestCommandsStayWithoutAPage(t *testing.T) {
 }
 
 func TestEveryCommandHasAHandler(t *testing.T) {
+	t.Parallel()
 	for _, command := range appsettings.DefaultState().Keymap.Commands() {
 		// The page answers the editing commands.
 		if command.Scope != keymap.ScopeEditing && hostHandlers[command.ID] == nil {
@@ -80,11 +82,12 @@ func TestEveryCommandHasAHandler(t *testing.T) {
 }
 
 func TestPageLessNewPageRunsFromThePill(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := ui.NewTester(app.View, 1260, 850)
+	tester := newWindowTester(t, app.View, 1260, 850)
 	tester.Frame()
 	app.closeActive()
 	tester.Frame()
@@ -101,6 +104,7 @@ func TestPageLessNewPageRunsFromThePill(t *testing.T) {
 // Every command but the page's has a home in the menu bar, where its key
 // is shown and Help finds it.
 func TestEveryCommandIsInTheMenuBar(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +116,7 @@ func TestEveryCommandIsInTheMenuBar(t *testing.T) {
 		}
 		switch command.ID {
 		case keymap.CheckSpelling, keymap.CheckGrammar, keymap.CorrectSpelling, keymap.PredictSpelling:
-			if !mygo.Spelling.Available() {
+			if !spellingAvailable() {
 				continue
 			}
 		}
@@ -125,11 +129,12 @@ func TestEveryCommandIsInTheMenuBar(t *testing.T) {
 // A key acts on what is in front: on the field, Close Sheet closes
 // nothing on the desk behind it.
 func TestKeysActOnTheSceneInFront(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := ui.NewTester(app.View, 1260, 850)
+	tester := newWindowTester(t, app.View, 1260, 850)
 	tester.Frame()
 	app.Shell.ShowField()
 	tester.Frame()
@@ -175,6 +180,7 @@ func TestKeysActOnTheSceneInFront(t *testing.T) {
 }
 
 func TestRoutingRejectsUnknownCommands(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -185,11 +191,12 @@ func TestRoutingRejectsUnknownCommands(t *testing.T) {
 }
 
 func TestSearchCommandsWritesThePill(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := ui.NewTester(app.View, 1260, 850)
+	tester := newWindowTester(t, app.View, 1260, 850)
 	tester.Frame()
 
 	app.Shell.SearchCommands()
@@ -205,11 +212,12 @@ func TestSearchCommandsWritesThePill(t *testing.T) {
 }
 
 func TestNewPageButtonOpensAPage(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := ui.NewTester(app.View, 1260, 850)
+	tester := newWindowTester(t, app.View, 1260, 850)
 	run(tester, time.Second)
 	before := len(app.Workspace.Opened())
 	if err := tester.Click("New sheet"); err != nil {
@@ -225,11 +233,12 @@ func TestNewPageButtonOpensAPage(t *testing.T) {
 // opening a section shows its category's live cards working in place, and
 // the command again takes them away.
 func TestTheSettingsCommandShowsTheSettingsInTheField(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := ui.NewTester(app.View, 1260, 850)
+	tester := newWindowTester(t, app.View, 1260, 850)
 	tester.Frame()
 	if err := app.routeCommand(keymap.Settings); err != nil {
 		t.Fatal(err)
@@ -248,7 +257,7 @@ func TestTheSettingsCommandShowsTheSettingsInTheField(t *testing.T) {
 		t.Fatalf("section card not opened: %#v", tester.Texts())
 	}
 	typewriter := app.Product.Presentation.Typewriter
-	toggle, ok := tester.AccessByRole(ui.RoleSwitch, "Typewriter mode")
+	toggle, ok := tester.AccessByRole(input.RoleSwitch, "Typewriter mode")
 	if !ok {
 		t.Fatal("no Typewriter mode switch")
 	}
@@ -270,11 +279,12 @@ func TestTheSettingsCommandShowsTheSettingsInTheField(t *testing.T) {
 // A sheet made and closed with nothing in it goes, rather than piling up
 // as Untitled.
 func TestASheetClosedEmptyIsDiscarded(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := ui.NewTester(app.View, 1260, 850)
+	tester := newWindowTester(t, app.View, 1260, 850)
 	tester.Frame()
 	before := len(app.sessions)
 	hostHandlers[keymap.NewPage](app)

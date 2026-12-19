@@ -6,7 +6,8 @@ import (
 	"strings"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
 // A block is a group as the field shows it: its head, then what it holds
@@ -108,7 +109,7 @@ func (s *State) columnMetrics(w, h, least, most float32) blockMetrics {
 // when what they hold or the measures change: a card found again by
 // another query, as the list is sorted another way, keeps its shape. Past
 // a few queries' worth, the shapes no query shows any more are let go.
-func (s *State) shapes(c *ui.Context, f found, m blockMetrics) []shape {
+func (s *State) shapes(c *ui.Ctx, f found, m blockMetrics) []shape {
 	key := shapesKey{rev: f.rev, held: f.held, measures: s.field.measures, open: f.open, m: m}
 	if s.field.shapesKey != key || len(s.field.shapes) > 4*len(f.cards)+256 {
 		s.field.shapes, s.field.shapesKey = map[shapeID]shape{}, key
@@ -168,7 +169,7 @@ func (b block) shapeKey() string {
 	return k.String()
 }
 
-func (b block) shape(s *State, c *ui.Context, m blockMetrics) shape {
+func (b block) shape(s *State, c *ui.Ctx, m blockMetrics) shape {
 	switch {
 	case b.single:
 		h := entryHeight(c, b.entries[0], m, 4)
@@ -226,7 +227,7 @@ func tagsHeight(scale float32) float32 {
 // entryHeight is how tall a sheet's row stands: its title and time, its
 // opening, or where it matches, in up to lines lines beside its picture,
 // its tags, and its words.
-func entryHeight(c *ui.Context, e entry, m blockMetrics, lines int) float32 {
+func entryHeight(c *ui.Ctx, e entry, m blockMetrics, lines int) float32 {
 	pad, gap := rowPad(m.scale), rowGap(m.scale)
 	xs := theme.TextXSmall.LineHeight(m.scale)
 	h := 2*pad + theme.TextSmall.LineHeight(m.scale) + gap + xs
@@ -262,9 +263,9 @@ func thumbSide(m blockMetrics, lines int) float32 {
 }
 
 // bodyLines is how many lines, up to most, body takes width wide.
-func bodyLines(c *ui.Context, body string, width, scale float32, most int) int {
-	span := ui.Span{Text: body, Font: theme.UIFontFamily, Size: theme.TextXSmall.Size(scale)}
-	_, one := c.MeasureText(0, ui.Span{Text: "Ag", Font: span.Font, Size: span.Size})
-	_, h := c.MeasureText(width, span)
-	return max(1, min(most, int(h/one+0.5)))
+func bodyLines(c *ui.Ctx, body string, width, scale float32, most int) int {
+	style := text.Style{Family: theme.UIFontFamily, Size: theme.TextXSmall.Size(scale)}
+	_, one := measureText(c, 0, "Ag", style)
+	_, h := measureText(c, width, body, style)
+	return max(1, min(most, int(h/max(one, 1)+0.5)))
 }

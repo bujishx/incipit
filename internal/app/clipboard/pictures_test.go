@@ -19,6 +19,7 @@ func acceptTestMedia(path string) bool {
 // on the web, one by a relative path, one amid text or not a picture the
 // notebook keeps stays text.
 func TestPictureTextReadsLocalMarkdownPictures(t *testing.T) {
+	t.Parallel()
 	home, _ := os.UserHomeDir()
 	cases := []struct {
 		line, path, alt string
@@ -46,6 +47,7 @@ func TestPictureTextReadsLocalMarkdownPictures(t *testing.T) {
 // A picture kept is a figure captioned by its alt text; the edges open
 // only on text.
 func TestPictureSliceCaptionsWhatWasKept(t *testing.T) {
+	t.Parallel()
 	lines, _ := PictureText("![Bay](/bay.png)\nLow tide", acceptTestMedia)
 	slice := PictureSlice(profile.Schema(), lines, []profile.Picture{{Media: "m", Width: 4, Height: 3}})
 	if len(slice.Nodes) != 2 || slice.Nodes[0].Kind() != profile.Figure || slice.Nodes[0].Slot(0).Content().Text() != "Bay" ||

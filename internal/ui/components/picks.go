@@ -6,110 +6,88 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/motion"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/ui"
 )
 
-// pickedRow is a row of the list as Pick saw it: who it is, its geometry
-// relative to the list as last laid out, and whether it is picked.
 type pickedRow struct {
 	id     string
-	bounds ui.Rect
+	bounds geom.RectF
 	picked bool
 }
 
-// pickRun is rows picked side by side: their ids, and the span from the
-// first one's top to the last one's bottom, the space between them too.
 type pickRun struct {
 	ids   []string
-	frame ui.Rect
+	frame geom.RectF
 }
 
-// pickBlock is the fill of one run of picked rows. It follows the run,
-// gliding its edges as the run grows, shrinks or moves; it fades in where a
-// run appears apart from any other and out where one goes.
 type pickBlock struct {
-	// ids is the run it follows, as of the last frame.
-	ids []string
-	// top and bottom are its edges relative to the list; left and width
-	// follow the rows at once.
+	ids         []string
 	top, bottom motion.Spring
 	left, width float32
-	// presence is how far it is there: its strength, and how far in from
-	// the rows' sides it stands short of them.
-	presence motion.Spring
-	leaving  bool
-	// run is the run it follows this frame, or -1.
-	run int
+	presence    motion.Spring
+	leaving     bool
+	run         int
 }
 
-// pickInset is how far in from the rows' sides a block stands as it
-// appears or leaves.
 const pickInset = 6
 
 // Pick records row, in the list's order, by id and whether it is picked.
-// Call it for every row the list shows, and for what stands between rows
-// too, with no id, not picked: rows picked side by side share one fill
-// across the space between them, rounded only where the run begins and
-// ends, and anything not picked parts it. As the picked change, the
-// fill's edges glide to the runs' new ones.
-func (t *SelectionTrack) Pick(row ui.Element, id string, picked bool) {
+func (t *SelectionTrack) Pick(row ui.Handle, id string, picked bool) {
 	if t == nil {
 		return
 	}
+	t.observe(row)
 	t.picks = append(t.picks, pickedRow{id: id, bounds: t.relative(row), picked: picked && id != ""})
 }
 
-// Ring rings the rows ids, as those a menu open on the list acts on: one
-// ring round each run of them, clear of the rows' edges.
+// Ring rings the rows ids, as those a menu open on the list acts on.
 func (t *SelectionTrack) Ring(ids []string) {
 	if t != nil {
 		t.ring = ids
 	}
 }
 
-// Covers is how strongly the picked rows' fill is over row, as it was last
-// drawn, 0 to 1: what goes over the fill on the row goes with it, so the
-// two leave together.
-func (t *SelectionTrack) Covers(row ui.Element) float32 {
+// Covers is how strongly the picked rows' fill is over row, 0 to 1.
+func (t *SelectionTrack) Covers(row ui.Handle) float32 {
 	if t == nil {
 		return 0
 	}
+	t.observe(row)
 	bounds := t.relative(row)
 	strength := float32(0)
 	for _, block := range t.blocks {
-		if block.top.Value() < bounds.Y+bounds.H && block.bottom.Value() > bounds.Y {
+		if float64(block.top.Value()) < bounds.Y+bounds.H && float64(block.bottom.Value()) > bounds.Y {
 			strength = max(strength, block.presence.Value())
 		}
 	}
 	return strength
 }
 
-// Beneath fills row in color under the picked rows' fill, for a row that
-// keeps a fill of its own while covered, as its hover: the picked fill
-// hides it, and it is there as that fill goes, so the row goes straight
-// from the one to the other. Call it each frame the row has it.
-func (t *SelectionTrack) Beneath(row ui.Element, color ui.Color) {
-	if t == nil || color.A == 0 {
+// Beneath fills row in color under the picked rows' fill.
+func (t *SelectionTrack) Beneath(row ui.Handle, color ui.Color) {
+	if t == nil || color.Premul()[3] == 0 {
 		return
 	}
+	t.observe(row)
 	t.beneath = append(t.beneath, beneathRow{bounds: t.relative(row), color: color})
 }
 
-// beneathRow is a fill under the picked rows' (Beneath).
 type beneathRow struct {
-	bounds ui.Rect
+	bounds geom.RectF
 	color  ui.Color
 }
 
-func (t *SelectionTrack) paintBeneath(p *ui.Painter, rect ui.Rect, style SelectionStyle) {
+func (t *SelectionTrack) paintBeneath(p VectorPainter, rect geom.RectF, style SelectionStyle) {
+	radii := [4]float32{style.Radius, style.Radius, style.Radius, style.Radius}
 	for _, row := range t.beneath {
 		row.bounds.X += rect.X
 		row.bounds.Y += rect.Y
-		p.Fill(row.bounds, row.color, style.Radius)
+		p.FillRoundedRect(row.bounds, radii, row.color)
 	}
 }
 
-// runs is the runs of the rows in, side by side, top down.
 func (t *SelectionTrack) runs(in func(pickedRow) bool) []pickRun {
 	var runs []pickRun
 	open := false
@@ -129,7 +107,6 @@ func (t *SelectionTrack) runs(in func(pickedRow) bool) []pickRun {
 	return runs
 }
 
-// shared counts the ids a and b share.
 func shared(a, b []string) int {
 	n := 0
 	for _, id := range a {
@@ -140,12 +117,6 @@ func shared(a, b []string) int {
 	return n
 }
 
-// followRuns gives each block the run it follows. A block follows the run
-// it shares the most rows with, so a run that grows or shrinks keeps its
-// block; a run whose rows were another's, split from it, starts from a copy
-// of that one; and two blocks whose runs join both follow the joined run,
-// meeting over the rows between. A block sharing no rows leaves, and a run
-// sharing none with any block starts one of its own.
 func (t *SelectionTrack) followRuns(runs []pickRun, now time.Time) {
 	followed := make([]bool, len(runs))
 	for index := range t.blocks {
@@ -166,8 +137,6 @@ func (t *SelectionTrack) followRuns(runs []pickRun, now time.Time) {
 		}
 		followed[block.run] = true
 	}
-	// A block whose rows went to several runs, as one let go from its
-	// middle, is a fragment for each, parted where the runs part.
 	origins := make([]int, len(t.blocks))
 	for index := range origins {
 		origins[index] = index
@@ -191,9 +160,8 @@ func (t *SelectionTrack) followRuns(runs []pickRun, now time.Time) {
 			origins = append(origins, from)
 			continue
 		}
-		// It appears where it is, short of its full size, and grows.
-		center := run.frame.Y + run.frame.H/2
-		short := run.frame.H / 2 * 0.9
+		center := float32(run.frame.Y + run.frame.H/2)
+		short := float32(run.frame.H) / 2 * 0.9
 		t.blocks = append(t.blocks, pickBlock{
 			top:      motion.NewSpring(center-short, now),
 			bottom:   motion.NewSpring(center+short, now),
@@ -206,15 +174,11 @@ func (t *SelectionTrack) followRuns(runs []pickRun, now time.Time) {
 	for index := range t.blocks {
 		if block := &t.blocks[index]; block.run >= 0 {
 			block.ids = slices.Clone(runs[block.run].ids)
-			block.left, block.width = runs[block.run].frame.X, runs[block.run].frame.W
+			block.left, block.width = float32(runs[block.run].frame.X), float32(runs[block.run].frame.W)
 		}
 	}
 }
 
-// part starts the fragments of a block that split, each following one of
-// its runs, from where those runs part: between two of them the fragments
-// meet at the middle of the space they leave, so the space opens from the
-// row let go outward rather than as the fragments' far edges sweep past.
 func (t *SelectionTrack) part(runs []pickRun, origins []int, now time.Time) {
 	for origin := range t.blocks {
 		if origins[origin] != origin || t.blocks[origin].run < 0 {
@@ -233,27 +197,25 @@ func (t *SelectionTrack) part(runs []pickRun, origins []int, now time.Time) {
 		for n := 1; n < len(fragments); n++ {
 			above, below := &t.blocks[fragments[n-1]], &t.blocks[fragments[n]]
 			upper, lower := runs[above.run].frame, runs[below.run].frame
-			middle := (upper.Y + upper.H + lower.Y) / 2
+			middle := float32(upper.Y+upper.H+lower.Y) / 2
 			above.bottom = motion.NewSpring(middle, now)
 			below.top = motion.NewSpring(middle, now)
 		}
 	}
 }
 
-// paintPicks fills the picked rows' runs, each block gliding to its run,
-// and rings what a menu open on them acts on.
-func (t *SelectionTrack) paintPicks(p *ui.Painter, rect ui.Rect, style SelectionStyle) {
-	now := p.Now()
+func (t *SelectionTrack) paintPicks(p VectorPainter, rect geom.RectF, style SelectionStyle) {
+	now := t.frameNow()
 	runs := t.runs(func(row pickedRow) bool { return row.picked })
 	if !t.animate {
 		t.blocks = t.blocks[:0]
 		for r, run := range runs {
 			t.blocks = append(t.blocks, pickBlock{
 				ids:      run.ids,
-				top:      motion.NewSpring(run.frame.Y, now),
-				bottom:   motion.NewSpring(run.frame.Y+run.frame.H, now),
-				left:     run.frame.X,
-				width:    run.frame.W,
+				top:      motion.NewSpring(float32(run.frame.Y), now),
+				bottom:   motion.NewSpring(float32(run.frame.Y+run.frame.H), now),
+				left:     float32(run.frame.X),
+				width:    float32(run.frame.W),
 				presence: motion.NewUnitSpring(1, now),
 				run:      r,
 			})
@@ -267,15 +229,13 @@ func (t *SelectionTrack) paintPicks(p *ui.Painter, rect ui.Rect, style Selection
 		presence := float32(0)
 		if block.run >= 0 {
 			run := runs[block.run].frame
-			block.top.Step(run.Y, now, selectionGlide)
-			block.bottom.Step(run.Y+run.H, now, selectionGlide)
+			block.top.Step(float32(run.Y), now, selectionGlide)
+			block.bottom.Step(float32(run.Y+run.H), now, selectionGlide)
 			presence = 1
 		}
 		block.presence.Step(presence, now, selectionFade)
 		moving = moving || block.top.Moving() || block.bottom.Moving() || block.presence.Moving()
 	}
-	// Blocks that have faded out go, and of blocks that have joined into
-	// one run and met, all but one.
 	t.blocks = slices.DeleteFunc(t.blocks, func(block pickBlock) bool {
 		return block.leaving && block.presence.Value() <= 0.001
 	})
@@ -294,11 +254,9 @@ func (t *SelectionTrack) paintPicks(p *ui.Painter, rect ui.Rect, style Selection
 		}
 	}
 	if moving {
-		p.AnimationFrame()
+		t.requestFrame()
 	}
-	// The blocks wholly there are one shape, so where they overlap, as two
-	// meeting, they fill once; those fading are each their own.
-	var whole ui.Path
+	var whole svg.PathBuilder
 	filled := false
 	for _, block := range t.blocks {
 		a := block.presence.Value()
@@ -306,34 +264,26 @@ func (t *SelectionTrack) paintPicks(p *ui.Painter, rect ui.Rect, style Selection
 			continue
 		}
 		inset := pickInset * (1 - a)
-		share := ui.Rect{
-			X: rect.X + block.left + inset, Y: rect.Y + block.top.Value(),
-			W: block.width - 2*inset, H: block.bottom.Value() - block.top.Value(),
-		}
+		sx := float32(rect.X) + block.left + inset
+		sy := float32(rect.Y) + block.top.Value()
+		sw := block.width - 2*inset
+		sh := block.bottom.Value() - block.top.Value()
 		if a >= 0.999 {
-			roundedRect(&whole, share, style.Radius)
+			appendRoundedRect(&whole, sx, sy, sw, sh, style.Radius)
 			filled = true
 			continue
 		}
-		var path ui.Path
-		roundedRect(&path, share, style.Radius)
-		p.FillPath(&path, style.Picked.Alpha(a))
+		var pb svg.PathBuilder
+		appendRoundedRect(&pb, sx, sy, sw, sh, style.Radius)
+		p.FillPath(svg.WrapPath(pb.Commands()), svg.FillNonZero, style.Picked.ScaleAlpha(a))
 	}
 	if filled {
-		p.FillPath(&whole, style.Picked)
+		p.FillPath(svg.WrapPath(whole.Commands()), svg.FillNonZero, style.Picked)
 	}
 }
 
-// paintRing rings the runs of the rows Ring named, standing RingOutset out
-// from them, its corners rounded about theirs: a point-wide line on whole
-// pixels, clear of the fill, which fades in and out where it stands, so it
-// reads as the menu's mark without drawing the eye from the menu.
-//
-// It fades in from nothing as the menu opens, the window drawing on while
-// the system's menu shows; a ring that moves to other rows fades in anew
-// there, rather than jumping across.
-func (t *SelectionTrack) paintRing(p *ui.Painter, rect ui.Rect, style SelectionStyle) {
-	now := p.Now()
+func (t *SelectionTrack) paintRing(p VectorPainter, rect geom.RectF, style SelectionStyle) {
+	now := t.frameNow()
 	target := float32(0)
 	if len(t.ring) > 0 {
 		target = 1
@@ -353,53 +303,35 @@ func (t *SelectionTrack) paintRing(p *ui.Painter, rect ui.Rect, style SelectionS
 	}
 	a := t.ringAmount.Step(target, now, selectionFade)
 	if t.ringAmount.Moving() {
-		p.AnimationFrame()
+		t.requestFrame()
 	}
 	if a <= 0.001 {
 		t.ringRuns = t.ringRuns[:0]
 		return
 	}
 	for _, run := range t.ringRuns {
-		run.X, run.Y = rect.X+run.X, rect.Y+run.Y
-		PaintRing(p, run, style.Radius, style.RingOutset, style.Ring.Alpha(a))
+		run.X += rect.X
+		run.Y += rect.Y
+		PaintRing(p, t.scale, run, style.Radius, style.RingOutset, style.Ring.ScaleAlpha(a))
 	}
 }
 
 // PaintRing rings box, standing outset out from it, its corners rounded
-// about radius: a point-wide line on whole pixels, the app's mark for
-// what is picked whole, as a list's rows a menu acts on or a page's
-// picture.
-func PaintRing(p *ui.Painter, box ui.Rect, radius, outset float32, color ui.Color) {
-	scale := max(1, p.Scale())
+// about radius: a point-wide line on whole pixels.
+func PaintRing(p VectorPainter, scale float32, box geom.RectF, radius, outset float32, color ui.Color) {
+	if p == nil {
+		return
+	}
+	if scale < 1 {
+		scale = 1
+	}
 	snap := func(v float32) float32 { return float32(math.Round(float64(v*scale))) / scale }
 	width := max(1/scale, snap(1))
-	left, top := snap(box.X-outset), snap(box.Y-outset)
-	right, bottom := snap(box.X+box.W+outset), snap(box.Y+box.H+outset)
-	// The stroke lies just inside the box: on whole pixels, it is whole
-	// rows of them, not a blur across one more.
-	ring := ui.Rect{X: left, Y: top, W: right - left, H: bottom - top}
-	p.Stroke(ring, color, radius+outset, width)
+	left, top := snap(float32(box.X)-outset), snap(float32(box.Y)-outset)
+	right, bottom := snap(float32(box.X+box.W)+outset), snap(float32(box.Y+box.H)+outset)
+	ring := geom.RectF{X: float64(left), Y: float64(top), W: float64(right - left), H: float64(bottom - top)}
+	r := radius + outset
+	p.Border(ring, [4]float32{r, r, r, r}, width, color)
 }
 
 func abs32(v float32) float32 { return max(v, -v) }
-
-// roundedRect adds r, its corners rounded by radius, to path. Every rect it
-// adds winds the same way, so a path of several fills their union.
-func roundedRect(path *ui.Path, r ui.Rect, radius float32) {
-	if r.W <= 0 || r.H <= 0 {
-		return
-	}
-	radius = max(0, min(radius, r.W/2, r.H/2))
-	k := radius * (1 - 0.5522848)
-	right, bottom := r.X+r.W, r.Y+r.H
-	path.MoveTo(r.X+radius, r.Y)
-	path.LineTo(right-radius, r.Y)
-	path.CubeTo(right-k, r.Y, right, r.Y+k, right, r.Y+radius)
-	path.LineTo(right, bottom-radius)
-	path.CubeTo(right, bottom-k, right-k, bottom, right-radius, bottom)
-	path.LineTo(r.X+radius, bottom)
-	path.CubeTo(r.X+k, bottom, r.X, bottom-k, r.X, bottom-radius)
-	path.LineTo(r.X, r.Y+radius)
-	path.CubeTo(r.X, r.Y+k, r.X+k, r.Y, r.X+radius, r.Y)
-	path.Close()
-}

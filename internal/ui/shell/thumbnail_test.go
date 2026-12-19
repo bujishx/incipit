@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/caelyreth/incipit/internal/ui/page"
 )
 
 // pictureLibrary is the fake library with Chapter holding a picture.
@@ -24,15 +24,16 @@ func (f pictureLibrary) Sheets(place Place) []SheetItem {
 // A sheet with a picture shows it small on its card, asking for it by its
 // media, and its row keeps the picture's room whether or not it has come.
 func TestACardShowsItsSheetsFirstPicture(t *testing.T) {
+	t.Parallel()
 	state, library := libraryState()
 	state.Library = pictureLibrary{library}
 	var asked []string
-	state.Thumbnail = func(media string, _ time.Time) (*ui.Bitmap, bool) {
+	state.Thumbnail = func(media string, _ time.Time) (*page.DecodedImage, bool) {
 		asked = append(asked, media)
 		return nil, true
 	}
 	state.ShowField()
-	tester := ui.NewTester(state.View, 1260, 850)
+	tester := newShellTester(t, state.View, 1260, 850)
 	settle(tester)
 	if !slices.Contains(asked, "cafe") {
 		t.Fatalf("Chapter's card asked for %q, not its picture.", asked)

@@ -136,6 +136,7 @@ func equalTrees(a, b *Node) bool {
 }
 
 func TestEditTextMapsAndInverts(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "hello world")
 	p := child(s, 0).ID()
 	ref := SlotRef{Node: p}
@@ -159,6 +160,7 @@ func TestEditTextMapsAndInverts(t *testing.T) {
 }
 
 func TestMarksAreSetsAndRunsStayCanonical(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "abcdef")
 	ref := SlotRef{Node: child(s, 0).ID()}
 	strong := Mark{Kind: mStrong}
@@ -183,6 +185,7 @@ func TestMarksAreSetsAndRunsStayCanonical(t *testing.T) {
 }
 
 func TestInvalidTransactionsPublishNothing(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "abc")
 	ref := SlotRef{Node: child(s, 0).ID()}
 	for name, op := range map[string]Op{
@@ -205,6 +208,7 @@ func TestInvalidTransactionsPublishNothing(t *testing.T) {
 }
 
 func TestDefaultsAreNotStored(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "abc")
 	id := child(s, 0).ID()
 	next, _ := commit(t, s, SetNode{ID: id, Kind: kPara, Attrs: MakeAttrs(Field{Num: 1, Value: Int(0)})})
@@ -216,6 +220,7 @@ func TestDefaultsAreNotStored(t *testing.T) {
 // Splitting is Insert then Transfer, so a caret after the split point
 // follows the text into the new node.
 func TestTransferCarriesPositions(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "abcd")
 	first := child(s, 0).ID()
 	tx := s.Begin(Origin{Class: OriginTyping})
@@ -248,6 +253,7 @@ func TestTransferCarriesPositions(t *testing.T) {
 // A whole transfer moves a slot's text as another's, every place in it
 // with it: an empty slot's caret too, which a plain transfer leaves.
 func TestAWholeTransferCarriesEveryPlace(t *testing.T) {
+	t.Parallel()
 	for _, from := range []string{"", "ab"} {
 		s := newPage(t, "xy", from)
 		first, second := child(s, 0).ID(), child(s, 1).ID()
@@ -276,6 +282,7 @@ func TestAWholeTransferCarriesEveryPlace(t *testing.T) {
 }
 
 func TestRemoveAndMoveRestoreExactly(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "a", "b", "c", "d", "e")
 	ids := make([]ID, 5)
 	for i := range ids {
@@ -305,6 +312,7 @@ func TestRemoveAndMoveRestoreExactly(t *testing.T) {
 }
 
 func TestInlineNodesHaveIdsAndOnePosition(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "ab")
 	ref := SlotRef{Node: child(s, 0).ID()}
 	formula := NewNode(kFormula, Attrs{}, InlineSlot(TextItem("x^2", nil)))
@@ -329,6 +337,7 @@ func TestInlineNodesHaveIdsAndOnePosition(t *testing.T) {
 }
 
 func TestCompareFollowsTreeOrder(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "ab", "cd")
 	a, b := child(s, 0).ID(), child(s, 1).ID()
 	gap := CaretAt(Pos{Node: 1, Offset: 1})
@@ -347,6 +356,7 @@ func TestCompareFollowsTreeOrder(t *testing.T) {
 }
 
 func TestOrderKeysStayBetween(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(1))
 	keys := []string{}
 	for range 2000 {
@@ -367,6 +377,7 @@ func TestOrderKeysStayBetween(t *testing.T) {
 }
 
 func TestTrieHoldsManyIds(t *testing.T) {
+	t.Parallel()
 	var tr *trie
 	r := rand.New(rand.NewSource(2))
 	ids := make([]ID, 5000)
@@ -394,6 +405,7 @@ func TestTrieHoldsManyIds(t *testing.T) {
 }
 
 func TestHistoryUndoRedoAndTopLayer(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "ab")
 	ref := SlotRef{Node: child(s, 0).ID()}
 	sel := func(o int) Selection { return Collapsed(CaretAt(At(ref, o))) }
@@ -444,6 +456,7 @@ func TestHistoryUndoRedoAndTopLayer(t *testing.T) {
 // Two multi-step entries in one slot, undone and redone in turn: the
 // first redo is not a later change the second is carried over.
 func TestRedoAfterARedoInTheSameSlot(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "")
 	ref := SlotRef{Node: child(s, 0).ID()}
 	h := NewHistory(0)
@@ -483,6 +496,7 @@ func TestRedoAfterARedoInTheSameSlot(t *testing.T) {
 }
 
 func TestUndoRebasesOverOtherOrigins(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "mine", "theirs")
 	mine, theirs := SlotRef{Node: child(s, 0).ID()}, SlotRef{Node: child(s, 1).ID()}
 	h := NewHistory(0)
@@ -511,6 +525,7 @@ func TestUndoRebasesOverOtherOrigins(t *testing.T) {
 }
 
 func TestFlatTextIsAlignedWithSlotOffsets(t *testing.T) {
+	t.Parallel()
 	obj := NewNode(Kind(9), Attrs{})
 	in := NewInline(TextItem("ab", nil), NodeItem(obj), TextItem("cd", nil))
 	flat := in.Flat()
@@ -528,6 +543,7 @@ func TestFlatTextIsAlignedWithSlotOffsets(t *testing.T) {
 // A page's shape stands while its text, marks and inline nodes change, and
 // is new once its blocks or a block's kind or attributes change.
 func TestShapeFollowsTheBlockStructure(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "one", "two")
 	p := child(s, 0).ID()
 	ref := SlotRef{Node: p}
@@ -558,6 +574,7 @@ func TestShapeFollowsTheBlockStructure(t *testing.T) {
 // the text it stands in a new content, though the transaction changes
 // the node in place, so a content pointer versions the text throughout.
 func TestSettingAnInlineNodeGivesItsTextANewContent(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "one")
 	ref := SlotRef{Node: child(s, 0).ID()}
 	formula := NewNode(kFormula, Attrs{}, InlineSlot(TextItem("x", nil)))
@@ -634,6 +651,7 @@ func TestHistoryVersionsStandApartAsTheyGrow(t *testing.T) {
 // to the same text: each inverse carried through its entry's later steps,
 // the other edits, and the inverses applied before it.
 func TestMultiStepUndoRebasesOverTheSameSlot(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		start  string
@@ -689,6 +707,7 @@ func TestMultiStepUndoRebasesOverTheSameSlot(t *testing.T) {
 // Text an entry typed and then replaced itself has no exact place over
 // another origin's edits: the undo is refused, not guessed.
 func TestMultiStepUndoRefusesWhatItsOwnStepsCutInto(t *testing.T) {
+	t.Parallel()
 	s := newPage(t, "abcd")
 	ref := SlotRef{Node: child(s, 0).ID()}
 	h := NewHistory(0)
@@ -715,6 +734,7 @@ func TestMultiStepUndoRefusesWhatItsOwnStepsCutInto(t *testing.T) {
 // and moves read back in order, an earlier version stays as it was, and
 // one paragraph typed into copies its chunk, not the page's children.
 func TestAPageOfManyParagraphsIsChunked(t *testing.T) {
+	t.Parallel()
 	paras := make([]string, 600)
 	for i := range paras {
 		paras[i] = strings.Repeat("x", i%7) + string(rune('a'+i%26))

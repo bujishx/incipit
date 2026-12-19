@@ -9,15 +9,18 @@ import (
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/egoist/mygo/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
-// primary is the platform's primary shortcut modifier as MyGo reports it.
-func primary() ui.Modifiers {
+// primary is the platform's primary shortcut modifier as Etch reports it.
+func primary() input.Modifiers {
 	if keymap.CurrentPlatform() == keymap.PlatformDarwin {
-		return ui.Super
+		return input.ModSuper
 	}
-	return ui.Ctrl
+	return input.ModCtrl
 }
 
 func chord(key string) keymap.Chord {
@@ -41,8 +44,9 @@ func keymapState() (*State, *[]appsettings.Change) {
 }
 
 func TestKeymapRowsShowKeycapsAndStates(t *testing.T) {
+	t.Parallel()
 	state, _ := keymapState()
-	tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 	tester.Frame()
 	if _, ok := tester.Find(keymap.Spell(chord("n"), keymap.PlatformCurrent)); !ok {
 		t.Fatalf("New page keycaps missing: %#v", tester.Texts())
@@ -58,8 +62,9 @@ func TestKeymapRowsShowKeycapsAndStates(t *testing.T) {
 }
 
 func TestKeymapRecordsNewShortcutInPlace(t *testing.T) {
+	t.Parallel()
 	state, changes := keymapState()
-	tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 	tester.Frame()
 	if err := tester.Click("Change shortcut for New page"); err != nil {
 		t.Fatal(err)
@@ -68,8 +73,9 @@ func TestKeymapRecordsNewShortcutInPlace(t *testing.T) {
 	if !tester.HasText("Press keys…") {
 		t.Fatalf("recording did not start: %#v", tester.Texts())
 	}
-	tester.Key(primary(), ui.KeyUnknown) // a bare modifier waits
-	tester.Key(primary(), ui.KeyK)
+	tester.Key(primary(), input.KeyUnknown) // a bare modifier waits
+	tester.Key(primary(), input.KeyK)
+	tester.Frame()
 	if len(*changes) != 1 || (*changes)[0].Kind != appsettings.ChangeBinding ||
 		(*changes)[0].Command != keymap.NewPage || (*changes)[0].Binding != chord("k") {
 		t.Fatalf("recorded change = %#v", *changes)
@@ -80,14 +86,15 @@ func TestKeymapRecordsNewShortcutInPlace(t *testing.T) {
 }
 
 func TestKeymapRecordingCancelsAndClears(t *testing.T) {
+	t.Parallel()
 	state, changes := keymapState()
-	tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 	tester.Frame()
 	if err := tester.Click("Change shortcut for New page"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, input.KeyEscape)
 	tester.Frame()
 	if len(*changes) != 0 || state.keyEditing != "" {
 		t.Fatalf("escape did not cancel: %#v editing=%q", *changes, state.keyEditing)
@@ -96,21 +103,23 @@ func TestKeymapRecordingCancelsAndClears(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	tester.Key(0, ui.KeyBackspace)
+	tester.Key(0, input.KeyBackspace)
+	tester.Frame()
 	if len(*changes) != 1 || (*changes)[0].Kind != appsettings.ChangeUnbind {
 		t.Fatalf("backspace did not clear: %#v", *changes)
 	}
 }
 
 func TestKeymapAsksBeforeTakingAnotherActionsShortcut(t *testing.T) {
+	t.Parallel()
 	state, changes := keymapState()
-	tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 	tester.Frame()
 	if err := tester.Click("Change shortcut for New page"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	tester.Key(primary(), ui.KeyW)
+	tester.Key(primary(), input.KeyW)
 	tester.Frame()
 	if len(*changes) != 0 {
 		t.Fatalf("taken shortcut applied without asking: %#v", *changes)
@@ -123,6 +132,7 @@ func TestKeymapAsksBeforeTakingAnotherActionsShortcut(t *testing.T) {
 	if err := tester.Click("Replace"); err != nil {
 		t.Fatal(err)
 	}
+	tester.Frame()
 	if len(*changes) != 1 || (*changes)[0].Displaced != keymap.ClosePage ||
 		(*changes)[0].Binding != chord("w") || (*changes)[0].Command != keymap.NewPage {
 		t.Fatalf("replace change = %#v", *changes)
@@ -130,9 +140,10 @@ func TestKeymapAsksBeforeTakingAnotherActionsShortcut(t *testing.T) {
 }
 
 func TestKeymapSearchesByNameWordsAndKey(t *testing.T) {
+	t.Parallel()
 	state, _ := keymapState()
 	state.Query = keymap.Words(chord("w"), keymap.PlatformCurrent)
-	tester := ui.NewTester(state.cards(), 600, 1600)
+	tester := newTester(t, state.cards(), 600, 1600)
 	tester.Frame()
 	if !tester.HasText("Close sheet") || tester.HasText("New page") {
 		t.Fatalf("word search = %#v", tester.Texts())
@@ -154,8 +165,9 @@ func TestKeymapSearchesByNameWordsAndKey(t *testing.T) {
 }
 
 func TestKeymapResetAllRestoresEveryCustomShortcut(t *testing.T) {
+	t.Parallel()
 	state, changes := keymapState()
-	tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 	tester.Frame()
 	if err := tester.Click("Reset all"); err != nil {
 		t.Fatal(err)
@@ -166,7 +178,7 @@ func TestKeymapResetAllRestoresEveryCustomShortcut(t *testing.T) {
 	}
 }
 
-func textContaining(tester *ui.Tester, part string) bool {
+func textContaining(tester *settingsTester, part string) bool {
 	for _, text := range tester.Texts() {
 		if strings.Contains(text, part) {
 			return true
@@ -178,8 +190,9 @@ func textContaining(tester *ui.Tester, part string) bool {
 // A menu role's command arriving while a key is recorded is dropped: it
 // neither acts nor records.
 func TestRecordingDropsMenuCommands(t *testing.T) {
+	t.Parallel()
 	state, changes := keymapState()
-	tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 	tester.Frame()
 	if err := tester.Click("Change shortcut for Close sheet"); err != nil {
 		t.Fatal(err)
@@ -197,9 +210,10 @@ func TestRecordingDropsMenuCommands(t *testing.T) {
 // the capture keeps it from them, so Tab is recorded rather than moving the
 // focus along.
 func TestRecordingTakesTabAndShiftTab(t *testing.T) {
-	for _, mods := range []ui.Modifiers{0, ui.Shift} {
+	t.Parallel()
+	for _, mods := range []input.Modifiers{0, input.ModShift} {
 		state, changes := keymapState()
-		tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+		tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 		tester.Frame()
 		// Started from the keyboard, the keycaps hold the focus as the
 		// recorder opens, as a click leaves it with them natively.
@@ -207,15 +221,16 @@ func TestRecordingTakesTabAndShiftTab(t *testing.T) {
 		if !ok {
 			t.Fatal("no keycaps")
 		}
-		tester.ClickAt(keys.X+keys.W/2, keys.Y+keys.H/2)
+		tester.ClickAt(float32(keys.X+keys.W/2), float32(keys.Y+keys.H/2))
 		tester.Frame()
 		tester.Advance(time.Second)
-		tester.Key(0, ui.KeyEscape)
+		tester.Key(0, input.KeyEscape)
 		tester.Frame()
-		tester.Key(0, ui.KeySpace)
+		tester.Key(0, input.KeySpace)
 		tester.Frame()
 		tester.Advance(time.Second)
-		tester.Key(mods, ui.KeyTab)
+		tester.Key(mods, input.KeyTab)
+		tester.Frame()
 		want := keymap.NewChord("tab", keymap.NormalizeModifiers(mods, keymap.PlatformCurrent))
 		if len(*changes) != 1 || (*changes)[0].Binding != want {
 			t.Fatalf("mods %v: recorded %#v", mods, *changes)
@@ -226,6 +241,7 @@ func TestRecordingTakesTabAndShiftTab(t *testing.T) {
 // A key the system's menu keeps can never reach an action: recording one
 // says so and offers another try instead of assigning it.
 func TestRecordingRefusesKeysTheMenuKeeps(t *testing.T) {
+	t.Parallel()
 	state, changes := keymapState()
 	quit := keymap.NewChord("q", keymap.ModifiersPrimary)
 	state.Reserved = func(target keymap.Chord) (string, bool) {
@@ -233,25 +249,25 @@ func TestRecordingRefusesKeysTheMenuKeeps(t *testing.T) {
 	}
 	recording := make([]bool, 0)
 	state.Recording = func(on bool) { recording = append(recording, on) }
-	tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 	tester.Frame()
 	if err := tester.Click("Change shortcut for New page"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()
 	tester.Advance(time.Second)
-	tester.Key(primary(), ui.KeyQ)
+	tester.Key(primary(), input.KeyQ)
 	tester.Frame()
 	tester.Advance(time.Second)
 	if len(*changes) != 0 || !textContaining(tester, "is kept by “Quit Incipit” in the app menu.") {
 		t.Fatalf("reserved key: %#v %#v", *changes, tester.Texts())
 	}
 	// The line stays live: another chord is simply tried instead.
-	tester.Key(primary(), ui.KeyK)
+	tester.Key(primary(), input.KeyK)
+	tester.Frame()
 	if len(*changes) != 1 || (*changes)[0].Binding != chord("k") {
 		t.Fatalf("second try = %#v", *changes)
 	}
-	tester.Frame()
 	// The host heard each recording begin and end, to stand its menu down.
 	if len(recording) < 2 || recording[0] != true || recording[len(recording)-1] != false {
 		t.Fatalf("recording reports %v", recording)
@@ -266,15 +282,16 @@ func TestRecordingRefusesKeysTheMenuKeeps(t *testing.T) {
 // When a capture ends, the keys come back in the row and take the keyboard
 // back quietly: no ring, as a focus the person did not move to.
 func TestKeysComeBackQuietAfterCapture(t *testing.T) {
+	t.Parallel()
 	state, _ := keymapState()
-	tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 	tester.Frame()
 	if err := tester.Click("Change shortcut for New page"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()
 	tester.Advance(time.Second)
-	tester.Key(primary(), ui.KeyK)
+	tester.Key(primary(), input.KeyK)
 	tester.Frame()
 	tester.Advance(time.Second)
 	tester.Frame()
@@ -285,10 +302,10 @@ func TestKeysComeBackQuietAfterCapture(t *testing.T) {
 	if !tester.Focused("Change shortcut for New page") {
 		t.Fatal("the keys did not take the keyboard back")
 	}
-	image := tester.Image()
+	img := tester.Image()
 	y := int(keys.Y + keys.H/2)
-	er, eg, eb, _ := image.At(int(keys.X), y).RGBA()
-	ir, ig, ib, _ := image.At(int(keys.X)+3, y).RGBA()
+	er, eg, eb, _ := img.At(int(keys.X), y).RGBA()
+	ir, ig, ib, _ := img.At(int(keys.X)+3, y).RGBA()
 	d := func(a, b uint32) float64 { return math.Abs(float64(a) - float64(b)) }
 	if ring := (d(er, ir) + d(eg, ig) + d(eb, ib)) / 3 / 0xffff; ring > 0.01 {
 		t.Fatalf("the keys came back ringed: %.3f", ring)
@@ -298,14 +315,15 @@ func TestKeysComeBackQuietAfterCapture(t *testing.T) {
 // A capture started from the keyboard gives the focus back without a ring;
 // the ring returns when the keyboard brings the focus there again.
 func TestReturnedFocusIsQuietUntilTheKeyboardMovesIt(t *testing.T) {
+	t.Parallel()
 	state, _ := keymapState()
-	tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 	tester.Frame()
 	for range 60 {
 		if tester.Focused("Change shortcut for New page") {
 			break
 		}
-		tester.Key(0, ui.KeyTab)
+		tester.Key(0, input.KeyTab)
 		tester.Frame()
 	}
 	if !tester.Focused("Change shortcut for New page") {
@@ -313,10 +331,10 @@ func TestReturnedFocusIsQuietUntilTheKeyboardMovesIt(t *testing.T) {
 	}
 	keys, _ := tester.Find("Change shortcut for New page")
 	ring := func() float64 {
-		image := tester.Image()
+		img := tester.Image()
 		y := int(keys.Y + keys.H/2)
-		er, eg, eb, _ := image.At(int(keys.X), y).RGBA()
-		ir, ig, ib, _ := image.At(int(keys.X)+3, y).RGBA()
+		er, eg, eb, _ := img.At(int(keys.X), y).RGBA()
+		ir, ig, ib, _ := img.At(int(keys.X)+3, y).RGBA()
 		d := func(a, b uint32) float64 { return math.Abs(float64(a) - float64(b)) }
 		return (d(er, ir) + d(eg, ig) + d(eb, ib)) / 3 / 0xffff
 	}
@@ -324,18 +342,18 @@ func TestReturnedFocusIsQuietUntilTheKeyboardMovesIt(t *testing.T) {
 	if ring() < 0.05 {
 		t.Fatal("keys reached by Tab show no ring")
 	}
-	tester.Key(0, ui.KeySpace)
+	tester.Key(0, input.KeySpace)
 	tester.Frame()
 	tester.Advance(time.Second)
-	tester.Key(primary(), ui.KeyK)
+	tester.Key(primary(), input.KeyK)
 	tester.Frame()
 	tester.Advance(time.Second)
 	if !tester.Focused("Change shortcut for New page") || ring() > 0.01 {
 		t.Fatalf("returned focus rings %.3f", ring())
 	}
-	tester.Key(0, ui.KeyTab)
+	tester.Key(0, input.KeyTab)
 	tester.Frame()
-	tester.Key(ui.Shift, ui.KeyTab)
+	tester.Key(input.ModShift, input.KeyTab)
 	tester.Frame()
 	tester.Advance(time.Second)
 	if !tester.Focused("Change shortcut for New page") || ring() < 0.05 {
@@ -347,8 +365,9 @@ func TestReturnedFocusIsQuietUntilTheKeyboardMovesIt(t *testing.T) {
 // warning in place, moving nothing around it, and stays live, so another
 // chord tries again and Return takes the key anyway.
 func TestConflictAnswersInTheCaptureLine(t *testing.T) {
+	t.Parallel()
 	state, changes := keymapState()
-	tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 	tester.Frame()
 	if err := tester.Click("Change shortcut for New page"); err != nil {
 		t.Fatal(err)
@@ -358,7 +377,7 @@ func TestConflictAnswersInTheCaptureLine(t *testing.T) {
 	recording, _ := tester.Find("Press keys…")
 	below, _ := tester.Find("Close sheet")
 
-	tester.Key(primary(), ui.KeyT)
+	tester.Key(primary(), input.KeyT)
 	tester.Frame()
 	for _, step := range []time.Duration{0, components.MotionNormal / 3, time.Second} {
 		tester.Advance(step)
@@ -375,12 +394,13 @@ func TestConflictAnswersInTheCaptureLine(t *testing.T) {
 	}
 
 	// Another taken chord answers in place again; Return takes it.
-	tester.Key(primary(), ui.KeyW)
+	tester.Key(primary(), input.KeyW)
 	tester.Frame()
 	if !tester.HasText(keymap.Spell(chord("w"), keymap.PlatformCurrent) + " is assigned to “Close sheet”.") {
 		t.Fatalf("second chord: %#v", tester.Texts())
 	}
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyEnter)
+	tester.Frame()
 	if len(*changes) != 1 || (*changes)[0].Displaced != keymap.ClosePage || (*changes)[0].Binding != chord("w") {
 		t.Fatalf("Return took %#v", *changes)
 	}
@@ -389,8 +409,9 @@ func TestConflictAnswersInTheCaptureLine(t *testing.T) {
 // A shortcut records in its own row: the keys give way to the capture
 // line in place, and nothing under the row moves, recording or done.
 func TestAShortcutRecordsInItsRow(t *testing.T) {
+	t.Parallel()
 	state, _ := keymapState()
-	tester := ui.NewTester(state.cards(appsettings.Keymap), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Keymap), 600, 1600)
 	tester.Frame()
 	tester.Advance(time.Second)
 	rows, _ := tester.Find("Toggle Typewriter mode")
@@ -407,10 +428,38 @@ func TestAShortcutRecordsInItsRow(t *testing.T) {
 	if !tester.HasText("Press keys…") {
 		t.Fatalf("no capture line: %#v", tester.Texts())
 	}
-	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, input.KeyEscape)
 	tester.Frame()
 	tester.Advance(time.Second)
 	if now, _ := tester.Find("Toggle Typewriter mode"); tester.HasText("Press keys…") || now.Y != rows.Y {
 		t.Fatalf("after recording: capture shown %v, rows below at %v, want %v", tester.HasText("Press keys…"), now.Y, rows.Y)
+	}
+}
+
+func TestPhraseWrapsCJKTextAlongsideKeycaps(t *testing.T) {
+	t.Parallel()
+	state, _ := keymapState()
+	var rowH float64
+	semantic := theme.DefaultSettings().Semantic()
+	tester := newTester(t, func(c *ui.Ctx) {
+		state.phrase(c, semantic, "cjk-host", "按下{window.typewriter}切换打字机模式，随时专注写作。", theme.TextSmall, semantic.Text.Muted).
+			W(ui.Px(140)).
+			OnLayout(func(bounds, _ geom.RectF) {
+				rowH = bounds.H
+			})
+	}, 240, 400)
+	tester.Frame()
+	texts := tester.Texts()
+	foundPunctAttached := false
+	for _, tx := range texts {
+		if tx == "式，" || tx == "作。" {
+			foundPunctAttached = true
+		}
+	}
+	if !foundPunctAttached {
+		t.Fatalf("expected trailing CJK punctuation attached to preceding rune, got texts: %#v", texts)
+	}
+	if rowH <= 34 {
+		t.Fatalf("expected CJK phrase in 140px width to wrap onto multiple lines, got height %.1f", rowH)
 	}
 }

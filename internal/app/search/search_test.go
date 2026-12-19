@@ -73,6 +73,7 @@ func keys(res Result) []int64 {
 }
 
 func TestQueriesFindTheirPages(t *testing.T) {
+	t.Parallel()
 	x := notebook(t)
 	for text, want := range map[string][]int64{
 		"budget":                      {10, 20},
@@ -129,6 +130,7 @@ func TestQueriesFindTheirPages(t *testing.T) {
 }
 
 func TestTheWordBeingTypedFindsTheWordsItStarts(t *testing.T) {
+	t.Parallel()
 	x := notebook(t)
 	if got := keys(find(t, x, "budg")); !slices.Equal(got, []int64{10, 20}) {
 		t.Fatalf("budg found %v", got)
@@ -142,6 +144,7 @@ func TestTheWordBeingTypedFindsTheWordsItStarts(t *testing.T) {
 }
 
 func TestWordsATypoAwayComeOnlyWhenTheWordsFindTooFew(t *testing.T) {
+	t.Parallel()
 	x := notebook(t)
 	res := find(t, x, "recieve ")
 	if !res.Close || !slices.Equal(keys(res), []int64{30}) {
@@ -156,6 +159,7 @@ func TestWordsATypoAwayComeOnlyWhenTheWordsFindTooFew(t *testing.T) {
 }
 
 func TestSortAndFacets(t *testing.T) {
+	t.Parallel()
 	x := notebook(t)
 	order := func(text string) []int64 {
 		res := find(t, x, text)
@@ -195,6 +199,7 @@ func TestSortAndFacets(t *testing.T) {
 }
 
 func TestAPageIsPutInPlaceOfItselfAndLetGo(t *testing.T) {
+	t.Parallel()
 	x := notebook(t)
 	if err := x.Put(Page{Key: 20, Rev: 4, Title: "Trip", Body: "nothing about money"}); err != nil {
 		t.Fatal(err)
@@ -218,6 +223,7 @@ func TestAPageIsPutInPlaceOfItselfAndLetGo(t *testing.T) {
 }
 
 func TestAnIndexKeptOnDiskOpensAgainAndRemakesWhatItCannotRead(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "index")
 	x, fresh, err := Open(dir)
 	if err != nil || !fresh {
@@ -248,6 +254,7 @@ func TestAnIndexKeptOnDiskOpensAgainAndRemakesWhatItCannotRead(t *testing.T) {
 }
 
 func TestASheetQueryIsNoQuestionForTheIndex(t *testing.T) {
+	t.Parallel()
 	x := notebook(t)
 	if res := find(t, x, "$sheet budget"); res.Total != 0 {
 		t.Fatalf("found %v", keys(res))
@@ -257,6 +264,7 @@ func TestASheetQueryIsNoQuestionForTheIndex(t *testing.T) {
 // Every key, alone, with words, turned and in a group, runs: what a
 // filter builder can write never fails a search.
 func TestEveryKeyRuns(t *testing.T) {
+	t.Parallel()
 	x := notebook(t)
 	m, err := pageMapping()
 	if err != nil {
@@ -306,6 +314,7 @@ func TestEveryKeyRuns(t *testing.T) {
 // What a task filter asks with words holds of one task: "review" is in a
 // done task and "planning" in an open one, so no task holds both.
 func TestATaskFilterHoldsOfOneTask(t *testing.T) {
+	t.Parallel()
 	x := notebook(t)
 	if got := keys(find(t, x, `$task:"planning review"`)); got != nil {
 		t.Fatalf("found %v", got)

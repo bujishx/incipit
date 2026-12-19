@@ -26,6 +26,7 @@ var breaking = policy.Define("breaking", func(p *policy.P) {
 // TestABrokenRuleFailsItsTransactionAlone turns a rule's panic, previewed
 // or done, into ErrFault: nothing of it is kept, the engine goes on.
 func TestABrokenRuleFailsItsTransactionAlone(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, breaking)
 	h.typeText("tide")
 	before := h.e.Snapshot()

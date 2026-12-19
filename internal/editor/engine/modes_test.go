@@ -46,6 +46,7 @@ var looking = policy.Define("looking", func(p *policy.P) {
 })
 
 func TestAViewsModeIsWhatItsPolicysFactsFollow(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, looking)
 	h.typeText("tide and tide")
 	count := func() int {

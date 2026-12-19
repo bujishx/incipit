@@ -3,6 +3,12 @@
 package manifest
 
 import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
 	"github.com/caelyreth/incipit/internal/editor/policies/blocks"
 	"github.com/caelyreth/incipit/internal/editor/policies/cjk"
 	"github.com/caelyreth/incipit/internal/editor/policies/code"
@@ -56,15 +62,103 @@ var Manifest = policy.Manifest{
 	},
 }
 
-// Checked has every program compiled check that each rewrite's edits are
-// of the kinds it declares it Produces (§11.14): the app sets it in
-// development builds, and tests ask for it by Compile's strict.
-var Checked bool
+var (
+	// Checked has every program compiled check that each rewrite's edits are
+	// of the kinds it declares it Produces (§11.14): the app sets it in
+	// development builds, and tests ask for it by Compile's strict.
+	Checked      bool
+	compileMu    sync.Mutex
+	compileCache = map[string]*policy.Program{}
+)
+
+const maxCompileCacheEntries = 128
+
+func compileCacheKey(strict bool, values policy.Values) (string, bool) {
+	var sb strings.Builder
+	if strict {
+		sb.WriteString("1;")
+	} else {
+		sb.WriteString("0;")
+	}
+	sb.WriteString(strconv.FormatUint(spelling.CheckerEpoch(), 10))
+	sb.WriteByte(';')
+	if len(values) == 0 {
+		return sb.String(), true
+	}
+	keys := make([]string, 0, len(values))
+	for k := range values {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		sb.WriteString(k)
+		sb.WriteByte('=')
+		switch v := values[k].(type) {
+		case nil:
+			sb.WriteString("n;")
+		case bool:
+			if v {
+				sb.WriteString("b1;")
+			} else {
+				sb.WriteString("b0;")
+			}
+		case string:
+			sb.WriteString("s")
+			sb.WriteString(strconv.Itoa(len(v)))
+			sb.WriteByte(':')
+			sb.WriteString(v)
+			sb.WriteByte(';')
+		case int:
+			sb.WriteString("i")
+			sb.WriteString(strconv.Itoa(v))
+			sb.WriteByte(';')
+		case int64:
+			sb.WriteString("i64:")
+			sb.WriteString(strconv.FormatInt(v, 10))
+			sb.WriteByte(';')
+		case uint:
+			sb.WriteString("u")
+			sb.WriteString(strconv.FormatUint(uint64(v), 10))
+			sb.WriteByte(';')
+		case uint64:
+			sb.WriteString("u64:")
+			sb.WriteString(strconv.FormatUint(v, 10))
+			sb.WriteByte(';')
+		case float32:
+			sb.WriteString("f32:")
+			sb.WriteString(fmt.Sprint(v))
+			sb.WriteByte(';')
+		case float64:
+			sb.WriteString("f64:")
+			sb.WriteString(fmt.Sprint(v))
+			sb.WriteByte(';')
+		default:
+			return "", false
+		}
+	}
+	return sb.String(), true
+}
 
 // Compile builds the program for settings values, checked where strict
 // asks it or Checked is set.
 func Compile(values policy.Values, strict bool) (*policy.Program, error) {
+	compileMu.Lock()
+	defer compileMu.Unlock()
+	effStrict := strict || Checked
+	key, cacheable := compileCacheKey(effStrict, values)
+	if cacheable {
+		if prog, ok := compileCache[key]; ok {
+			return prog, nil
+		}
+	}
 	m := Manifest
-	m.Strict = strict || Checked
-	return policy.Compile(m, values)
+	m.Strict = effStrict
+	prog, err := policy.Compile(m, values)
+	if err == nil && cacheable {
+		if len(compileCache) >= maxCompileCacheEntries {
+			clear(compileCache)
+		}
+		compileCache[key] = prog
+	}
+	return prog, err
 }

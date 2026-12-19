@@ -17,6 +17,7 @@ func moveToLineStart(p *page) {
 // Issue #17: typing ordered-list markers at the start of an existing CJK
 // paragraph must not split digits or leave an auto-inserted space inside the item.
 func TestOrderedListsAtStartOfCJKParagraph(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		opts policy.Values
@@ -87,6 +88,7 @@ func TestOrderedListsAtStartOfCJKParagraph(t *testing.T) {
 // Issue #21: bilingual lines apply CJK punctuation width by local script context
 // and keep auto-closed parens usable with the caret inside.
 func TestBilingualPunctuationAndParens(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("Hello, world. 你好 hello, world! (test)")
 	p.want("page(paragraph(Hello, world. 你好 hello, world! (test)))")
@@ -119,6 +121,7 @@ func TestBilingualPunctuationAndParens(t *testing.T) {
 
 // Issue #22: explicit space before punctuation works in English just like Chinese.
 func TestSpaceBeforePunctuationAllowedInEnglishAndChinese(t *testing.T) {
+	t.Parallel()
 	for _, ch := range []string{",", ".", ";", ":", "!", "?"} {
 		p := open(t)
 		p.typeText("hello" + ch)

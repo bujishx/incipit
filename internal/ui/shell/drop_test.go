@@ -3,13 +3,11 @@ package shell
 import (
 	"slices"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // dragOnto drags what shows from onto what shows to, the pointer moving
 // there in steps, a frame each, as a hand does.
-func dragOnto(t *testing.T, tester *ui.Tester, from, to string) {
+func dragOnto(t *testing.T, tester *shellTester, from, to string) {
 	t.Helper()
 	a, ok := tester.Find(from)
 	if !ok {
@@ -35,6 +33,7 @@ func dragOnto(t *testing.T, tester *ui.Tester, from, to string) {
 // A group's card takes a sheet and a group dropped on it, each filed in
 // the group.
 func TestAGroupCardTakesSheetsAndGroups(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, from, to, want string
 	}{
@@ -49,7 +48,7 @@ func TestAGroupCardTakesSheetsAndGroups(t *testing.T) {
 			}
 			state.ShowField()
 			state.SetFieldQuery("$in:Novel")
-			tester := ui.NewTester(state.View, 1260, 850)
+			tester := newShellTester(t, state.View, 1260, 850)
 			settle(tester)
 			dragOnto(t, tester, tc.from, tc.to)
 			if !slices.Contains(library.calls, tc.want) {

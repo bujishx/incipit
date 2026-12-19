@@ -19,6 +19,7 @@ func testPage() *doc.Node {
 }
 
 func TestCountsCountWordsCharactersAndCJK(t *testing.T) {
+	t.Parallel()
 	got := CountsOf(testPage())
 	if got.Words != 3 || got.Characters != 14 || got.CJK != 2 {
 		t.Fatalf("counts = %+v", got)
@@ -29,6 +30,7 @@ func TestCountsCountWordsCharactersAndCJK(t *testing.T) {
 }
 
 func TestThePolicySummaryMatchesADirectCount(t *testing.T) {
+	t.Parallel()
 	prog, err := policy.Compile(policy.Manifest{Profile: profile.Profile, Enabled: []*policy.Policy{core.Policy, Policy}, Strict: true}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -36,10 +38,11 @@ func TestThePolicySummaryMatchesADirectCount(t *testing.T) {
 	_ = prog
 	store := policy.NewStore()
 	root := testPage()
-	if Summary == nil {
+	s := summary.Load()
+	if s == nil {
 		t.Fatal("the policy did not declare its page summary")
 	}
-	if got, want := policy.SummaryOf(store, Summary, root), CountsOf(root); got != want {
+	if got, want := policy.SummaryOf(store, s, root), CountsOf(root); got != want {
 		t.Fatalf("summary = %+v, direct = %+v", got, want)
 	}
 	if got := Page(store, root); got != CountsOf(root) {

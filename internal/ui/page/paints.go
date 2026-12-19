@@ -3,7 +3,8 @@ package page
 import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/present"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
 )
 
 // Every paint the engine publishes, the selection, what the next delete
@@ -85,14 +86,14 @@ func (pl *pageLayout) pieces(u *unitLayout, c present.Cover) []piece {
 			}
 			if r, ok := inlineOutline(u, s, i); ok {
 				if from < sg.u0 {
-					text = append(text, decoRows(s, ui.TextInputRange{Start: from, End: sg.u0}, u.x+s.x, u.y+s.y)...)
+					text = append(text, decoRows(s, input.TextRange{Start: from, End: sg.u0}, u.x+s.x, u.y+s.y)...)
 				}
 				objects = append(objects, objectRow(r, 0))
 				from = sg.u1
 			}
 		}
 		if from < rg.End || len(objects) == 0 {
-			text = append(text, decoRows(s, ui.TextInputRange{Start: from, End: rg.End}, u.x+s.x, u.y+s.y)...)
+			text = append(text, decoRows(s, input.TextRange{Start: from, End: rg.End}, u.x+s.x, u.y+s.y)...)
 		}
 		if len(text) > 0 {
 			out = append(out, piece{surface: s.index, rows: text})
@@ -112,19 +113,19 @@ func (pl *pageLayout) pieces(u *unitLayout, c present.Cover) []piece {
 
 // panelOf is the panel a text unit stands on, in the page, if it stands
 // on one.
-func panelOf(u *unitLayout) (ui.Rect, bool) {
+func panelOf(u *unitLayout) (text.Rect, bool) {
 	if u.kind != nil || len(u.surfaces) == 0 || u.surfaces[0].inset == 0 {
-		return ui.Rect{}, false
+		return text.Rect{}, false
 	}
 	s := u.surfaces[0]
-	return ui.Rect{X: u.x, Y: u.y + s.y - s.inset, W: s.w + 2*s.left, H: s.h + 2*s.inset}, true
+	return text.Rect{X: u.x, Y: u.y + s.y - s.inset, W: s.w + 2*s.left, H: s.h + 2*s.inset}, true
 }
 
 // boxed is the row filling the box surface s stands in (objectKind.cover)
 // when rg covers all of it, from its first stop to its last, empty or not:
 // inside the box's edge by a background's own room, so the background
 // meets it.
-func boxed(u *unitLayout, s *surfaceLayout, rg ui.TextInputRange) (decoRow, bool) {
+func boxed(u *unitLayout, s *surfaceLayout, rg input.TextRange) (decoRow, bool) {
 	if u.kind == nil || len(s.stops) == 0 || rg.Start > s.stops[0].u || rg.End < s.stops[len(s.stops)-1].u {
 		return decoRow{}, false
 	}
@@ -154,14 +155,14 @@ func clipped(u *unitLayout, rows []decoRow) []decoRow {
 }
 
 // clipRectX clips r horizontally to u's visible view when u scrolls across.
-func clipRectX(u *unitLayout, r ui.Rect) (ui.Rect, bool) {
+func clipRectX(u *unitLayout, r text.Rect) (text.Rect, bool) {
 	if u == nil || u.view.W <= 0 {
 		return r, true
 	}
 	from, to := u.x+u.view.X, u.x+u.view.X+u.view.W
 	x0, x1 := max(r.X, from), min(r.X+r.W, to)
 	if x1 < x0 || x1 == x0 && r.W > 0 {
-		return ui.Rect{}, false
+		return text.Rect{}, false
 	}
 	r.X, r.W = x0, x1-x0
 	return r, true
@@ -170,7 +171,7 @@ func clipRectX(u *unitLayout, r ui.Rect) (ui.Rect, bool) {
 // blockOutline is the outline around a block object drawing r (in its
 // unit), in the page, and its corner radius (0: outlineRadius's): on the
 // frame the object draws, where it draws one, or standing off it.
-func blockOutline(u *unitLayout, r ui.Rect) (ui.Rect, float32) {
+func blockOutline(u *unitLayout, r text.Rect) (text.Rect, float32) {
 	if u.frame > 0 && r == u.drawn {
 		return frameOf(u, u.x, u.y), u.frame
 	}
@@ -181,13 +182,13 @@ func blockOutline(u *unitLayout, r ui.Rect) (ui.Rect, float32) {
 
 // frameOf is the frame an object draws around its unit, with the unit at
 // x, y: across its box, as tall as the unit stands while its room springs.
-func frameOf(u *unitLayout, x, y float32) ui.Rect {
-	return ui.Rect{X: x + u.box.X, Y: y, W: u.box.W, H: u.shown}
+func frameOf(u *unitLayout, x, y float32) text.Rect {
+	return text.Rect{X: x + u.box.X, Y: y, W: u.box.W, H: u.shown}
 }
 
 // inlineOutline is the outline around the inline object of s's segment i,
 // in the page: on its line's box, a point inside its advance.
-func inlineOutline(u *unitLayout, s *surfaceLayout, i int) (ui.Rect, bool) {
+func inlineOutline(u *unitLayout, s *surfaceLayout, i int) (text.Rect, bool) {
 	r, ok := s.objectRect(i)
 	if !ok {
 		return r, false
@@ -200,31 +201,31 @@ func inlineOutline(u *unitLayout, s *surfaceLayout, i int) (ui.Rect, bool) {
 
 // lineBox is an inline object's box in its line: as wide as it draws and
 // as tall as the line's text, or taller where it reaches past it.
-func lineBox(s *surfaceLayout, r ui.Rect) ui.Rect {
+func lineBox(s *surfaceLayout, r text.Rect) text.Rect {
 	g := glyphBox(s, r)
 	top, bottom := min(r.Y, g.Y), max(r.Y+r.H, g.Y+g.H)
-	return ui.Rect{X: r.X, Y: top, W: r.W, H: bottom - top}
+	return text.Rect{X: r.X, Y: top, W: r.W, H: bottom - top}
 }
 
 // outset widens r by dx and dy on each side.
-func outset(r ui.Rect, dx, dy float32) ui.Rect {
-	return ui.Rect{X: r.X - dx, Y: r.Y - dy, W: r.W + 2*dx, H: r.H + 2*dy}
+func outset(r text.Rect, dx, dy float32) text.Rect {
+	return text.Rect{X: r.X - dx, Y: r.Y - dy, W: r.W + 2*dx, H: r.H + 2*dy}
 }
 
 // outlineRadius rounds an outline: an object's radius, or less on a box
 // too short to hold it.
-func outlineRadius(m Metrics, r ui.Rect) float32 { return min(objectRadius(m), r.H*0.3) }
+func outlineRadius(m Metrics, r text.Rect) float32 { return min(objectRadius(m), r.H*0.3) }
 
 // objectRow is an object's piece: its outline's box and corner radius
 // (0: outlineRadius's), drawn around, never over.
-func objectRow(r ui.Rect, radius float32) decoRow {
+func objectRow(r text.Rect, radius float32) decoRow {
 	return decoRow{box: r, base: r.Y + r.H, object: true, radius: radius}
 }
 
 // standIn is the outline, in the page, of what a surface not shown stands
 // in for: the inline object its card hangs from, or its block object.
 // Whatever paints or points at a place in that surface goes there.
-func standIn(u *unitLayout, s *surfaceLayout) ui.Rect {
+func standIn(u *unitLayout, s *surfaceLayout) text.Rect {
 	if s.card {
 		if owner, _ := cardOwner(u, s.anchor); owner != nil {
 			for i, sg := range owner.segs {

@@ -7,29 +7,33 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
+	"ekesti.dev/etch/ui/uitest"
 )
 
 func TestRestoredScrollWaitsForTheViewport(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	for i := range 40 {
 		typeText(el, "line")
 		el.Editor.Do(vocab.Break{}, time.Unix(int64(1000+i), 0))
 	}
-	el.viewport = ui.Rect{W: 900, H: 200}
+	el.viewport = text.Rect{W: 900, H: 200}
 	pl := el.relayout()
 	if _, high := el.scrollRange(pl); high < 80 {
 		t.Fatalf("page scrolls only to %v", high)
 	}
 
-	el.viewport = ui.Rect{}
+	el.viewport = text.Rect{}
 	el.RestoreScroll(80)
 	el.relayout()
 	if el.ScrollY() != 80 || el.restoreScroll == nil {
 		t.Fatalf("scroll before layout = %v, pending %v", el.ScrollY(), el.restoreScroll != nil)
 	}
 
-	el.viewport = ui.Rect{W: 900, H: 200}
+	el.viewport = text.Rect{W: 900, H: 200}
 	pl = el.relayout()
 	if el.ScrollY() != 80 || el.restoreScroll != nil {
 		t.Fatalf("restored scroll = %v, pending %v", el.ScrollY(), el.restoreScroll != nil)
@@ -42,6 +46,7 @@ func TestRestoredScrollWaitsForTheViewport(t *testing.T) {
 
 // room above a short page, and leaving it eases back into the page.
 func TestTypewriterGlidesTheCaretsLineToTheCenter(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "a line")
 	t0 := time.Unix(5000, 0)
@@ -75,6 +80,7 @@ func TestTypewriterGlidesTheCaretsLineToTheCenter(t *testing.T) {
 // the space before it, the space.
 
 func TestTheCaretsLineClearsTheDock(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	el.Top, el.Bottom, el.Dock = 48, 128, 80
 	for range 40 {
@@ -99,8 +105,9 @@ func TestTheCaretsLineClearsTheDock(t *testing.T) {
 // A deadline the engine keeps, as a rewrite's pulse ending, is not the
 // writer's doing: the page stays where the writer scrolled it.
 func TestADeadlineLeavesTheScrollBe(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
-	el.viewport = ui.Rect{W: 900, H: 600}
+	el.viewport = text.Rect{W: 900, H: 600}
 	t0 := time.Unix(5000, 0)
 	for range 40 {
 		el.Editor.Do(vocab.Type{Text: "a line of words"}, t0)
@@ -115,7 +122,7 @@ func TestADeadlineLeavesTheScrollBe(t *testing.T) {
 	el.follow(el.relayout(), t0)
 	el.stepViewport(t0.Add(2*time.Second), true)
 	t1 := t0.Add(3 * time.Second)
-	el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: -400, Precise: true, Time: t1}, t1)
+	el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: -400, Precise: true}, t1)
 	scrolled := el.scroll
 	el.Editor.Due(el.Editor.timeAt)
 	t2 := t1.Add(time.Second)
@@ -127,6 +134,7 @@ func TestADeadlineLeavesTheScrollBe(t *testing.T) {
 }
 
 func TestTouchpadMomentumReturnsTheEdgeOfAShortPage(t *testing.T) {
+	t.Parallel()
 	for _, direction := range []float32{-1, 1} {
 		short, long := newElement(t), newElement(t)
 		short.viewport.H, long.viewport.H = 300, 300
@@ -146,11 +154,11 @@ func TestTouchpadMomentumReturnsTheEdgeOfAShortPage(t *testing.T) {
 		if direction > 0 {
 			long.scroll = hi
 		}
-		frame := func(delta float32, momentum, input bool) {
+		frame := func(delta float32, momentum, sendInput bool) {
 			at = at.Add(16 * time.Millisecond)
 			for _, el := range []*Element{short, long} {
-				if input {
-					event := ui.InputEvent{Kind: ui.InputScroll, DY: direction * delta, Precise: true, Momentum: momentum, Time: at}
+				if sendInput {
+					event := ui.InputEvent{Kind: ui.EventPointerScroll, DY: direction * delta, Precise: true, Momentum: momentum}
 					el.scrollBy(event, at)
 				}
 				el.stepViewport(at, true)
@@ -181,8 +189,9 @@ func TestTouchpadMomentumReturnsTheEdgeOfAShortPage(t *testing.T) {
 // moves it at once, taking it from the notch still on its way. With motion
 // off, the notch lands at once too.
 func TestWheelNotchesGlideThePage(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
-	el.viewport = ui.Rect{W: 900, H: 300}
+	el.viewport = text.Rect{W: 900, H: 300}
 	t0 := time.Unix(7000, 0)
 	for range 40 {
 		el.Editor.Do(vocab.Type{Text: "a line of words"}, t0)
@@ -192,7 +201,7 @@ func TestWheelNotchesGlideThePage(t *testing.T) {
 		t.Fatalf("the page scrolls only to %v", high)
 	}
 	before := el.scroll
-	notch := ui.InputEvent{Kind: ui.InputScroll, DY: 120, Time: t0}
+	notch := ui.InputEvent{Kind: ui.EventPointerScroll, DY: 120}
 	el.scrollBy(notch, t0)
 	if el.scroll != before {
 		t.Fatalf("a wheel's notch jumped the page from %v to %v", before, el.scroll)
@@ -212,10 +221,10 @@ func TestWheelNotchesGlideThePage(t *testing.T) {
 	}
 
 	// A touchpad takes the page as it comes, and the notch's rest goes.
-	el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: 80, Time: at}, at)
+	el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: 80}, at)
 	el.stepViewport(at.Add(16*time.Millisecond), true)
 	glided := el.scroll
-	precise := ui.InputEvent{Kind: ui.InputScroll, DY: 50, Precise: true, Time: at.Add(16 * time.Millisecond)}
+	precise := ui.InputEvent{Kind: ui.EventPointerScroll, DY: 50, Precise: true}
 	el.scrollBy(precise, at.Add(16*time.Millisecond))
 	if el.scroll < glided || abs32(el.scroll-(glided+50)) > 0.01 {
 		t.Fatalf("a precise gesture moved the page from %v to %v, want %v", glided, el.scroll, glided+50)
@@ -228,7 +237,7 @@ func TestWheelNotchesGlideThePage(t *testing.T) {
 	// Without motion, a notch lands at once.
 	parked := el.scroll
 	t1 := at.Add(time.Second)
-	el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: 60, Time: t1}, t1)
+	el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: 60}, t1)
 	el.stepViewport(t1, false)
 	if d := el.scroll - parked; abs32(d-60) > 0.01 {
 		t.Fatalf("without motion the notch moved %v, want 60", d)
@@ -236,8 +245,9 @@ func TestWheelNotchesGlideThePage(t *testing.T) {
 }
 
 func TestWheelKeepsGlidingIntoThePagesEdge(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
-	el.viewport = ui.Rect{W: 900, H: 300}
+	el.viewport = text.Rect{W: 900, H: 300}
 	t0 := time.Unix(8000, 0)
 	for range 40 {
 		el.Editor.Do(vocab.Type{Text: "a line of words"}, t0)
@@ -245,13 +255,13 @@ func TestWheelKeepsGlidingIntoThePagesEdge(t *testing.T) {
 	}
 	_, high := el.scrollRange(el.relayout())
 	el.scroll = high - 32
-	el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: 99, Time: t0}, t0)
+	el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: 99}, t0)
 	at := t0
 	last := el.offset()
 	var deepest float32
 	for frame := 1; frame <= 90; frame++ {
 		if frame == 3 {
-			el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: 99, Time: at}, at)
+			el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: 99}, at)
 		}
 		at = at.Add(16 * time.Millisecond)
 		el.stepViewport(at, true)
@@ -280,6 +290,7 @@ func TestWheelKeepsGlidingIntoThePagesEdge(t *testing.T) {
 }
 
 func TestWheelAtTheTopPullsItsEdge(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		notches   int
@@ -291,7 +302,7 @@ func TestWheelAtTheTopPullsItsEdge(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			el := newElement(t)
-			el.viewport = ui.Rect{W: 900, H: 300}
+			el.viewport = text.Rect{W: 900, H: 300}
 			at := time.Unix(8500, 0)
 			for range 40 {
 				el.Editor.Do(vocab.Type{Text: "a line of words"}, at)
@@ -303,7 +314,7 @@ func TestWheelAtTheTopPullsItsEdge(t *testing.T) {
 			for n := range 120 {
 				at = at.Add(16 * time.Millisecond)
 				if n <= lastNotch && n%3 == 0 {
-					el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: -99, Time: at}, at)
+					el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: -99}, at)
 				}
 				el.stepViewport(at, true)
 				if el.scroll != 0 {
@@ -329,16 +340,17 @@ func TestWheelAtTheTopPullsItsEdge(t *testing.T) {
 }
 
 func TestWheelDoesNotSnapALargerTouchpadPull(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
-	el.viewport = ui.Rect{W: 900, H: 300}
+	el.viewport = text.Rect{W: 900, H: 300}
 	el.relayout()
 	at := time.Unix(8550, 0)
-	el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: -700, Precise: true, Time: at}, at)
+	el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: -700, Precise: true}, at)
 	el.stepViewport(at, true)
 	if pull := el.overscroll.Offset(); abs32(pull-84) > 0.01 {
 		t.Fatalf("a precise gesture pulled %v DIPs, want 84", pull)
 	}
-	el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: -99, Time: at}, at)
+	el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: -99}, at)
 	el.stepViewport(at.Add(16*time.Millisecond), true)
 	if pull := el.overscroll.Offset(); pull <= 70 || pull >= 84 {
 		t.Fatalf("the wheel did not let the larger pull return smoothly, first frame: %v", pull)
@@ -346,6 +358,7 @@ func TestWheelDoesNotSnapALargerTouchpadPull(t *testing.T) {
 }
 
 func TestWheelReversalGlidesThroughThePagesEdge(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		inward  float32
@@ -358,7 +371,7 @@ func TestWheelReversalGlidesThroughThePagesEdge(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			el := newElement(t)
-			el.viewport = ui.Rect{W: 900, H: 300}
+			el.viewport = text.Rect{W: 900, H: 300}
 			at := time.Unix(8600, 0)
 			for range 40 {
 				el.Editor.Do(vocab.Type{Text: "a line of words"}, at)
@@ -373,7 +386,7 @@ func TestWheelReversalGlidesThroughThePagesEdge(t *testing.T) {
 			for n := range 108 {
 				at = at.Add(16 * time.Millisecond)
 				if n%3 == 0 {
-					el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: -99 * tc.inward, Time: at}, at)
+					el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: float32(-99 * tc.inward)}, at)
 				}
 				el.stepViewport(at, true)
 			}
@@ -385,27 +398,27 @@ func TestWheelReversalGlidesThroughThePagesEdge(t *testing.T) {
 				// Windows can report partial wheel increments as precise
 				// even after a full notch from the same mouse.
 				at = at.Add(time.Millisecond)
-				el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: -33, Precise: true, Time: at}, at)
+				el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: -33, Precise: true}, at)
 				visible = el.offset()
 				if visible < -45 {
 					t.Fatalf("a partial notch escaped the wheel band: %v", visible)
 				}
 				for range 2 {
 					at = at.Add(time.Millisecond)
-					el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: tc.notch, Precise: true, Time: at}, at)
+					el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: float32(tc.notch), Precise: true}, at)
 					if moved := el.offset() - visible; abs32(moved-tc.notch) > 0.01 {
 						t.Fatalf("a partial notch moved the drawn page %v DIPs, want %v", moved, tc.notch)
 					}
 					visible += tc.notch
 				}
-				el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: 150, Precise: true, Time: at}, at)
+				el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: 150, Precise: true}, at)
 				if want := visible + 150; abs32(el.ScrollY()-want) > 0.01 || el.offset() != el.ScrollY() {
 					t.Fatalf("the remaining precise travel drew %v with scroll %v, want %v", el.offset(), el.ScrollY(), want)
 				}
 				return
 			}
 			at = at.Add(16 * time.Millisecond)
-			el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: tc.notch * tc.inward, Time: at}, at)
+			el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: float32(tc.notch * tc.inward)}, at)
 			var lastStep float32
 			for frame := 1; frame <= 40; frame++ {
 				at = at.Add(16 * time.Millisecond)
@@ -440,6 +453,7 @@ func TestWheelReversalGlidesThroughThePagesEdge(t *testing.T) {
 }
 
 func TestWheelInterruptsThePagesReturningEdge(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		delta   float32
@@ -451,7 +465,7 @@ func TestWheelInterruptsThePagesReturningEdge(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			el := newElement(t)
-			el.viewport = ui.Rect{W: 900, H: 300}
+			el.viewport = text.Rect{W: 900, H: 300}
 			at := time.Unix(8700, 0)
 			for range 40 {
 				el.Editor.Do(vocab.Type{Text: "a line of words"}, at)
@@ -460,7 +474,7 @@ func TestWheelInterruptsThePagesReturningEdge(t *testing.T) {
 			el.relayout()
 			const frame = 16 * time.Millisecond
 			for range 10 {
-				el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: -99, Time: at}, at)
+				el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: -99}, at)
 				for range 3 {
 					at = at.Add(frame)
 					el.stepViewport(at, true)
@@ -480,7 +494,7 @@ func TestWheelInterruptsThePagesReturningEdge(t *testing.T) {
 			}
 			// Deliver the notch just before the next frame, not on a frame boundary.
 			eventAt := at.Add(14 * time.Millisecond)
-			el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: tc.delta, Precise: tc.precise, Time: eventAt}, eventAt)
+			el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: float32(tc.delta), Precise: tc.precise}, eventAt)
 			for n := 1; n <= 2; n++ {
 				at = at.Add(frame)
 				el.stepViewport(at, true)
@@ -500,17 +514,18 @@ func TestWheelInterruptsThePagesReturningEdge(t *testing.T) {
 // Text deleted at the page's end leaves the scroll past where the page now
 // ends: it glides back in, and the next scroll pulls no edge.
 func TestAPageThatShrankGlidesBackIn(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
-	tt := ui.NewTester(el.View, 900, 600)
+	tt := newTester(t, el.View, 900, 600)
 	for range 40 {
 		tt.Type("a line of words")
-		tt.Key(0, ui.KeyEnter)
+		tt.Key(0, input.KeyEnter)
 	}
 	tt.Advance(time.Second)
 	for range 12 {
-		tt.Key(ui.Shift, ui.KeyUp)
+		tt.Key(input.ModShift, input.KeyUp)
 	}
-	tt.Key(0, ui.KeyBackspace)
+	tt.Key(0, input.KeyBackspace)
 	tt.Advance(2 * time.Second)
 	_, high := el.scrollRange(el.Editor.layout)
 	if el.scroll > high+0.01 {
@@ -522,9 +537,10 @@ func TestAPageThatShrankGlidesBackIn(t *testing.T) {
 // past the room the page leaves: a caret's line under the top fade is
 // revealed below it, and the mask stands whole between the fades.
 func TestTheCaretsLineClearsTheTopFade(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	el.Top, el.Bottom, el.Dock = 96, 128, 80
-	el.viewport = ui.Rect{W: 900, H: 600}
+	el.viewport = text.Rect{W: 900, H: 600}
 	t0 := time.Unix(5000, 0)
 	for range 40 {
 		el.Editor.Do(vocab.Type{Text: "a line"}, t0)
@@ -557,8 +573,9 @@ func TestTheCaretsLineClearsTheTopFade(t *testing.T) {
 // lands where its first click did; the next key centres the caret where
 // the glance left it.
 func TestATypewriterClickIsAGlance(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
-	el.viewport = ui.Rect{W: 900, H: 400}
+	el.viewport = text.Rect{W: 900, H: 400}
 	el.Typewriter = true
 	t0 := time.Unix(5000, 0)
 	for range 30 {
@@ -612,7 +629,7 @@ func TestATypewriterClickIsAGlance(t *testing.T) {
 
 // taskBox is the middle of the first task's box, in page coordinates:
 // between its marker's first stop and its text's.
-func taskBox(t *testing.T, el *Element) ui.Rect {
+func taskBox(t *testing.T, el *Element) text.Rect {
 	t.Helper()
 	snap := el.Editor.Engine.Snapshot()
 	var item doc.ID
@@ -633,23 +650,24 @@ func taskBox(t *testing.T, el *Element) ui.Rect {
 	if item == 0 {
 		t.Fatal("no task")
 	}
-	text, ok := el.Editor.layout.caretBox(doc.Caret{Pos: doc.Pos{Node: item}}, el.Editor.metrics)
+	tx, ok := el.Editor.layout.caretBox(doc.Caret{Pos: doc.Pos{Node: item}}, el.Editor.metrics)
 	if !ok {
 		t.Fatal("no task text")
 	}
 	// The box is the marker's last glyph, between the stop before it and
 	// the text.
 	before, ok := el.Editor.layout.caretBox(doc.Caret{Pos: doc.Pos{Node: item}, Stop: -2}, el.Editor.metrics)
-	if !ok || before.X >= text.X {
+	if !ok || before.X >= tx.X {
 		t.Fatalf("no box before the task's text: %v %v", before, ok)
 	}
-	return ui.Rect{X: (before.X + text.X) / 2, Y: text.Y, H: text.H}
+	return text.Rect{X: (before.X + tx.X) / 2, Y: tx.Y, H: tx.H}
 }
 
 func TestScrollToUnitAndActiveUnitTrackHeadings(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	el.Top, el.Bottom, el.Dock = 96, 96, 80
-	el.viewport = ui.Rect{W: 900, H: 400}
+	el.viewport = text.Rect{W: 900, H: 400}
 	at := time.Unix(1000, 0)
 	var headingIDs []doc.ID
 	for s := range 4 {
@@ -694,12 +712,13 @@ func TestScrollToUnitAndActiveUnitTrackHeadings(t *testing.T) {
 }
 
 func TestDragSelectionPastViewportEdgeScrollsVertically(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	for range 40 {
 		typeText(el, "line of text filling the vertical viewport")
 		el.Editor.Do(vocab.Break{}, time.Unix(100, 0))
 	}
-	tt := ui.NewTester(el.View, 900, 220)
+	tt := newTester(t, el.View, 900, 220)
 	el.Focus()
 	tt.Frame()
 	tt.Advance(time.Second)
@@ -715,8 +734,8 @@ func TestDragSelectionPastViewportEdgeScrollsVertically(t *testing.T) {
 	xInText := el.column + 40
 	yStart := el.Top + 30
 	yPastBottom := el.viewport.Y + el.viewport.H + 40
-	el.handle(ui.InputEvent{Kind: ui.InputPointerDown, Button: 0, X: xInText, Y: yStart, Clicks: 1, Time: tt.Now()}, ui.Services{})
-	el.handle(ui.InputEvent{Kind: ui.InputPointerMove, X: xInText, Y: yPastBottom, Time: tt.Now()}, ui.Services{})
+	sendPointer(el, ui.EventPointerDown, 0, xInText, yStart, 1, 0, tt.Now())
+	sendPointer(el, ui.EventPointerMove, 0, xInText, yPastBottom, 0, 0, tt.Now())
 	tt.Frame()
 	for range 25 {
 		tt.Advance(25 * time.Millisecond)
@@ -728,14 +747,47 @@ func TestDragSelectionPastViewportEdgeScrollsVertically(t *testing.T) {
 
 	// Dragging back above the top edge scrolls back up toward 0.
 	yPastTop := el.viewport.Y - 40
-	el.handle(ui.InputEvent{Kind: ui.InputPointerMove, X: xInText, Y: yPastTop, Time: tt.Now()}, ui.Services{})
+	sendPointer(el, ui.EventPointerMove, 0, xInText, yPastTop, 0, 0, tt.Now())
 	tt.Frame()
 	for range 60 {
 		tt.Advance(25 * time.Millisecond)
 	}
-	el.handle(ui.InputEvent{Kind: ui.InputPointerUp, Button: 0, X: xInText, Y: yPastTop, Time: tt.Now()}, ui.Services{})
+	sendPointer(el, ui.EventPointerUp, 0, xInText, yPastTop, 0, 0, tt.Now())
 	tt.Frame()
 	if el.ScrollY() >= scrolledDown {
 		t.Fatalf("scroll after dragging above viewport = %v, want < %v", el.ScrollY(), scrolledDown)
+	}
+}
+
+func TestOnScrollDoesNotRebuildWhenOnlyOffsetChanges(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	for range 40 {
+		typeText(el, "line of text for scroll rebuild test")
+		el.Editor.Do(vocab.Break{}, time.Unix(100, 0))
+	}
+	tt := newTester(t, el.View, 900, 220)
+	el.Focus()
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if el.tools.shown || el.tags.open() {
+		t.Fatal("expected tools and tags closed")
+	}
+	buildsBefore := el.builds
+	tt.SendEvent(uitest.Event{
+		Kind:      uitest.PointerScroll,
+		X:         450,
+		Y:         110,
+		DY:        40,
+		Precise:   true,
+		Timestamp: tt.TestView.View().Now(),
+	})
+	tt.TestView.StepFrame(16 * time.Millisecond)
+	if el.builds != buildsBefore {
+		t.Fatalf("OnScroll triggered full element rebuild: builds %d -> %d", buildsBefore, el.builds)
+	}
+	if el.ScrollY() <= 0 {
+		t.Fatalf("expected scroll offset to advance on OnScroll, got %v", el.ScrollY())
 	}
 }

@@ -102,6 +102,7 @@ func (p *page) want(s string) {
 }
 
 func TestReshapeMakesSelectedParagraphsOneList(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("one")
 	p.do(vocab.Break{})
@@ -112,6 +113,7 @@ func TestReshapeMakesSelectedParagraphsOneList(t *testing.T) {
 }
 
 func TestReshapeJoinsAnAdjacentListOfTheSameStyle(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- one")
 	p.do(vocab.Break{})
@@ -122,6 +124,7 @@ func TestReshapeJoinsAnAdjacentListOfTheSameStyle(t *testing.T) {
 }
 
 func TestReshapeRetypesAnItemsList(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- one")
 	p.do(vocab.Command{ID: "lists.numbered"})
@@ -132,6 +135,7 @@ func TestReshapeRetypesAnItemsList(t *testing.T) {
 }
 
 func TestListCommandsAreInTheCatalog(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	for _, id := range []vocab.CommandID{"lists.bullet", "lists.numbered"} {
 		if _, ok := p.e.Program().Command(id); !ok {

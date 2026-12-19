@@ -2,6 +2,8 @@ package onboarding
 
 import (
 	"errors"
+	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -12,14 +14,187 @@ import (
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
+	"ekesti.dev/etch/ui/uitest"
 )
+
+type onboardingRect struct {
+	X, Y, W, H float32
+}
+
+type onboardingTester struct {
+	tv  *uitest.TestView
+	rev *ui.State[uint64]
+}
+
+func newOnboardingTester(t *testing.T, build func(*ui.Ctx), still bool) *onboardingTester {
+	t.Helper()
+	rev := ui.NewState[uint64](0)
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		_ = rev.Get(c)
+		build(c)
+	}, uitest.TestViewOptions{
+		Width:   1200,
+		Height:  820,
+		Scale:   1,
+		Backend: "noop",
+	})
+	if err != nil {
+		t.Fatalf("uitest.NewTestView: %v", err)
+	}
+	tv.SetAccessibility(true)
+	on := true
+	tv.OverrideEnv(uitest.EnvOverride{
+		Focused:      &on,
+		Active:       &on,
+		ReduceMotion: &still,
+	})
+	t.Cleanup(tv.Close)
+	return &onboardingTester{tv: tv, rev: rev}
+}
+
+func (ot *onboardingTester) Frame() {
+	ot.rev.Touch()
+	ot.tv.StepFrame(16 * time.Millisecond)
+}
+
+func (ot *onboardingTester) Advance(d time.Duration) {
+	if d <= 0 {
+		ot.tv.StepFrame(0)
+		return
+	}
+	const step = 16 * time.Millisecond
+	for rem := d; rem > 0; {
+		chunk := min(step, rem)
+		ot.tv.StepFrame(chunk)
+		rem -= chunk
+	}
+	ot.tv.StepFrame(0)
+}
+
+func (ot *onboardingTester) settle() {
+	for range 200 {
+		if !ot.tv.FramePending() {
+			break
+		}
+		ot.Frame()
+	}
+}
+
+func (ot *onboardingTester) findExact(label string) (uitest.Node, bool) {
+	all := ot.tv.FindAllByText(label)
+	if len(all) == 0 {
+		return uitest.Node{}, false
+	}
+	for _, n := range all {
+		if n.Label == label && n.Role != input.RoleText && n.Role != input.RoleGroup {
+			return n, true
+		}
+	}
+	for _, n := range all {
+		if n.Label == label && n.Role != input.RoleText {
+			return n, true
+		}
+	}
+	for _, n := range all {
+		if n.Label == label || n.Text == label {
+			return n, true
+		}
+	}
+	return all[0], true
+}
+
+func (ot *onboardingTester) Find(label string) (onboardingRect, bool) {
+	ot.rev.Touch()
+	ot.tv.StepFrame(0)
+	n, ok := ot.findExact(label)
+	if !ok {
+		return onboardingRect{}, false
+	}
+	b := n.Bounds
+	return onboardingRect{X: float32(b.X), Y: float32(b.Y), W: float32(b.W), H: float32(b.H)}, true
+}
+
+func (ot *onboardingTester) HasText(s string) bool {
+	ot.rev.Touch()
+	ot.tv.StepFrame(0)
+	return len(ot.tv.FindAllByText(s)) > 0
+}
+
+func (ot *onboardingTester) Click(label string) error {
+	ot.rev.Touch()
+	ot.tv.StepFrame(0)
+	n, ok := ot.findExact(label)
+	if !ok {
+		return fmt.Errorf("onboardingTester: %q not found", label)
+	}
+	ot.tv.Click(n)
+	return nil
+}
+
+func (ot *onboardingTester) RightClick(label string) error {
+	ot.rev.Touch()
+	ot.tv.StepFrame(0)
+	n, ok := ot.findExact(label)
+	if !ok {
+		return fmt.Errorf("onboardingTester: %q not found", label)
+	}
+	ot.tv.RightClick(n)
+	return nil
+}
+
+func (ot *onboardingTester) menuNodes() []uitest.Node {
+	var items []uitest.Node
+	for _, role := range []input.AccessRole{input.RoleMenuItem, input.RoleMenuItemCheckBox, input.RoleMenuItemRadio} {
+		items = append(items, ot.tv.FindAllByRole(role)...)
+	}
+	return items
+}
+
+func (ot *onboardingTester) Menu() []string {
+	items := ot.menuNodes()
+	out := make([]string, 0, len(items))
+	seen := make(map[string]bool, len(items))
+	for _, it := range items {
+		label := it.Label
+		if label == "" {
+			label = it.Text
+		}
+		if label != "" && !seen[label] {
+			seen[label] = true
+			out = append(out, label)
+		}
+	}
+	return out
+}
+
+func (ot *onboardingTester) ChooseMenuItem(label string) error {
+	ot.settle()
+	for _, it := range ot.menuNodes() {
+		if it.Label == label || it.Text == label {
+			ot.tv.Click(it)
+			return nil
+		}
+	}
+	return fmt.Errorf("onboardingTester: menu item %q not found in %v", label, ot.Menu())
+}
+
+func (ot *onboardingTester) Key(mods input.Modifiers, key input.Key) {
+	ot.tv.PressKey(key, mods)
+}
+
+func (ot *onboardingTester) Image() image.Image {
+	_ = geom.RectF{}
+	return ot.tv.Screenshot()
+}
 
 // walkthrough is a walkthrough over a fake host, which records what it is
 // asked, in a tester as large as the window opens.
 type walkthrough struct {
 	*State
-	tester   *ui.Tester
+	tester   *onboardingTester
 	finished []Result
 	themes   []appsettings.ThemeChoice
 	fail     error
@@ -45,7 +220,7 @@ func newWalkthrough(t *testing.T, mac bool, still bool) *walkthrough {
 			return nil
 		},
 	})
-	w.tester = ui.NewTesterWith(w.View, 1200, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: still}})
+	w.tester = newOnboardingTester(t, w.View, still)
 	return w
 }
 
@@ -81,6 +256,7 @@ func (p page) name() string {
 // TestWalkthrough goes through every page, choosing on each, and finishes
 // with the folder and the choices made, in order, and nothing else.
 func TestWalkthrough(t *testing.T) {
+	t.Parallel()
 	w := newWalkthrough(t, true, true)
 	w.tester.Frame()
 	w.shoot(t, "0-welcome")
@@ -148,6 +324,7 @@ func TestWalkthrough(t *testing.T) {
 // TestChoosingAgainKeepsTheLast keeps one change of a thing chosen twice,
 // the last, where it was last chosen.
 func TestChoosingAgainKeepsTheLast(t *testing.T) {
+	t.Parallel()
 	w := newWalkthrough(t, false, true)
 	w.click(t, locales.OnboardingBegin())
 	w.click(t, locales.OnboardingContinue())
@@ -162,6 +339,7 @@ func TestChoosingAgainKeepsTheLast(t *testing.T) {
 
 // TestNotMacSkipsMenus leaves the Mac's page out elsewhere.
 func TestNotMacSkipsMenus(t *testing.T) {
+	t.Parallel()
 	w := newWalkthrough(t, false, true)
 	for _, p := range w.pages() {
 		if p == pageMac {
@@ -179,6 +357,7 @@ func TestNotMacSkipsMenus(t *testing.T) {
 // TestFailureStays keeps the last page, saying why, when the notebook
 // cannot open, and Escape goes back.
 func TestFailureStays(t *testing.T) {
+	t.Parallel()
 	w := newWalkthrough(t, false, true)
 	w.fail = errors.New("the folder is read-only")
 	w.at = pageDone
@@ -188,7 +367,7 @@ func TestFailureStays(t *testing.T) {
 		t.Fatalf("a failure to open left %s, its reason shown: %v", w.at.name(), w.tester.HasText("the folder is read-only"))
 	}
 	w.shoot(t, "6-failure")
-	w.tester.Key(0, ui.KeyEscape)
+	w.tester.Key(0, input.KeyEscape)
 	w.tester.Frame()
 	if w.at != pageLook {
 		t.Fatalf("Escape from the last page went to %s", w.at.name())
@@ -198,6 +377,7 @@ func TestFailureStays(t *testing.T) {
 // TestMotion plays every page through its entrance, the tide and the
 // showcases running.
 func TestMotion(t *testing.T) {
+	t.Parallel()
 	w := newWalkthrough(t, true, false)
 	for _, label := range []string{locales.OnboardingBegin(), locales.OnboardingContinue(), locales.OnboardingContinue(),
 		locales.OnboardingContinue(), locales.OnboardingContinue()} {
@@ -210,10 +390,51 @@ func TestMotion(t *testing.T) {
 	}
 }
 
+func TestBackAnimationTriggersAfterIdle(t *testing.T) {
+	t.Parallel()
+	w := newWalkthrough(t, true, false)
+	w.tester.Advance(1500 * time.Millisecond)
+	w.tester.Frame()
+	if err := w.tester.Click(locales.OnboardingBegin()); err != nil {
+		t.Fatal(err)
+	}
+	w.tester.Advance(1500 * time.Millisecond)
+	w.tester.Frame()
+	if w.at != pageNotebook {
+		t.Fatalf("expected pageNotebook, got %s", w.at.name())
+	}
+	// Sit idle for 5 seconds without rebuilding, then click Back.
+	w.tester.Advance(5 * time.Second)
+	if err := w.tester.Click(locales.Back()); err != nil {
+		t.Fatal(err)
+	}
+	if w.at != pageWelcome {
+		t.Fatalf("expected pageWelcome after Back, got %s", w.at.name())
+	}
+	// Click already stepped the first frame of the Back transition, anchoring s.turned.
+	frameNow := time.Unix(0, 0).Add(w.tester.tv.View().Now())
+	if !w.turned.Equal(frameNow) {
+		t.Fatalf("expected s.turned (%v) to anchor to current frame time (%v)", w.turned, frameNow)
+	}
+	if got := w.inkAfter(frameNow, 120*time.Millisecond, 1100*time.Millisecond, true); got != 0 {
+		t.Fatalf("expected inkAfter at start of Back transition to be 0, got %v", got)
+	}
+	if got := w.entering(frameNow, 1, true); got != 0 {
+		t.Fatalf("expected entering(order=1) at start of Back transition to be 0, got %v", got)
+	}
+	// After a short advance, the animation progresses smoothly rather than finishing immediately.
+	w.tester.Advance(200 * time.Millisecond)
+	laterNow := time.Unix(0, 0).Add(w.tester.tv.View().Now())
+	if got := w.inkAfter(laterNow, 120*time.Millisecond, 1100*time.Millisecond, true); got <= 0 || got >= 1 {
+		t.Fatalf("expected inkAfter after 200ms to be mid-transition in (0,1), got %v", got)
+	}
+}
+
 // TestTrialCardTakesTheFieldsMenus right-clicks the sample group on the
 // Mac's page: its menu is the field's, a pin chosen on it shows on the
 // card, and nothing of it reaches what the walkthrough sets up.
 func TestTrialCardTakesTheFieldsMenus(t *testing.T) {
+	t.Parallel()
 	w := newWalkthrough(t, true, true)
 	w.at = pageMac
 	w.tester.Frame()
@@ -240,6 +461,7 @@ func TestTrialCardTakesTheFieldsMenus(t *testing.T) {
 // says so, makes nothing, opens it as it is once it is found, where it
 // was or elsewhere, and begins anew only when asked.
 func TestLostNotebook(t *testing.T) {
+	t.Parallel()
 	gone := filepath.Join(t.TempDir(), "Notes")
 	w := newWalkthrough(t, true, true)
 	w.Lost(Lost{Root: gone})
@@ -290,6 +512,7 @@ func TestLostNotebook(t *testing.T) {
 
 // TestLostNotebookThatWouldNotOpen says why, and looks again.
 func TestLostNotebookThatWouldNotOpen(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(t.TempDir(), "Notes")
 	w := newWalkthrough(t, false, true)
 	w.Lost(Lost{Root: root, Reason: "database disk image is malformed"})
@@ -307,6 +530,7 @@ func TestLostNotebookThatWouldNotOpen(t *testing.T) {
 }
 
 func TestLostNotebookOffersRestoreBackupAndGuardsFinish(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(t.TempDir(), "Notes")
 	w := newWalkthrough(t, false, true)
 	var restoreCalls int
@@ -378,6 +602,7 @@ func TestLostNotebookOffersRestoreBackupAndGuardsFinish(t *testing.T) {
 }
 
 func TestNotebookAndLostFolderBoundsStayWithinCard(t *testing.T) {
+	t.Parallel()
 	longRoot := filepath.Join(t.TempDir(), "VeryLongUnbrokenNotebookFolderNameForBoundsTesting")
 	w := newWalkthrough(t, true, true)
 	w.root = longRoot
@@ -418,5 +643,111 @@ func TestNotebookAndLostFolderBoundsStayWithinCard(t *testing.T) {
 	// Lost column is centered with width 560 inside 1200px viewport: [320, 880].
 	if beginBtn.X+beginBtn.W > lookBtn.X+lostMeasure+1 {
 		t.Fatalf("lost buttons overflow 560px column: look=%+v begin=%+v", lookBtn, beginBtn)
+	}
+}
+
+func TestWindowsPathAndReturnKeyLabels(t *testing.T) {
+	t.Parallel()
+	if got := returnKeyFor("darwin").Cap; got != "↩" {
+		t.Fatalf("darwin returnKey cap = %q, want ↩", got)
+	}
+	if got := returnKeyFor("windows").Cap; got != locales.KeyEnter() {
+		t.Fatalf("windows returnKey cap = %q, want %q", got, locales.KeyEnter())
+	}
+	winPath := `C:\Users\admini\Documents\Incipit`
+	if got := shortPathFor(winPath, `C:\Users\admini`, "windows"); got != winPath {
+		t.Fatalf("windows shortPathFor = %q, want %q", got, winPath)
+	}
+	if got := shortPathFor("/Users/alice/Documents/Incipit", "/Users/alice", "darwin"); got != "~/Documents/Incipit" {
+		t.Fatalf("darwin shortPathFor = %q, want ~/Documents/Incipit", got)
+	}
+	if got := escapeKeyFor("darwin").Cap; got != "⎋" {
+		t.Fatalf("darwin escapeKey cap = %q, want ⎋", got)
+	}
+	if got := escapeKeyFor("windows").Cap; got != locales.KeyEsc() {
+		t.Fatalf("windows escapeKey cap = %q, want %q", got, locales.KeyEsc())
+	}
+}
+
+func TestHoldsCachedAcrossFrames(t *testing.T) {
+	t.Parallel()
+	root1 := filepath.Join(t.TempDir(), "N1")
+	root2 := filepath.Join(t.TempDir(), "N2")
+	calls := map[string]int{}
+	s := New(root1, Platform{Mac: false}, Host{
+		Holds: func(r string) bool {
+			calls[r]++
+			return r == root2
+		},
+	})
+	ot := newOnboardingTester(t, s.View, true)
+	s.at = pageNotebook
+	ot.Frame()
+	ot.Frame()
+	ot.Frame()
+	if calls[root1] != 1 {
+		t.Fatalf("Holds(%q) called %d times across 3 frames, want 1", root1, calls[root1])
+	}
+	s.chooseRoot(root2)
+	ot.Frame()
+	ot.Frame()
+	if calls[root2] != 1 {
+		t.Fatalf("Holds(%q) called %d times after root change, want 1", root2, calls[root2])
+	}
+}
+
+func TestCompactWindowKeepsFooterVisible(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "Incipit")
+	s := New(root, Platform{Mac: true}, Host{
+		Holds: func(string) bool { return false },
+	})
+	rev := ui.NewState[uint64](0)
+	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		_ = rev.Get(c)
+		s.View(c)
+	}, uitest.TestViewOptions{
+		Width:   860,
+		Height:  620,
+		Scale:   1,
+		Backend: "noop",
+	})
+	if err != nil {
+		t.Fatalf("uitest.NewTestView: %v", err)
+	}
+	defer tv.Close()
+	tv.SetAccessibility(true)
+	still := true
+	on := true
+	tv.OverrideEnv(uitest.EnvOverride{Focused: &on, Active: &on, ReduceMotion: &still})
+	ot := &onboardingTester{tv: tv, rev: rev}
+
+	ot.Frame()
+	begin, ok := ot.Find(locales.OnboardingBegin())
+	if !ok || begin.Y < 0 || begin.Y+begin.H > 620 {
+		t.Fatalf("welcome Begin button clipped at 860x620: %+v (ok=%v)", begin, ok)
+	}
+
+	steps := []struct {
+		p          page
+		nextLabel  string
+	}{
+		{pageNotebook, locales.OnboardingContinue()},
+		{pageWriting, locales.OnboardingContinue()},
+		{pageLook, locales.OnboardingContinue()},
+		{pageMac, locales.OnboardingContinue()},
+		{pageDone, locales.OnboardingStart()},
+	}
+	for _, st := range steps {
+		s.at = st.p
+		ot.Frame()
+		back, okBack := ot.Find(locales.Back())
+		next, okNext := ot.Find(st.nextLabel)
+		if !okBack || back.Y < 0 || back.Y+back.H > 620 {
+			t.Fatalf("page %s Back button clipped at 860x620: %+v (ok=%v)", st.p.name(), back, okBack)
+		}
+		if !okNext || next.Y < 0 || next.Y+next.H > 620 {
+			t.Fatalf("page %s %q button clipped at 860x620: %+v (ok=%v)", st.p.name(), st.nextLabel, next, okNext)
+		}
 	}
 }

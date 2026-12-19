@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	// The formats a picture may come in, as MyGo draws them.
+	// The formats a picture may come in, as Etch draws them.
 	_ "image/gif"
 	_ "image/jpeg"
 

@@ -9,7 +9,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/present"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
 )
 
 // Kind draws a table: its cells in a grid.
@@ -54,12 +54,12 @@ func (Kind) Lay(lc Layouter, u *Unit, p *present.Presentation, comp *policy.Comp
 			continue
 		}
 		t.cells[i] = cc
-		_, wide := lc.LayCell(i, s, p, comp, th, m, ui.TextShape{}, false, false)
-		_, narrow := lc.LayCell(i, s, p, comp, th, m, ui.TextShape{Width: 1, NoBreakWords: true}, false, false)
+		_, wide := lc.LayCell(i, s, p, comp, th, m, TextShape{}, false, false)
+		_, narrow := lc.LayCell(i, s, p, comp, th, m, TextShape{Width: 1, NoBreakWords: true}, false, false)
 		// A line asks at most the room the table may show in, in whole
 		// DIPs, so set at what it asks it keeps to its line.
-		natural[cc.Column] = max(natural[cc.Column], min(ceil(longestLine(wide.Layout))+2*padX, width+2*m.Reach))
-		least[cc.Column] = max(least[cc.Column], min(ceil(longestLine(narrow.Layout))+2*padX, width))
+		natural[cc.Column] = max(natural[cc.Column], min(ceil(longestLine(wide.Lines))+2*padX, width+2*m.Reach))
+		least[cc.Column] = max(least[cc.Column], min(ceil(longestLine(narrow.Lines))+2*padX, width))
 	}
 	// Room between two columns, an area's or a carry's, is taken from the
 	// others; each column as far as it has come in.
@@ -69,7 +69,7 @@ func (Kind) Lay(lc Layouter, u *Unit, p *present.Presentation, comp *policy.Comp
 	}
 	apart := float32(0)
 	for c := range columns + 1 {
-		apart += tin.apartAt(false, c)
+		apart += tin.ApartAt(false, c)
 		for _, g := range tin.lines.goneAfter(1, c-1) {
 			apart += g.room
 		}
@@ -85,21 +85,21 @@ func (Kind) Lay(lc Layouter, u *Unit, p *present.Presentation, comp *policy.Comp
 	grid := float32(0)
 	for c := range columns + 1 {
 		for _, g := range tin.lines.goneAfter(1, c-1) {
-			t.gone[1] = append(t.gone[1], goneRoom{room: ui.Rect{X: grid, W: g.room}, kept: g.kept, alpha: g.alpha})
+			t.gone[1] = append(t.gone[1], goneRoom{room: text.Rect{X: grid, W: g.room}, kept: g.kept, alpha: g.alpha})
 			grid += g.room
 		}
 		for k, a := range tin.apart {
 			if !a.rows && a.at == c && a.room > 0 {
-				t.apart[k] = ui.Rect{X: grid, W: a.room}
+				t.apart[k] = text.Rect{X: grid, W: a.room}
 				grid += a.room
 			}
 		}
 		if c == tin.column && columnRoom > 0 {
-			t.columnGap = ui.Rect{X: grid, W: columnRoom}
+			t.columnGap = text.Rect{X: grid, W: columnRoom}
 			grid += columnRoom
 		}
 		if c < columns {
-			t.columns = append(t.columns, grid+tin.lines.offsetOf(1, c))
+			t.columns = append(t.columns, grid+tin.lines.OffsetOf(1, c))
 			grid += t.widths[c]
 		}
 	}
@@ -110,20 +110,20 @@ func (Kind) Lay(lc Layouter, u *Unit, p *present.Presentation, comp *policy.Comp
 	for i, s := range p.Surfaces {
 		cc := t.cells[i]
 		if cc.Row < 0 {
-			sl, _ := lc.LayCell(i, s, p, comp, th, m, ui.TextShape{Width: width}, true, s.Card && s.Open)
+			sl, _ := lc.LayCell(i, s, p, comp, th, m, TextShape{Width: width}, true, s.Card && s.Open)
 			u.Surfaces = append(u.Surfaces, sl)
 			continue
 		}
-		align := ui.Start
+		align := text.Start
 		if cc.Column < len(shape.Columns) {
 			switch shape.Columns[cc.Column].Align {
 			case profile.AlignCenter:
-				align = ui.Center
+				align = text.Center
 			case profile.AlignEnd:
-				align = ui.End
+				align = text.End
 			}
 		}
-		sl, _ := lc.LayCell(i, s, p, comp, th, m, ui.TextShape{Width: max(1, t.widths[cc.Column]-2*padX), Align: align}, true, true)
+		sl, _ := lc.LayCell(i, s, p, comp, th, m, TextShape{Width: max(1, t.widths[cc.Column]-2*padX), Align: align}, true, true)
 		// A cell shows always: the grid is its room, held or not.
 		t.heights[cc.Row] = max(t.heights[cc.Row], sl.H+2*padY)
 		u.Surfaces = append(u.Surfaces, sl)
@@ -134,24 +134,24 @@ func (Kind) Lay(lc Layouter, u *Unit, p *present.Presentation, comp *policy.Comp
 	y := float32(0)
 	for r := range rows + 1 {
 		for _, g := range tin.lines.goneAfter(0, r-1) {
-			t.gone[0] = append(t.gone[0], goneRoom{room: ui.Rect{X: t.left, Y: y, W: shows, H: g.room}, kept: g.kept, alpha: g.alpha})
+			t.gone[0] = append(t.gone[0], goneRoom{room: text.Rect{X: t.left, Y: y, W: shows, H: g.room}, kept: g.kept, alpha: g.alpha})
 			y += g.room
 		}
 		for k, a := range tin.apart {
 			if a.rows && a.at == r && a.room > 0 {
-				t.apart[k] = ui.Rect{X: t.left, Y: y, W: shows, H: a.room}
+				t.apart[k] = text.Rect{X: t.left, Y: y, W: shows, H: a.room}
 				y += a.room
 			}
 		}
 		if r == tin.row && r > 0 && r < rows && tin.rowRoom > 0 {
-			t.rowGap = ui.Rect{X: t.left, Y: y, W: shows, H: tin.rowRoom}
+			t.rowGap = text.Rect{X: t.left, Y: y, W: shows, H: tin.rowRoom}
 			y += tin.rowRoom
 		}
 		if r < rows {
-			if e, ok := tin.lines.extentOf(0, r); ok {
+			if e, ok := tin.lines.ExtentOf(0, r); ok {
 				t.heights[r] = e
 			}
-			t.rows[r] = y + tin.lines.offsetOf(0, r)
+			t.rows[r] = y + tin.lines.OffsetOf(0, r)
 			y += t.heights[r]
 		}
 	}
@@ -187,17 +187,17 @@ func (Kind) Lay(lc Layouter, u *Unit, p *present.Presentation, comp *policy.Comp
 	}
 	u.Table = t
 	u.H = y
-	u.Box = ui.Rect{X: t.left, W: shows, H: y}
+	u.Box = text.Rect{X: t.left, W: shows, H: y}
 	if tin.below > 0 {
 		// Under the table, the room of an area that makes a row.
-		t.below = ui.Rect{X: t.left, Y: y, W: shows, H: tin.below}
+		t.below = text.Rect{X: t.left, Y: y, W: shows, H: tin.below}
 		u.H += tin.below
 	}
 	return true
 }
 
 // across is a room across the grid as it is scrolled.
-func (t *Layout) across(r ui.Rect) ui.Rect {
+func (t *Layout) across(r text.Rect) text.Rect {
 	r.X -= t.scroll
 	return r
 }
@@ -205,7 +205,7 @@ func (t *Layout) across(r ui.Rect) ui.Rect {
 // parts are the frames the grid is drawn in, in the unit: its box, parted
 // by each room open enough within it. A line that left closes within the
 // frame, so the frame and its controls close with it.
-func (t *Layout) parts(box ui.Rect) []ui.Rect {
+func (t *Layout) Parts(box text.Rect) []text.Rect {
 	var downs, acrosses [][2]float32
 	if g := t.rowGap; g.H > 0 {
 		downs = append(downs, [2]float32{g.Y, g.H})
@@ -222,10 +222,10 @@ func (t *Layout) parts(box ui.Rect) []ui.Rect {
 			acrosses = append(acrosses, [2]float32{r.X, r.W})
 		}
 	}
-	var parts []ui.Rect
+	var parts []text.Rect
 	for _, ys := range tableSpans(box.Y, box.H, downs) {
 		for _, xs := range tableSpans(box.X, box.W, acrosses) {
-			parts = append(parts, ui.Rect{X: xs[0], Y: ys[0], W: xs[1] - xs[0], H: ys[1] - ys[0]})
+			parts = append(parts, text.Rect{X: xs[0], Y: ys[0], W: xs[1] - xs[0], H: ys[1] - ys[0]})
 		}
 	}
 	return parts
@@ -262,10 +262,10 @@ func tableSpans(start, size float32, gaps [][2]float32) [][2]float32 {
 func ceil(v float32) float32 { return float32(math.Ceil(float64(v))) }
 
 // longestLine is how wide a layout's longest line is.
-func longestLine(l *ui.TextLayout) float32 {
+func longestLine(lines []text.Line) float32 {
 	w := float32(0)
-	for _, line := range l.Lines() {
-		w = max(w, line.Rect.W)
+	for _, line := range lines {
+		w = max(w, line.Width)
 	}
 	return w
 }
@@ -345,7 +345,7 @@ func columnWidths(shape []profile.Column, width, reach float32, natural, least [
 	return widths
 }
 
-// fitColumns narrows columns alike to fit width, on whole DIPs.
+// fitColumns narrows widths together where their sum still passes width.
 func fitColumns(widths []float32, width float32) {
 	sum := float32(0)
 	for _, w := range widths {

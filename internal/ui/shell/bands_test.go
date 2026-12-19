@@ -10,6 +10,7 @@ import (
 
 // A search's bands cut where the match falls away most, not at counts.
 func TestRelevanceCutsWhereTheMatchFallsAway(t *testing.T) {
+	t.Parallel()
 	var of []facts
 	for _, score := range []float64{10, 9.5, 9, 4, 3.8, 1, 0.9} {
 		of = append(of, facts{score: score})
@@ -28,6 +29,7 @@ func TestRelevanceCutsWhereTheMatchFallsAway(t *testing.T) {
 // Activity is what was written lately, the bands nothing stands in left
 // out; tags stand the most found nearest, the untagged furthest.
 func TestBandsAreNamedForWhatStandsInThem(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
 	of := []facts{{updated: now.Add(-time.Hour)}, {updated: now.AddDate(-1, 0, 0)}}
 	bands, names := lensBands("activity", of, false, now)
@@ -44,6 +46,7 @@ func TestBandsAreNamedForWhatStandsInThem(t *testing.T) {
 // Unchosen, the field has no bands and stands as it did; $bands chosen
 // stands it in named rings, offered in the field and in the list alike.
 func TestBandsAreChosen(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	settle(tester)
 	if f := state.results(time.Now()); f.bands != nil {
@@ -69,6 +72,7 @@ func TestBandsAreChosen(t *testing.T) {
 
 // A sort and bands each choose a view: one taken puts the other away.
 func TestASortAndBandsPutEachOtherAway(t *testing.T) {
+	t.Parallel()
 	conds, _ := put([]string{"$sort:title"}, query.Condition{Key: mustKey("bands"), Value: "tag"})
 	if !slices.Equal(conds, []string{"$bands:tag"}) {
 		t.Fatalf("Bands taken should put the sort away: %v.", conds)

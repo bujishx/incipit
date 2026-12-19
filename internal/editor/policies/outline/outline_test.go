@@ -37,6 +37,7 @@ func testPage() (*doc.Node, []Heading) {
 }
 
 func TestHeadingsOfCollectsDocumentOrderAndSkipsEmpty(t *testing.T) {
+	t.Parallel()
 	root, want := testPage()
 	if got := HeadingsOf(root); !slices.Equal(got, want) {
 		t.Fatalf("headings = %+v, want %+v", got, want)
@@ -44,6 +45,7 @@ func TestHeadingsOfCollectsDocumentOrderAndSkipsEmpty(t *testing.T) {
 }
 
 func TestThePolicySummaryMatchesADirectWalk(t *testing.T) {
+	t.Parallel()
 	prog, err := policy.Compile(policy.Manifest{Profile: profile.Profile, Enabled: []*policy.Policy{core.Policy, Policy}, Strict: true}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -51,10 +53,11 @@ func TestThePolicySummaryMatchesADirectWalk(t *testing.T) {
 	_ = prog
 	store := policy.NewStore()
 	root, want := testPage()
-	if Summary == nil {
+	s := summary.Load()
+	if s == nil {
 		t.Fatal("the policy did not declare its page summary")
 	}
-	if got := policy.SummaryOf(store, Summary, root); !slices.Equal(got, want) {
+	if got := policy.SummaryOf(store, s, root); !slices.Equal(got, want) {
 		t.Fatalf("summary = %+v, want %+v", got, want)
 	}
 	if got := Page(store, root); !slices.Equal(got, want) {

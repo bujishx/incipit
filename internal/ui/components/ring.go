@@ -1,43 +1,54 @@
 package components
 
-import "github.com/egoist/mygo/ui"
+import (
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
+)
 
 // ProgressRing is a ring size across that fills clockwise from the top as
-// far as done says, from 0 to 1: its track in track, what is done in ink,
-// each width wide, told to the screen reader as label. Full, it holds a
-// check in ink, so done reads as done and not as nearly. It takes no press
-// of its own, which goes to what holds it, but the pointer rests on it,
-// for a hint to tell what it counts.
-func ProgressRing(c *ui.Context, key string, size, width, done float32, track, ink ui.Color, label string) ui.Element {
+// far as done says, from 0 to 1.
+func ProgressRing(c *ui.Ctx, key string, size, width, done float32, track, ink ui.Color, label string) ui.Handle {
 	done = max(0, min(done, 1))
-	return ui.Box(c.Key(key)).Size(size, size).Shrink(0).Role(ui.RoleImage).Label(label).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			cx, cy, rad := r.X+r.W/2, r.Y+r.H/2, (min(r.W, r.H)-width)/2
-			var ring ui.Path
-			p.StrokePath(topCircle(&ring, cx, cy, rad), width, track)
-			if done > 0 {
-				var arc ui.Path
-				p.StrokePath(topCircle(&arc, cx, cy, rad).Cap(ui.RoundCap).Trim(0, done), width, ink)
-			}
-			if done >= 1 {
-				var check ui.Path
-				in := rad - width
-				check.MoveTo(cx-in*0.55, cy+in*0.02)
-				check.LineTo(cx-in*0.12, cy+in*0.45)
-				check.LineTo(cx+in*0.6, cy-in*0.4)
-				p.StrokePath(&check, width*0.85, ink)
-			}
-		})
+	var out ui.Handle
+	ui.Key(c, key, func() {
+		out = ui.Box(c).Size(ui.Px(size), ui.Px(size)).Shrink(0).
+			Access(ui.Access{Role: input.RoleImage, Label: label}).
+			Draw(func(cv *ui.Canvas, r geom.RectF) {
+				cx := float32(r.X + r.W/2)
+				cy := float32(r.Y + r.H/2)
+				rad := (float32(min(r.W, r.H)) - width) / 2
+				var ring svg.PathBuilder
+				topCircle(&ring, cx, cy, rad)
+				strokeStyled(cv, ring.Commands(), svg.StrokeStyle{Width: width}, track)
+				if done > 0 {
+					var arc svg.PathBuilder
+					topCircle(&arc, cx, cy, rad)
+					strokeStyled(cv, trimPath(arc.Commands(), done), svg.StrokeStyle{
+						Width: width,
+						Cap:   svg.CapRound,
+						Join:  svg.JoinRound,
+					}, ink)
+				}
+				if done >= 1 {
+					var check svg.PathBuilder
+					in := rad - width
+					check.MoveTo(cx-in*0.55, cy+in*0.02)
+					check.LineTo(cx-in*0.12, cy+in*0.45)
+					check.LineTo(cx+in*0.6, cy-in*0.4)
+					strokeStyled(cv, check.Commands(), svg.StrokeStyle{Width: width * 0.85}, ink)
+				}
+			})
+	})
+	return out
 }
 
-// topCircle adds to path a circle that starts at its top and goes
-// clockwise, as a ring fills.
-func topCircle(path *ui.Path, cx, cy, r float32) *ui.Path {
+func topCircle(path *svg.PathBuilder, cx, cy, r float32) {
 	const k = 0.5522847498
 	path.MoveTo(cx, cy-r)
-	path.CubeTo(cx+r*k, cy-r, cx+r, cy-r*k, cx+r, cy)
-	path.CubeTo(cx+r, cy+r*k, cx+r*k, cy+r, cx, cy+r)
-	path.CubeTo(cx-r*k, cy+r, cx-r, cy+r*k, cx-r, cy)
-	path.CubeTo(cx-r, cy-r*k, cx-r*k, cy-r, cx, cy-r)
-	return path
+	path.CubicTo(cx+r*k, cy-r, cx+r, cy-r*k, cx+r, cy)
+	path.CubicTo(cx+r, cy+r*k, cx+r*k, cy+r, cx, cy+r)
+	path.CubicTo(cx-r*k, cy+r, cx-r, cy+r*k, cx-r, cy)
+	path.CubicTo(cx-r, cy-r*k, cx-r*k, cy-r, cx, cy-r)
 }

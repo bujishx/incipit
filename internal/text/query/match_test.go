@@ -17,6 +17,7 @@ func marked(text string, spans []Span) string {
 }
 
 func TestTheMatcherPlacesWhatTheIndexFinds(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ query, text, want string }{
 		{"budget ", "Budget planning: the budget.", "[Budget] planning: the [budget]."},
 		{"cafe ", "at the Café", "at the [Café]"},
@@ -38,6 +39,7 @@ func TestTheMatcherPlacesWhatTheIndexFinds(t *testing.T) {
 }
 
 func TestACloseMatcherTakesTyposOnlyWhenTold(t *testing.T) {
+	t.Parallel()
 	q := Parse("recieve ")
 	if len(NewMatcher(q, false).Find("receive it")) != 0 {
 		t.Fatal("a word as written takes no typos")
@@ -48,6 +50,7 @@ func TestACloseMatcherTakesTyposOnlyWhenTold(t *testing.T) {
 }
 
 func TestASnippetShowsTheTextAroundItsFirstMatch(t *testing.T) {
+	t.Parallel()
 	text := strings.Repeat("filler words go here ", 10) + "the budget is set " + strings.Repeat("and more words follow ", 10)
 	m := NewMatcher(Parse("budget "), false)
 	snip, spans := Snippet(text, m.Find(text), 60)
@@ -61,6 +64,7 @@ func TestASnippetShowsTheTextAroundItsFirstMatch(t *testing.T) {
 }
 
 func TestASheetsFindKeepsCaseWordsAndKeysWhenAsked(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ query, text, want string }{
 		{"$sheet go", "Go and go, gone", "[Go] and [go], [gone]"},
 		{"$sheet $word go", "Go and go, gone", "[Go] and [go], gone"},

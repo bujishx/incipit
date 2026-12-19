@@ -8,6 +8,7 @@ import (
 )
 
 func TestTagsAreHashesStartingWords(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		text string
 		want []string

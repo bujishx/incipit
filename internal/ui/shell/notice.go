@@ -8,7 +8,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // Every change to the library is done once, as an entry on the field's
@@ -135,15 +136,15 @@ func (s *State) undoNotice() bool {
 // in the room to the field's edge w, its words giving way before its
 // Undo; otherwise, while something is selected, how much. It keeps how
 // far it is shown, for the stats to give way.
-func (s *State) noticeView(c *ui.Context, semantic theme.Theme, r stageRect, w, gap, k float32, animate bool) {
+func (s *State) noticeView(c *ui.Ctx, semantic theme.Theme, r stageRect, w, gap, k float32, animate bool) {
 	if n := s.field.notice; n != nil {
 		if n.at.IsZero() {
-			n.at = c.Now()
+			n.at = s.frameNow(c)
 		}
-		if left := noticeFor - c.Now().Sub(n.at); left <= 0 || n.query != s.wholeQuery() {
+		if left := noticeFor - s.frameNow(c).Sub(n.at); left <= 0 || n.query != s.wholeQuery() {
 			s.field.notice = nil
 		} else {
-			c.After(left)
+			c.WakeAfter(left)
 		}
 	}
 	n := s.field.notice
@@ -154,34 +155,38 @@ func (s *State) noticeView(c *ui.Context, semantic theme.Theme, r stageRect, w, 
 	case len(s.field.picked) > 0:
 		text = locales.Selected(objectsCount(len(s.pickedOf("group:")), len(s.pickedOf("sheet:")), locales.GroupsCount, locales.SheetsCount))
 	}
-	shown := map[bool]float32{true: 1}[text != ""]
-	row := ui.Row(c).Key("notice").Absolute().Top(0).Left(r.X+r.W+gap).Height(r.H).Translate(0, r.Y).
-		MaxWidth(max(0, w-(r.X+r.W+gap)-gap)).AlignItems(ui.Center).Gap(6 * k)
-	if animate {
-		shown = components.Follow(row, "shown", shown, components.MotionQuick)
-	}
+	shown := boolFloat(text != "")
+	row := ui.Row(c).Float().Pos(r.X+r.W+gap, 0).H(ui.Px(r.H)).TranslateY(r.Y).
+		MaxW(ui.Px(max(0, w-(r.X+r.W+gap)-gap))).Align(ui.AlignStart, ui.AlignCenter).Gap(6 * k)
+	shown = followHandle(c, row, "shown", shown, components.MotionQuick, animate)
 	s.field.told = shown
 	row.Opacity(shown * (1 - s.field.actingShown))
 	if text == "" {
-		row.IgnoreInput(true)
-		return
+		row.PassThrough()
+		if shown <= 0.001 || s.field.lastNotice == "" {
+			return
+		}
+	} else {
+		s.field.lastNotice = text
 	}
-	s.field.lastNotice = text
-	row.Children(func() {
-		components.CenteredLabel(c, s.field.lastNotice, theme.RowNote, semantic.Text.Muted).SingleLine().Shrink(1).MinWidth(0)
+	row.Body(func() {
+		components.CenteredLabel(c, s.field.lastNotice, theme.RowNote, semantic.Text.Muted).MaxLines(1).Shrink(1).MinW(ui.Px(0))
 		if n == nil {
 			return
 		}
 		h := 24 * k
-		btn := ui.ButtonBase(c.Key("undo")).Height(h).PaddingX(8 * k).Radius(h / 2).AlignItems(ui.Center).Shrink(0).
-			FocusRing(false).KeepFocus().Label(locales.Undo())
-		hover := components.HoverAmount(btn, btn.Hovered(), animate)
-		btn.Background(components.Blend(semantic.GhostElement.Background, semantic.GhostElement.Hover, hover))
-		if btn.Clicked() {
-			s.undoNotice()
-		}
-		btn.Children(func() {
-			components.CenteredLabel(c, locales.Undo(), theme.RowNote, semantic.Accent.Foreground).SingleLine()
+		btn := ui.Row(c).H(ui.Px(h)).PadXY(8*k, 0).Radius(h/2).Align(ui.AlignStart, ui.AlignCenter).Shrink(0).
+			Cursor(input.CursorPointer).
+			Access(ui.Access{
+				Role:    input.RoleButton,
+				Label:   locales.Undo(),
+				Actions: input.ActionPress,
+			}).
+			OnClick(func(*ui.InputEvent) { s.undoNotice() }).
+			Bg(semantic.GhostElement.Background).
+			Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
+		btn.Body(func() {
+			components.CenteredLabel(c, locales.Undo(), theme.RowNote, semantic.Accent.Foreground).MaxLines(1)
 		})
 	})
 }

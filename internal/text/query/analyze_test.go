@@ -15,6 +15,7 @@ func terms(ts []Token) string {
 }
 
 func TestWordsFoldCaseWidthAndMarks(t *testing.T) {
+	t.Parallel()
 	got := terms(Tokens("Café ＦＵＬＬ naïve RÉSUMÉ", Indexed))
 	if got != "cafe@1 full@2 naive@3 resume@4" {
 		t.Fatalf("tokens %q", got)
@@ -28,6 +29,7 @@ func TestWordsFoldCaseWidthAndMarks(t *testing.T) {
 }
 
 func TestARunIndexesItsCharactersPairsAndWords(t *testing.T) {
+	t.Parallel()
 	ts := Tokens("关系数据库 go", Indexed)
 	has := map[string]int{}
 	for _, tk := range ts {
@@ -51,6 +53,7 @@ func TestARunIndexesItsCharactersPairsAndWords(t *testing.T) {
 }
 
 func TestAQueriedRunIsItsPairsWithItsLastPlaceLeftOpen(t *testing.T) {
+	t.Parallel()
 	if got := terms(Tokens("数据库 go", Queried)); got != "数据@1 据库@2 go@4" {
 		t.Fatalf("queried %q", got)
 	}

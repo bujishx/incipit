@@ -5,7 +5,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/ui/motion"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // OverscrollStyle is one surface's edge behavior. Its rubber band reaches
@@ -66,6 +66,22 @@ func (s OverscrollStyle) Scroll(
 	position, delta, low, high, viewport, uiFontSize float32,
 	event ui.InputEvent,
 ) float32 {
+	return s.ScrollAt(wheel, elastic, position, delta, low, high, viewport, uiFontSize, event, motion.EventTime(event.Timestamp))
+}
+
+// ScrollAt is Scroll using an explicit wall/clock timestamp so tests and live
+// views share the same clock between input events and Step calls.
+func (s OverscrollStyle) ScrollAt(
+	wheel *motion.Wheel,
+	elastic *motion.Elastic,
+	position, delta, low, high, viewport, uiFontSize float32,
+	event ui.InputEvent,
+	now time.Time,
+) float32 {
+	evTime := now
+	if evTime.IsZero() {
+		evTime = motion.EventTime(event.Timestamp)
+	}
 	phase := motion.Phase(event.Precise, event.Momentum)
 	if phase == motion.Direct && event.DX == 0 && event.DY == 0 {
 		// An empty direct event: the fingers lifted.
@@ -73,12 +89,12 @@ func (s OverscrollStyle) Scroll(
 		return position
 	}
 	if phase == motion.Notch {
-		wheel.TurnAtEdge(delta, event.Time, elastic)
+		wheel.TurnAtEdge(delta, evTime, elastic)
 		return position
 	}
 	wheel.Cancel()
 	return motion.AxisScroll(elastic, delta, position, low, high,
-		phase, event.Time,
+		phase, evTime,
 		s.Limit(viewport, uiFontSize), s.profile(), motion.AxisPolicy{}).Position
 }
 
@@ -97,7 +113,7 @@ func (s OverscrollStyle) Step(
 func (s OverscrollStyle) Handle(
 	over *motion.Overscroll,
 	event ui.InputEvent,
-	state *ui.ScrollState,
+	state *motion.ScrollState,
 	axis motion.Axis,
 	viewport, uiFontSize float32,
 ) bool {
@@ -118,18 +134,22 @@ func (s OverscrollStyle) profile() motion.Profile {
 	}
 }
 
-// BindOverscroll gives a scroll container its edge physics. The handler only
-// takes input the container cannot use; everything else falls through to the
-// normal scroll path.
+// BindOverscroll gives a container its edge physics on pointer scroll events.
 func BindOverscroll(
-	scroll ui.Element,
-	state *ui.ScrollState,
+	scroll ui.Handle,
+	state *motion.ScrollState,
 	over *motion.Overscroll,
 	axis motion.Axis,
 	style OverscrollStyle,
 	viewport, uiFontSize float32,
-) ui.Element {
-	return scroll.HandleInput(func(event ui.InputEvent) bool {
-		return style.Handle(over, event, state, axis, viewport, uiFontSize)
+) ui.Handle {
+	return scroll.Input(ui.Input{
+		OnScroll: func(ev *ui.InputEvent) {
+			raw := *ev
+			raw.Kind = ui.EventPointerScroll
+			if style.Handle(over, raw, state, axis, viewport, uiFontSize) {
+				ev.PreventDefault()
+			}
+		},
 	})
 }

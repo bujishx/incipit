@@ -14,6 +14,7 @@ func holds(r doc.Reader, cond Cond, at doc.Pos) bool {
 }
 
 func TestCharClassClassifiesTheWholeGrapheme(t *testing.T) {
+	t.Parallel()
 	snap, ref := testPage(t, "éx")
 	at := doc.At(ref, len("é"))
 	if !holds(snap, PrevChar(vocab.ClassWord), at) || holds(snap, PrevChar(vocab.ClassCJK), at) {
@@ -25,6 +26,7 @@ func TestCharClassClassifiesTheWholeGrapheme(t *testing.T) {
 }
 
 func TestCharClassAtAnInlineNodeIsEmpty(t *testing.T) {
+	t.Parallel()
 	marks := doc.NewInterner()
 	empty := marks.Empty()
 	formula := doc.NewNodeWithID(3, profile.Formula, doc.Attrs{}, "", doc.InlineSlot(doc.TextItem("x", empty)))

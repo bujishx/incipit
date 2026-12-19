@@ -22,6 +22,7 @@ func twoItems(t *testing.T) *page {
 }
 
 func TestEnterInAnEmptyItemLeavesTheList(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- one")
 	p.do(vocab.Break{})
@@ -36,6 +37,7 @@ func TestEnterInAnEmptyItemLeavesTheList(t *testing.T) {
 // unlists the item, as deleting the range does, and breaks what is left:
 // the text the range ended in, a paragraph now.
 func TestEnterOverAnItemFromBeforeItsMarker(t *testing.T) {
+	t.Parallel()
 	p := twoItems(t)
 	item := p.e.Snapshot().Root().Slot(0).Child(0).Slot(0).Child(1).ID()
 	p.do(vocab.Place{Stop: doc.Caret{Pos: doc.Pos{Node: item}, Stop: doc.StopFirst}})
@@ -50,6 +52,7 @@ func TestEnterOverAnItemFromBeforeItsMarker(t *testing.T) {
 }
 
 func TestBackspaceAtAnItemsStartLeavesTheList(t *testing.T) {
+	t.Parallel()
 	p := twoItems(t)
 	for range 3 {
 		p.do(left)
@@ -61,6 +64,7 @@ func TestBackspaceAtAnItemsStartLeavesTheList(t *testing.T) {
 }
 
 func TestBackspaceBeforeAnItemsMarkerJoinsTheItemBefore(t *testing.T) {
+	t.Parallel()
 	p := twoItems(t)
 	for range 5 {
 		p.do(left)
@@ -71,6 +75,7 @@ func TestBackspaceBeforeAnItemsMarkerJoinsTheItemBefore(t *testing.T) {
 }
 
 func TestNestingStepsAnItemsLevel(t *testing.T) {
+	t.Parallel()
 	p := twoItems(t)
 	p.do(profile.Nest{Dir: vocab.Forward})
 	p.want("page(list(item(one|list(item(two|)))))")
@@ -86,6 +91,7 @@ func TestNestingStepsAnItemsLevel(t *testing.T) {
 }
 
 func TestOutdentKeepsTheItemsAfterInOrder(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- a")
 	for _, s := range []string{"b", "c"} {
@@ -112,6 +118,7 @@ func TestOutdentKeepsTheItemsAfterInOrder(t *testing.T) {
 }
 
 func TestSelectAllDeletesAListWhole(t *testing.T) {
+	t.Parallel()
 	p := twoItems(t)
 	p.selectPage()
 	p.do(backspace)
@@ -122,6 +129,7 @@ func TestSelectAllDeletesAListWhole(t *testing.T) {
 // Every item spells its marker, wherever the caret is: notation never
 // restyles as the caret moves.
 func TestEveryItemSpellsItsMarker(t *testing.T) {
+	t.Parallel()
 	p := twoItems(t)
 	units := p.e.Units(1)
 	ids := []doc.ID{units[0].ID, units[1].ID}
@@ -139,6 +147,7 @@ func TestEveryItemSpellsItsMarker(t *testing.T) {
 }
 
 func TestOrderedMarkersSpellTheirNumbers(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("3. a")
 	p.do(vocab.Break{})
@@ -150,6 +159,7 @@ func TestOrderedMarkersSpellTheirNumbers(t *testing.T) {
 // leaves it, splitting it where the block stood, one level at a time, as
 // an item leaves its list.
 func TestOutdentLeavesAQuote(t *testing.T) {
+	t.Parallel()
 	outdent := vocab.Command{ID: "lists.outdent"}
 	p := open(t)
 	p.typeText("> a")
@@ -181,6 +191,7 @@ func TestOutdentLeavesAQuote(t *testing.T) {
 // rest of the quote standing around them, as a kind pressed again makes
 // its blocks plain.
 func TestQuoteTogglesOffOneLevel(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a")
 	p.do(profile.WrapQuote{})
@@ -231,6 +242,7 @@ func guideFor(p *page, cmd vocab.CommandID) (present.Guide, bool) {
 }
 
 func TestListNestAndOutdentGuides(t *testing.T) {
+	t.Parallel()
 	p := twoItems(t)
 	// Second item can both nest (+1) and outdent (-1).
 	if g, ok := guideFor(p, "lists.nest"); !ok || g.Shift != 1 {
@@ -280,6 +292,7 @@ func TestListNestAndOutdentGuides(t *testing.T) {
 // Move Up and Move Down take the caret's item past its neighbour, the
 // caret going with it, and stay at either end of the list.
 func TestAnItemMovesUpAndDownItsList(t *testing.T) {
+	t.Parallel()
 	p := twoItems(t)
 	p.do(vocab.Command{ID: "blocks.moveUp"})
 	p.want("page(list(item(two|) item(one|)))")
@@ -297,6 +310,7 @@ func TestAnItemMovesUpAndDownItsList(t *testing.T) {
 
 // A paragraph moves among the page's blocks the same way.
 func TestAParagraphMovesPastTheBlockBefore(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("one")
 	p.do(vocab.Break{})
@@ -309,6 +323,7 @@ func TestAParagraphMovesPastTheBlockBefore(t *testing.T) {
 // ⌘Enter makes the caret's line a task, as typing "- [ ] " before it does,
 // and then completes it and reopens it.
 func TestTheTaskKeyMakesALineATask(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("plain")
 	p.do(vocab.Command{ID: "lists.toggleTask"})
@@ -329,6 +344,7 @@ func TestTheTaskKeyMakesALineATask(t *testing.T) {
 // Lines of text pasted into an item are items of its list, the first
 // joining the item's text, and the caret stands after the last.
 func TestLinesPastedIntoAnItemAreItsListsItems(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- one")
 	p.do(vocab.Paste{Text: "two\nthree"})
@@ -341,6 +357,7 @@ func TestLinesPastedIntoAnItemAreItsListsItems(t *testing.T) {
 // A paste ending a block leaves the caret after what was pasted, not
 // where it was before.
 func TestTheCaretStandsAfterLinesPastedAtABlocksEnd(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("ab")
 	p.do(vocab.Paste{Text: "one\ntwo"})
@@ -354,6 +371,7 @@ func TestTheCaretStandsAfterLinesPastedAtABlocksEnd(t *testing.T) {
 // marker stands, past a paragraph's start or after inline code, the same
 // spelling takes the line's width.
 func TestOrderedListMarkersKeepTheirWidth(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ typed, want string }{
 		{"1.二三三", "page(paragraph(1.二三三))"},
 		{"1)二三三", "page(paragraph(1)二三三))"},
@@ -375,6 +393,7 @@ func TestOrderedListMarkersKeepTheirWidth(t *testing.T) {
 // commits ". " after "1", make the block what the marker spells, as the
 // space typed alone does.
 func TestAMarkersSpaceWrittenAtOnceMakesItsBlock(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ before, commit, want string }{
 		{"1", ". ", "page(list(item(|)))"},
 		{"1", ". 二三", "page(list(item(二三|)))"},

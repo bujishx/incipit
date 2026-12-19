@@ -75,6 +75,7 @@ func (h *harness) want(text string) {
 }
 
 func TestTypedSymbolsBecomeTypographic(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.typeText("...")
 	h.want("…")
@@ -95,6 +96,7 @@ func TestTypedSymbolsBecomeTypographic(t *testing.T) {
 }
 
 func TestTypedApostrophesAndQuotePlacement(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.typeText("can't")
 	h.want("can’t")
@@ -105,6 +107,7 @@ func TestTypedApostrophesAndQuotePlacement(t *testing.T) {
 }
 
 func TestPunctuationSpacing(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.typeText("hello,world")
 	h.want("hello, world")
@@ -125,6 +128,7 @@ func TestPunctuationSpacing(t *testing.T) {
 
 // Spacing emits only the inserted space.
 func TestPunctuationSpacingEmitsMinimalChanges(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.typeText("hello,")
 	pub := h.do(vocab.Input{Intent: vocab.Type{Text: "w"}})
@@ -147,12 +151,14 @@ func TestPunctuationSpacingEmitsMinimalChanges(t *testing.T) {
 }
 
 func TestIMECommitRunsTheRewrite(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.do(vocab.Input{Intent: vocab.Type{Text: "..."}})
 	h.want("…")
 }
 
 func TestNonTypingOriginsDoNotRun(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, nil)
 	h.do(vocab.Input{Intent: vocab.Paste{Text: "can't -- ..."}})
 	h.want("can't -- ...")
@@ -163,12 +169,14 @@ func TestNonTypingOriginsDoNotRun(t *testing.T) {
 }
 
 func TestSymbolsOptionCanBeOff(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, policy.Values{"typography.symbols": false})
 	h.typeText("...")
 	h.want("...")
 }
 
 func TestCharactersTriggerIsTypingAndIMEOnly(t *testing.T) {
+	t.Parallel()
 	prog, err := policy.Compile(policy.Manifest{Profile: profile.Profile,
 		Enabled: []*policy.Policy{core.Policy, Policy},
 		Strict:  true,
@@ -194,6 +202,7 @@ func TestCharactersTriggerIsTypingAndIMEOnly(t *testing.T) {
 }
 
 func TestRewriteStaysInsideTheLineAroundInlineNodes(t *testing.T) {
+	t.Parallel()
 	marks := doc.NewInterner()
 	empty := marks.Empty()
 	formula := func(id doc.ID) *doc.Node {

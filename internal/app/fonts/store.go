@@ -11,8 +11,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+type fileGate struct {
+	sem  chan struct{}
+	refs int
+}
 
 // Store keeps downloaded faces in Dir, fetched from Hosts.
 type Store struct {
@@ -21,11 +27,23 @@ type Store struct {
 	// its own.
 	Hosts  []string
 	Client *http.Client
+
+	mu        sync.Mutex
+	fileGates map[string]*fileGate
+}
+
+func newHTTPClient(responseHeaderTimeout time.Duration) *http.Client {
+	if base, ok := http.DefaultTransport.(*http.Transport); ok {
+		tr := base.Clone()
+		tr.ResponseHeaderTimeout = responseHeaderTimeout
+		return &http.Client{Transport: tr}
+	}
+	return &http.Client{}
 }
 
 // NewStore is a store in dir, fetching from Google Fonts' hosts.
 func NewStore(dir string) *Store {
-	return &Store{Dir: dir, Hosts: Hosts, Client: http.DefaultClient}
+	return &Store{Dir: dir, Hosts: Hosts, Client: newHTTPClient(stall)}
 }
 
 // ErrMismatch is a file whose bytes are not the ones pinned.
@@ -80,12 +98,24 @@ func (s *Store) Install(ctx context.Context, f Face, progress func(done, total i
 			done += file.Size
 			continue
 		}
+		unlock, err := s.lockFile(ctx, file)
+		if err != nil {
+			return err
+		}
+		// Re-check after acquiring the per-file gate in case a concurrent
+		// Install finished this file first.
+		if info, err := os.Stat(s.path(file)); err == nil && info.Size() == file.Size {
+			unlock()
+			done += file.Size
+			continue
+		}
 		base := done
-		err := s.fetch(ctx, file, func(n int64) {
+		err = s.fetch(ctx, file, func(n int64) {
 			if progress != nil {
 				progress(base+n, total)
 			}
 		})
+		unlock()
 		if err != nil {
 			return err
 		}
@@ -109,6 +139,44 @@ var (
 
 // errStalled is a connection that gave nothing for stall.
 var errStalled = errors.New("fonts: the download stalled")
+
+func (s *Store) lockFile(ctx context.Context, file File) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	key := s.path(file)
+	s.mu.Lock()
+	if s.fileGates == nil {
+		s.fileGates = make(map[string]*fileGate)
+	}
+	g, ok := s.fileGates[key]
+	if !ok {
+		g = &fileGate{sem: make(chan struct{}, 1)}
+		s.fileGates[key] = g
+	}
+	g.refs++
+	s.mu.Unlock()
+
+	releaseRef := func() {
+		s.mu.Lock()
+		g.refs--
+		if g.refs == 0 {
+			delete(s.fileGates, key)
+		}
+		s.mu.Unlock()
+	}
+
+	select {
+	case g.sem <- struct{}{}:
+		return func() {
+			<-g.sem
+			releaseRef()
+		}, nil
+	case <-ctx.Done():
+		releaseRef()
+		return nil, ctx.Err()
+	}
+}
 
 // partial is where what has come of file is kept until it is whole.
 func (s *Store) partial(file File) string { return s.path(file) + ".part" }
@@ -150,7 +218,10 @@ func (s *Store) fetch(ctx context.Context, file File, progress func(int64)) erro
 	if err != nil {
 		return err
 	}
-	return os.Rename(s.partial(file), s.path(file))
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return replaceFile(s.partial(file), s.path(file))
 }
 
 // resume asks for what has not come of file yet and appends it, verifying
@@ -204,12 +275,19 @@ func (s *Store) download(ctx context.Context, host string, part *os.File, have i
 	if have > 0 {
 		req.Header.Set("Range", "bytes="+strconv.FormatInt(have, 10)+"-")
 	}
+	// A connection that gives nothing for stall is given up, to be asked
+	// for again; one that keeps giving may take as long as it needs.
+	watch := time.AfterFunc(stall, func() { cancel(errStalled) })
+	defer watch.Stop()
 	client := s.Client
 	if client == nil {
 		client = http.DefaultClient
 	}
 	resp, err := client.Do(req)
 	if err != nil {
+		if cause := context.Cause(ctx); errors.Is(cause, errStalled) {
+			return have, errStalled
+		}
 		return have, err
 	}
 	defer resp.Body.Close()
@@ -235,10 +313,7 @@ func (s *Store) download(ctx context.Context, host string, part *os.File, have i
 	if progress != nil {
 		progress(have)
 	}
-	// A connection that gives nothing for stall is given up, to be asked
-	// for again; one that keeps giving may take as long as it needs.
-	watch := time.AfterFunc(stall, func() { cancel(errStalled) })
-	defer watch.Stop()
+	watch.Reset(stall)
 	buf := make([]byte, 64<<10)
 	for have < file.Size {
 		n, rerr := resp.Body.Read(buf[:min(int64(len(buf)), file.Size-have)])

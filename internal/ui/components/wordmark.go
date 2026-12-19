@@ -2,18 +2,28 @@ package components
 
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // Wordmark is Incipit's name as the app sets it wherever it names
 // itself, size DIPs: the UI face, bold and drawn a little tight, in the
 // text's ink, its full stop in the accent's, the two on one baseline.
-// The field's horizon and the onboarding's cover show this one drawing.
-func Wordmark(c *ui.Context, key string, semantic theme.Theme, size float32) ui.Element {
-	return ui.Row(c).Key(key).AlignItems(ui.End).Children(func() {
-		ui.Text(c, "Incipit").Font(theme.UIFontFamily).FontSize(size).FontWeight(700).
-			LetterSpacing(-0.02 * size).TextColor(semantic.Text.Default).SingleLine()
-		ui.Text(c, ".").Font(theme.UIFontFamily).FontSize(size).FontWeight(700).
-			TextColor(semantic.Accent.Foreground).SingleLine()
+func Wordmark(c *ui.Ctx, key string, semantic theme.Theme, size float32) ui.Handle {
+	var out ui.Handle
+	ui.Key(c, key, func() {
+		out = ui.Row(c).Align(ui.AlignStart, ui.AlignEnd).Body(func() {
+			ui.Text(c, "Incipit", ui.TextStyle{
+				Family:        theme.UIFontFamily,
+				Size:          size,
+				Weight:        700,
+				LetterSpacing: -0.02 * size,
+			}).Fg(semantic.Text.Default).MaxLines(1)
+			ui.Text(c, ".", ui.TextStyle{
+				Family: theme.UIFontFamily,
+				Size:   size,
+				Weight: 700,
+			}).Fg(semantic.Accent.Foreground).MaxLines(1)
+		})
 	})
+	return out
 }

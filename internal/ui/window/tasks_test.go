@@ -4,14 +4,15 @@ import (
 	"testing"
 
 	"github.com/caelyreth/incipit/internal/ui/shell"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 // A task written in a sheet counts in its row and in its group's tree,
 // and ⌘↩ toggles it, the counts following.
 func TestTasksWrittenCountInTheSheetAndItsGroups(t *testing.T) {
+	t.Parallel()
 	app := openNotebookApp(t, t.TempDir())
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	for _, r := range "- [ ] swim" {
 		tester.Type(string(r))
 		tester.Frame()
@@ -31,7 +32,7 @@ func TestTasksWrittenCountInTheSheetAndItsGroups(t *testing.T) {
 	if got := app.Sheets(shell.Place{Kind: shell.PlaceAll})[0].Tasks; got != (shell.Tasks{Open: 1}) {
 		t.Fatalf("The sheet should count one open task: %+v.", got)
 	}
-	tester.Key(ui.Cmd, ui.KeyEnter)
+	tester.Key(cmdMod(), input.KeyEnter)
 	tester.Frame()
 	if got := inbox().Tasks; got != (shell.Tasks{Done: 1}) {
 		t.Fatalf("⌘↩ should complete it, the Inbox counting it done: %+v.", got)

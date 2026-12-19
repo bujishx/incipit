@@ -6,11 +6,14 @@ import (
 
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/app/themes"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 func TestThemeModeAndColorSchemePicker(t *testing.T) {
+	t.Parallel()
 	product := appsettings.DefaultState()
 	state := New()
 	state.Animate = false
@@ -35,7 +38,7 @@ func TestThemeModeAndColorSchemePicker(t *testing.T) {
 	}
 	sync()
 
-	tester := ui.NewTester(state.cards(appsettings.Appearance), 640, 1400)
+	tester := newTester(t, state.cards(appsettings.Appearance), 640, 1400)
 	tester.Frame()
 
 	// Both Dark and Light color scheme rows are always visible, showing Starfield and Daybreak by default.
@@ -85,6 +88,7 @@ func TestThemeModeAndColorSchemePicker(t *testing.T) {
 }
 
 func TestCustomThemesRowShowsLoadIssues(t *testing.T) {
+	t.Parallel()
 	state := New()
 	state.Animate = false
 	state.Data = appsettings.DefaultState().Data()
@@ -92,7 +96,7 @@ func TestCustomThemesRowShowsLoadIssues(t *testing.T) {
 	state.ThemeIssues = []themes.LoadIssue{
 		{Name: "broken.json", Err: errors.New("bad hex")},
 	}
-	tester := ui.NewTester(state.cards(appsettings.Appearance), 640, 1400)
+	tester := newTester(t, state.cards(appsettings.Appearance), 640, 1400)
 	tester.Frame()
 	if !tester.HasText(locales.ThemeLoadIssues(1)) {
 		t.Fatalf("missing load issue warning in %#v", tester.Texts())
@@ -100,6 +104,7 @@ func TestCustomThemesRowShowsLoadIssues(t *testing.T) {
 }
 
 func TestThemePickerSearchKeyboardAndNarrowLayout(t *testing.T) {
+	t.Parallel()
 	product := appsettings.DefaultState()
 	state := New()
 	state.Animate = false
@@ -119,12 +124,13 @@ func TestThemePickerSearchKeyboardAndNarrowLayout(t *testing.T) {
 
 	// Render the Interface card directly at a narrow width (360px) to verify wrapped custom theme controls stay inside bounds.
 	const cardWidth = float32(360)
-	tester := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(state.Theme.MyGoTheme())
+	tester := newTester(t, func(c *ui.Ctx) {
 		semantic := state.Theme.Semantic()
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			ui.Column(c).Width(cardWidth).Children(func() {
-				state.SectionView(c, semantic, appsettings.Appearance.Key()+"/"+interfaceKey, "")
+		theme.Provide(c, state.Theme, semantic, func() {
+			ui.Col(c).Fill().PadAll(16).Body(func() {
+				ui.Col(c).W(ui.Px(cardWidth)).Body(func() {
+					state.SectionView(c, semantic, appsettings.Appearance.Key()+"/"+interfaceKey, "")
+				})
 			})
 		})
 	}, 420, 1400)
@@ -137,7 +143,7 @@ func TestThemePickerSearchKeyboardAndNarrowLayout(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing %q in narrow layout", label)
 		}
-		if rect.X+rect.W > 16+cardWidth+1 {
+		if rect.X+rect.W > 16+float64(cardWidth)+1 {
 			t.Fatalf("%q overflowed narrow card: rect=%+v", label, rect)
 		}
 	}
@@ -152,9 +158,53 @@ func TestThemePickerSearchKeyboardAndNarrowLayout(t *testing.T) {
 	if !tester.HasText("Nord") || tester.HasText("Everforest Dark") {
 		t.Fatalf("search filter mismatch: %#v", tester.Texts())
 	}
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyEnter)
 	tester.Frame()
 	if product.Appearance.DarkTheme != "nord" {
 		t.Fatalf("Enter did not select Nord: DarkTheme=%q", product.Appearance.DarkTheme)
+	}
+}
+
+func TestThemePickerUpDownScrollsActiveItemIntoView(t *testing.T) {
+	t.Parallel()
+	product := appsettings.DefaultState()
+	state := New()
+	state.Animate = false
+	state.Themes = themes.Builtins()
+	for i := 0; i < 15; i++ {
+		e := state.Themes[0]
+		e.Spec.ID = "custom-dark-" + string(rune('a'+i))
+		e.Spec.Name = "Custom Dark " + string(rune('A'+i))
+		e.Builtin = false
+		state.Themes = append(state.Themes, e)
+	}
+	state.Data = product.Data()
+	state.Appearance = product.Appearance.Appearance
+
+	tester := newTester(t, state.cards(appsettings.Appearance), 640, 1400)
+	tester.Frame()
+
+	if err := tester.Click(locales.ThemeStarfield()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if state.themePicker.scroll == nil {
+		t.Fatal("themePicker.scroll not initialized")
+	}
+	// Navigate down past the 280px scroll viewport height; ScrollIntoView should scroll down.
+	for i := 0; i < 12; i++ {
+		tester.Key(0, input.KeyDown)
+		tester.Frame()
+	}
+	if _, sy := state.themePicker.scroll.Offset(); sy <= 0 {
+		t.Fatalf("expected theme picker scroll Y > 0 after KeyDown navigation (active=%d), got %v", state.themePicker.active, sy)
+	}
+	// Navigate up back to top; ScrollIntoView should scroll back up.
+	for i := 0; i < 12; i++ {
+		tester.Key(0, input.KeyUp)
+		tester.Frame()
+	}
+	if _, sy := state.themePicker.scroll.Offset(); sy != 0 {
+		t.Fatalf("expected theme picker scroll Y == 0 after KeyUp back to top (active=%d), got %v", state.themePicker.active, sy)
 	}
 }

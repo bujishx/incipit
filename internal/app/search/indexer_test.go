@@ -21,6 +21,7 @@ func entry(key int64, rev uint64, body string, reads *atomic.Int32) Entry {
 }
 
 func TestTheIndexerReadsOnlyWhatTheIndexLacks(t *testing.T) {
+	t.Parallel()
 	x, err := Memory()
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +64,7 @@ func TestTheIndexerReadsOnlyWhatTheIndexLacks(t *testing.T) {
 }
 
 func TestAPageThatCannotBeReadIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	x, _ := Memory()
 	defer x.Close()
 	var failures atomic.Int32
@@ -80,6 +82,7 @@ func TestAPageThatCannotBeReadIsTriedAgain(t *testing.T) {
 }
 
 func TestChangesSettleBeforeTheyAreRead(t *testing.T) {
+	t.Parallel()
 	x, _ := Memory()
 	defer x.Close()
 	ix, _ := NewIndexer(x, nil, nil)
@@ -95,6 +98,7 @@ func TestChangesSettleBeforeTheyAreRead(t *testing.T) {
 }
 
 func TestReadTakesAPagesTextsKindsAndSites(t *testing.T) {
+	t.Parallel()
 	text := func(s string, marks *doc.MarkSet) doc.Item { return doc.TextItem(s, marks) }
 	in := doc.NewInterner()
 	code := in.Intern([]doc.Mark{{Kind: profile.CodeMark}})
@@ -115,6 +119,7 @@ func TestReadTakesAPagesTextsKindsAndSites(t *testing.T) {
 }
 
 func TestDomainsAreTheSitesAddressesName(t *testing.T) {
+	t.Parallel()
 	got := Domains("at https://Example.com:8080/a, www.notes.org, ftp://files.net and mailto:x — not.this or a://b")
 	if !slices.Equal(got, []string{"example.com", "notes.org", "files.net"}) {
 		t.Fatalf("domains %v", got)
@@ -136,6 +141,7 @@ func (f *failingBatchBleve) Batch(b *bleve.Batch) error {
 }
 
 func TestIndexerRequeuesFailedPutAndDeleteUntilRetrySucceeds(t *testing.T) {
+	t.Parallel()
 	base, err := Memory()
 	if err != nil {
 		t.Fatal(err)

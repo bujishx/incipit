@@ -27,6 +27,7 @@ func (p *page) offered(surface vocab.Surface) (map[vocab.CommandID]engine.Offere
 // never the kinds blocks turn into, which a caret or a whole block is
 // offered, its own kind on.
 func TestOffersSuitWhatIsSelected(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("Tide pools. Shore birds.")
 	ref, _ := vocab.FirstTextSlot(p.e.Snapshot().Root())
@@ -61,6 +62,7 @@ func TestOffersSuitWhatIsSelected(t *testing.T) {
 // The items of a list selected are offered their list's kind, on; a
 // heading in a quote is both.
 func TestOffersNameTheKindsSelected(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- a")
 	p.do(vocab.Break{})
@@ -78,6 +80,7 @@ func TestOffersNameTheKindsSelected(t *testing.T) {
 // A table's menu offers what acts on whole rows where they are selected,
 // on whole columns where they are, and both in a cell.
 func TestTableOffersFollowTheLinesSelected(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	table := p.placeTable()
 	cell := cellAt(table, 0, 0)

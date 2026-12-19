@@ -15,6 +15,7 @@ import (
 // shows the same text composing as after the commit, and where the commit
 // would be kept out, as among a code fence's backticks, nothing is shown.
 func TestAPreeditStandsWhereItsCommitLands(t *testing.T) {
+	t.Parallel()
 	// Each page composes text of its script, which no spacing rewrite
 	// sets apart: "zq", or "字" among CJK.
 	pages := []struct {
@@ -104,6 +105,7 @@ func TestAPreeditStandsWhereItsCommitLands(t *testing.T) {
 // Composing over a code block's selected info string shows the preedit in
 // its place, and the commit takes it.
 func TestAPreeditReplacesASelectedInfoString(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	write(el, "```go")
 	typeText(el, "x")

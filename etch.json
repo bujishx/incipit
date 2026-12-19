@@ -1,19 +1,21 @@
 {
   "name": "Incipit",
   "slug": "incipit",
-  "identifier": "fm.elm.incipit",
+  "id": "fm.elm.incipit",
   "version": "1.0.0-alpha.15",
-  "icon": "assets/icon.png",
   "main": "./cmd/incipit",
   "out": "dist",
-  "i18n": {
-    "dir": "locales",
-    "source": "en"
-  },
   "copyright": "Copyright © 2026 Yu (Caelyreth)",
   "license": "AGPL-3.0-only",
+  "icon": "assets/icon.png",
+  "i18n": {
+    "dir": "locales",
+    "source": "en",
+    "lookup": true
+  },
   "macos": {
     "icon": "assets/profile.icon",
+    "minVersion": "13.0",
     "notarize": {
       "keychainProfile": "incipit-notarize"
     }

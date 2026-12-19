@@ -11,12 +11,13 @@ import (
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
+	"ekesti.dev/etch/sys/menu"
+	sysupdater "ekesti.dev/etch/sys/updater"
 )
 
 type stubUpdaterBackend struct {
 	mu       sync.Mutex
-	avail    mygo.UpdateAvailability
+	avail    sysupdater.Availability
 	channel  string
 	locale   string
 	rel      *appupdater.Release
@@ -24,7 +25,7 @@ type stubUpdaterBackend struct {
 	relaunch bool
 }
 
-func (b *stubUpdaterBackend) Availability() mygo.UpdateAvailability {
+func (b *stubUpdaterBackend) Availability() sysupdater.Availability {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.avail
@@ -47,7 +48,7 @@ func (b *stubUpdaterBackend) Locale() string {
 	defer b.mu.Unlock()
 	return b.locale
 }
-func (b *stubUpdaterBackend) CheckWith(ctx context.Context, opts mygo.CheckOptions) (*appupdater.Release, error) {
+func (b *stubUpdaterBackend) CheckWith(ctx context.Context, opts sysupdater.CheckOptions) (*appupdater.Release, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.err != nil {
@@ -68,15 +69,21 @@ func TestMenuCheckForUpdatesOpensUpdatesSettingsAndChecks(t *testing.T) {
 	}
 	defer app.Close()
 
-	menu := app.MainMenu()
-	appMenu := menu.Items()[0].Submenu
-	// Check for Updates sits right after About + Separator, before Settings.
-	if len(appMenu) < 5 || appMenu[0].Role != mygo.RoleAbout || appMenu[2].Label != locales.CommandCheckUpdates()+"…" {
-		t.Fatalf("unexpected AppMenu layout: %#v", appMenu)
+	// macOS: Check for Updates sits right after About + Separator, before Settings.
+	macMenu := app.mainMenuFor("darwin")
+	appMenu := macMenu.Items()[0].Submenu
+	if len(appMenu) < 5 || appMenu[0].Role != menu.RoleAbout || appMenu[2].Label != locales.CommandCheckUpdates()+"…" {
+		t.Fatalf("unexpected macOS AppMenu layout: %#v", appMenu)
+	}
+
+	// Non-macOS: Check for Updates sits in Help menu after Shortcuts.
+	linuxMenu := app.mainMenuFor("linux")
+	if item := linuxMenu.ItemByID(string(keymap.CheckUpdates)); item == nil || item.Label != locales.CommandCheckUpdates()+"…" {
+		t.Fatalf("missing Check for Updates in Linux Help menu: %#v", item)
 	}
 
 	b := &stubUpdaterBackend{
-		avail:   mygo.UpdateAvailable,
+		avail:   sysupdater.Available,
 		channel: appupdater.ChannelRelease,
 		locale:  "en",
 		rel: &appupdater.Release{
@@ -109,6 +116,7 @@ func TestMenuCheckForUpdatesOpensUpdatesSettingsAndChecks(t *testing.T) {
 	if q := app.Shell.FieldQuery(); !strings.Contains(q, appsettings.Updates.Key()) {
 		t.Fatalf("field query = %q, want %s", q, appsettings.Updates.Key())
 	}
+
 	snap := <-done
 	if snap.Available == nil || snap.Available.Version != "0.2.0" {
 		t.Fatalf("check result = %+v", snap)
@@ -126,13 +134,13 @@ func TestUpdaterNoticesRespectActiveViewAndTriggerActions(t *testing.T) {
 	defer app.Close()
 
 	b := &stubUpdaterBackend{
-		avail:   mygo.UpdateAvailable,
+		avail:   sysupdater.Available,
 		channel: appupdater.ChannelRelease,
 		locale:  "en",
 	}
 	svc := appupdater.New(appupdater.Config{Backend: b})
 	app.setUpdater(svc)
-	tester := noticeTester(app.Notices)
+	tester := noticeTester(t, app.Notices)
 
 	// While not viewing Updates, NoticeAvailable posts an interactive toast.
 	app.postUpdaterNotice(appupdater.NoticeAvailable, appupdater.Snapshot{
@@ -190,7 +198,7 @@ func TestPreviousInstallErrorPostsStickyNotice(t *testing.T) {
 	}
 	defer app.Close()
 
-	tester := noticeTester(app.Notices)
+	tester := noticeTester(t, app.Notices)
 	app.reportLastInstallError(errors.New("permission denied replacing bundle"))
 	tester.Frame()
 	if !tester.HasText(locales.UpdateInstallFailed()) {
@@ -201,5 +209,88 @@ func TestPreviousInstallErrorPostsStickyNotice(t *testing.T) {
 	}
 	if !app.Shell.InSettings() {
 		t.Fatal("clicking install failure notice action did not open Settings")
+	}
+}
+
+func TestUpdaterNoticesShowOnNonUpdatesSettingsSections(t *testing.T) {
+	app, err := OpenAppState(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+
+	tester := noticeTester(t, app.Notices)
+
+	// Top-level Settings overview must not suppress update toasts.
+	app.Shell.FindSettings("")
+	app.postUpdaterNotice(appupdater.NoticeReady, appupdater.Snapshot{
+		Status:    appupdater.StatusReady,
+		Available: &appupdater.Release{Version: "0.4.0"},
+	})
+	tester.Frame()
+	if !tester.HasText(locales.UpdatesReadyTitle("0.4.0")) {
+		t.Fatalf("expected Ready toast on Settings overview, got %v", tester.Texts())
+	}
+
+	// Non-Updates category ($settings $in:Appearance) must not suppress update toasts.
+	app.Notices.Dismiss(updateNoticeID)
+	tester.Frame()
+	app.Shell.FindSettings("")
+	app.Shell.SetFieldQuery("$settings $in:" + appsettings.Appearance.Key())
+	app.postUpdaterNotice(appupdater.NoticeCheckError, appupdater.Snapshot{
+		Status: appupdater.StatusError,
+		Err:    errors.New("network down"),
+	})
+	tester.Frame()
+	if !tester.HasText(locales.UpdatesCheckErrorTitle()) {
+		t.Fatalf("expected error toast on Appearance settings, got %v", tester.Texts())
+	}
+
+	// Actual Updates section suppresses redundant inline toast.
+	app.Notices.Dismiss(updateNoticeID)
+	tester.Frame()
+	app.openUpdates()
+	app.postUpdaterNotice(appupdater.NoticeUpToDate, appupdater.Snapshot{Status: appupdater.StatusUpToDate})
+	tester.Frame()
+	if tester.HasText(locales.UpdatesUpToDate()) {
+		t.Fatalf("unexpected UpToDate toast while viewing Updates section: %v", tester.Texts())
+	}
+}
+
+func TestUpdaterCallbackErrorsSurfaceNotices(t *testing.T) {
+	app, err := OpenAppState(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+
+	// Without a writable config directory, updater persistence/restart calls fail
+	// cleanly; verify the UI callbacks surface notices rather than swallowing errors.
+	b := &stubUpdaterBackend{avail: sysupdater.Available, channel: appupdater.ChannelRelease, locale: "en"}
+	svc := appupdater.New(appupdater.Config{Backend: b})
+	app.setUpdater(svc)
+
+	// UpdateSkip with no available release returns an error from SkipAvailable.
+	app.Settings.UpdateSkip()
+	notices := app.Notices.take()
+	if len(notices) == 0 || notices[0].notice.Kind != NoticeError {
+		t.Fatalf("expected error notice from failing UpdateSkip, got %+v", notices)
+	}
+
+	// UpdateRestart when no update is ready surfaces an error notice.
+	app.Settings.UpdateRestart()
+	notices = app.Notices.take()
+	if len(notices) == 0 || notices[0].notice.Kind != NoticeError {
+		t.Fatalf("expected error notice from failing UpdateRestart, got %+v", notices)
+	}
+
+	// Invalid channel surfaces an error notice and preserves the previous channel.
+	app.Settings.UpdateSetChannel("invalid-channel")
+	notices = app.Notices.take()
+	if len(notices) == 0 || notices[0].notice.Kind != NoticeError {
+		t.Fatalf("expected error notice from failing UpdateSetChannel, got %+v", notices)
+	}
+	if got := app.Settings.Updates.Channel; got != appupdater.ChannelRelease {
+		t.Fatalf("channel changed on failed SetChannel: got %q, want %q", got, appupdater.ChannelRelease)
 	}
 }

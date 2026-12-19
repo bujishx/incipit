@@ -6,7 +6,8 @@ import (
 	"testing"
 
 	"github.com/caelyreth/incipit/internal/app/storage"
-	"github.com/egoist/mygo"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/paths"
 )
 
 func TestNotebookBaseByPlatform(t *testing.T) {
@@ -14,8 +15,8 @@ func TestNotebookBaseByPlatform(t *testing.T) {
 	docs := filepath.Join(t.TempDir(), "docs")
 	t.Setenv(storage.HomeVariable, "")
 	t.Setenv("XDG_DATA_HOME", xdg)
-	mygo.App.SetPath(mygo.PathDocuments, docs)
-	t.Cleanup(func() { mygo.App.SetPath(mygo.PathDocuments, "") })
+	paths.Set(paths.Documents, docs)
+	t.Cleanup(func() { paths.Set(paths.Documents, "") })
 
 	base, err := notebookBase("linux")
 	if err != nil || base != xdg {
@@ -45,18 +46,52 @@ func TestAppFoldersOnLinux(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(t.TempDir(), "cache"))
 	config, _ := os.UserConfigDir()
 	cache, _ := os.UserCacheDir()
-	want := map[mygo.PathName]string{
-		mygo.PathUserData: filepath.Join(config, "incipit"),
-		mygo.PathLogs:     filepath.Join(config, "incipit", "logs"),
-		mygo.PathCache:    filepath.Join(cache, "incipit"),
+	want := map[paths.Name]string{
+		paths.UserData: filepath.Join(config, "incipit"),
+		paths.Logs:     filepath.Join(config, "incipit", "logs"),
+		paths.Cache:    filepath.Join(cache, "incipit"),
 	}
 	for name := range want {
-		t.Cleanup(func() { mygo.App.SetPath(name, "") })
+		t.Cleanup(func() { paths.Set(name, "") })
 	}
 	appFolders("linux")
 	for name, path := range want {
-		if got, _ := mygo.App.Path(name); got != path {
+		if got, _ := paths.Get(name); got != path {
 			t.Errorf("%s = %q, want %q", name, got, path)
 		}
+	}
+}
+
+func TestBeforeQuitSkipsPromptWhenSessionEnding(t *testing.T) {
+	t.Parallel()
+	flushed := 0
+	ev := &etch.QuitEvent{SessionEnding: true}
+	beforeQuit(ev, func() bool {
+		flushed++
+		return false
+	})
+	if flushed != 0 {
+		t.Fatalf("expected SessionEnding quit to skip interactive flush, called %d times", flushed)
+	}
+	if ev.DefaultPrevented() {
+		t.Fatal("expected SessionEnding quit not to be prevented")
+	}
+
+	evFail := &etch.QuitEvent{}
+	beforeQuit(evFail, func() bool {
+		flushed++
+		return false
+	})
+	if flushed != 1 || !evFail.DefaultPrevented() {
+		t.Fatalf("expected failed interactive flush to prevent quit (flushed=%d prevented=%v)", flushed, evFail.DefaultPrevented())
+	}
+
+	evOK := &etch.QuitEvent{}
+	beforeQuit(evOK, func() bool {
+		flushed++
+		return true
+	})
+	if flushed != 2 || evOK.DefaultPrevented() {
+		t.Fatalf("expected successful interactive flush to allow quit (flushed=%d prevented=%v)", flushed, evOK.DefaultPrevented())
 	}
 }

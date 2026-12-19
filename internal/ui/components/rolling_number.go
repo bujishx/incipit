@@ -3,8 +3,9 @@ package components
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/i18n"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/ui"
 )
 
 // RollingNumber animates integer changes by sliding old and new digits
@@ -22,12 +23,33 @@ type rollEntry struct {
 	mountDir float32 // +1 enters from below, -1 enters from above, 0 initial
 	exitDir  float32 // +1 exits upward (-lineH), -1 exits downward (+lineH)
 	active   bool
-	mounted  bool
+}
+
+func measureTextWidth(c *ui.Ctx, txt, features string, size float32) float32 {
+	var sys *text.System
+	if c != nil && c.TextSystem() != nil {
+		sys = c.TextSystem()
+	} else {
+		sys = text.Shared()
+	}
+	l := sys.Layout(text.Params{
+		Text: txt,
+		Style: text.Style{
+			Family:   theme.UIFontFamily,
+			Size:     size,
+			Features: features,
+		},
+		NoWrap: true,
+	})
+	if l == nil {
+		return 0
+	}
+	return l.Width
 }
 
 // View renders the current value with tabular numerals and returns the
 // animated width.
-func (n *RollingNumber) View(c *ui.Context, key string, value int, size, lineH float32, ink ui.Color, animate bool) float32 {
+func (n *RollingNumber) View(c *ui.Ctx, key string, value int, size, lineH float32, ink ui.Color, animate bool) float32 {
 	if !n.ready {
 		n.ready = true
 		n.current = value
@@ -59,103 +81,117 @@ func (n *RollingNumber) View(c *ui.Context, key string, value int, size, lineH f
 		}
 	}
 	if !animate && len(n.entries) > 1 {
-		n.entries = []rollEntry{{seq: n.seq, value: n.current, active: true, mounted: true}}
+		n.entries = []rollEntry{{seq: n.seq, value: n.current, active: true}}
 	}
-	targetW, _ := c.MeasureText(0, ui.Span{Text: Thousands(n.current), Font: theme.UIFontFamily, Size: size, Features: "tnum"})
+
+	targetW := measureTextWidth(c, Thousands(n.current), "tnum", size)
 	spring := Settle(MotionPanel)
-	box := ui.Box(c.Key(key)).Height(lineH).Shrink(0).Clip()
-	w := targetW
-	if animate {
-		w = box.AnimateTo("w", targetW, spring)
-	} else {
-		box.Jump("w", targetW)
-	}
-	w = max(0, w)
-	kept := n.entries[:0]
-	box.Width(w).Children(func() {
-		for i := range n.entries {
-			e := n.entries[i]
-			// Use NoWrap without SingleLine so clipped width animation
-			// reveals growing numbers smoothly without ellipsis truncation.
-			el := ui.Text(c.Key(e.seq), Thousands(e.value)).
-				Font(theme.UIFontFamily).FontSize(size).FixedLineHeight(lineH).
-				FontFeatures("tnum").TextColor(ink).NoWrap().
-				Absolute().Top(0).Left(0)
-			var y, a float32
-			if !animate {
-				e.mounted = true
-				y = 0
-				a = 1
-				el.Jump("y", 0)
-				el.Jump("a", 1)
-			} else {
-				if !e.mounted {
-					e.mounted = true
-					el.Jump("y", e.mountDir)
-					if e.mountDir == 0 {
-						el.Jump("a", 1)
-					} else {
-						el.Jump("a", 0)
-					}
-				}
+	var w float32
+	ui.Key(c, key, func() {
+		wSpec := spring
+		if !animate {
+			wSpec.Instant = true
+		}
+		w = ui.AnimateFloat(c, targetW, wSpec)
+		w = max(0, w)
+
+		pruneTick := ui.UseState(c, 0)
+		_ = pruneTick.Get(c)
+		inBuild := true
+		defer func() { inBuild = false }()
+
+		kept := n.entries[:0]
+		ui.Box(c).Size(ui.Px(w), ui.Px(lineH)).Shrink(0).Clip(ui.ClipRect).Body(func() {
+			for i := range n.entries {
+				e := n.entries[i]
 				yTarget := float32(0)
 				aTarget := float32(1)
 				if !e.active {
 					yTarget = -e.exitDir
 					aTarget = 0
 				}
-				y = el.AnimateTo("y", yTarget, spring)
-				a = el.AnimateTo("a", aTarget, spring)
+				initialY := e.mountDir
+				initialA := float32(1)
+				if e.mountDir != 0 {
+					initialA = 0
+				}
+				y := ui.Float{}.Add(c, yTarget)
+				a := ui.Float{}.Add(c, aTarget)
+				settled := false
+				ui.Key(c, e.seq, func() {
+					exitSettled := ui.Use(c, func() *bool { return new(bool) })
+					if animate {
+						y = ui.Spring(c, yTarget, spring, initialY)
+						a = ui.Spring(c, aTarget, spring, initialA)
+						e.mountDir = 0
+					}
+					if !e.active && animate {
+						ui.OnSettle(c, a, func() {
+							*exitSettled = true
+							if !inBuild {
+								pruneTick.Set(pruneTick.Peek() + 1)
+							}
+						})
+					}
+					settled = *exitSettled
+					ui.Text(c, Thousands(e.value), ui.TextStyle{
+						Family:     theme.UIFontFamily,
+						Size:       size,
+						LineHeight: lineH / max(size, 1),
+						Features:   "tnum",
+					}).NoWrap().Fg(ink).Pos(0, 0).BindTranslateY(ui.Lerp(c, 0, lineH, y)).BindOpacity(a)
+				})
+
+				if e.active || (animate && !settled) {
+					kept = append(kept, e)
+				}
 			}
-			el.Translate(0, y*lineH).Opacity(max(0, min(1, a)))
-			if e.active || (animate && !(el.Settled("y") && el.Settled("a"))) {
-				kept = append(kept, e)
-			}
-		}
+		})
+		n.entries = kept
 	})
-	n.entries = kept
 	return w
 }
 
 // AnimatedText renders a single-line label inside a spring-animated width
 // clip box and returns the current animated width.
-func AnimatedText(c *ui.Context, key, text string, size, lineH float32, ink ui.Color, animate bool) float32 {
-	targetW, _ := c.MeasureText(0, ui.Span{Text: text, Font: theme.UIFontFamily, Size: size})
-	box := ui.Box(c.Key(key)).Height(lineH).Shrink(0).Clip()
-	w := targetW
-	if animate {
-		w = box.AnimateTo("w", targetW, Settle(MotionPanel))
-	} else {
-		box.Jump("w", targetW)
-	}
-	w = max(0, w)
-	box.Width(w).Children(func() {
-		ui.Text(c, text).Font(theme.UIFontFamily).FontSize(size).FixedLineHeight(lineH).
-			TextColor(ink).NoWrap().Absolute().Top(0).Left(0)
+func AnimatedText(c *ui.Ctx, key, txt string, size, lineH float32, ink ui.Color, animate bool) float32 {
+	targetW := measureTextWidth(c, txt, "", size)
+	var w float32
+	ui.Key(c, key, func() {
+		wSpec := Settle(MotionPanel)
+		if !animate {
+			wSpec.Instant = true
+		}
+		w = ui.AnimateFloat(c, targetW, wSpec)
+		w = max(0, w)
+		ui.Box(c).Size(ui.Px(w), ui.Px(lineH)).Shrink(0).Clip(ui.ClipRect).Body(func() {
+			ui.Text(c, txt, ui.TextStyle{
+				Family:     theme.UIFontFamily,
+				Size:       size,
+				LineHeight: lineH / max(size, 1),
+			}).NoWrap().Fg(ink).Pos(0, 0)
+		})
 	})
 	return w
 }
 
-// Thousands writes n with its thousands grouped, as the language the app
-// shows groups them: 1,204.
+// Thousands writes n with locale-appropriate thousands grouping.
 func Thousands(n int) string {
-	return i18n.FormatNumber(i18n.Locale(), n, i18n.NumberOptions{})
+	return i18n.FormatInt(i18n.Locale(), int64(n))
 }
 
-// Bytes says a size as people read one, in the language the app shows:
-// bytes under a thousand, then kilobytes, then megabytes to a tenth, as
-// Finder counts them (a thousand to a kilobyte).
+// Bytes formats a byte count using Finder decimal units.
 func Bytes(n int64) string {
 	switch {
 	case n < 1000:
-		return locales.Bytes(i18n.FormatNumber(i18n.Locale(), n, i18n.NumberOptions{}))
+		return locales.Bytes(i18n.FormatInt(i18n.Locale(), n))
 	case n < 1_000_000:
-		return locales.Kilobytes(i18n.FormatNumber(i18n.Locale(), (n+500)/1000, i18n.NumberOptions{}))
+		return locales.Kilobytes(i18n.FormatInt(i18n.Locale(), (n+500)/1000))
 	}
 	return Megabytes(n)
 }
 
-// Megabytes says a size in megabytes, to a tenth: 29.6 MB.
+// Megabytes formats a byte count in megabytes to one decimal place.
 func Megabytes(n int64) string {
 	return locales.Megabytes(i18n.FormatNumber(i18n.Locale(), float64(n)/1e6,
 		i18n.NumberOptions{MinFractionDigits: 1, MaxFractionDigits: 1}))

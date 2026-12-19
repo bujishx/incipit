@@ -9,6 +9,7 @@ import (
 )
 
 func TestAnOpenerClosesItselfAndItsCloserIsSteppedOver(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a (b")
 	p.want("page(paragraph(a (b)))")
@@ -23,6 +24,7 @@ func TestAnOpenerClosesItselfAndItsCloserIsSteppedOver(t *testing.T) {
 }
 
 func TestQuotesPairButCloseAfterAWord(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText(`say "hi`)
 	p.want(`page(paragraph(say "hi"))`)
@@ -32,6 +34,7 @@ func TestQuotesPairButCloseAfterAWord(t *testing.T) {
 
 // A caret inside a pair or a marked run paints the whole scope.
 func TestPairsAndMarksPaintWhileTheCaretIsInside(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a (b")
 	if p.painted(vocab.GroupPairMatch) != 1 {
@@ -91,6 +94,7 @@ func (p *page) guideAt(command string) (doc.Caret, bool) {
 // Deleting into a pair from either side arms both sides; the next press
 // deletes both and keeps what they held. Anything else disarms.
 func TestDeletingIntoAPairArmsBothSides(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a [")
 	p.do(backspace)
@@ -124,6 +128,7 @@ func TestDeletingIntoAPairArmsBothSides(t *testing.T) {
 // A mark between its signs is a pair too: Backspace after its opening
 // sign arms both signs, and the next press unmarks the run.
 func TestDeletingIntoAMarkArmsItsSigns(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a *bc*")
 	p.want("page(paragraph(a <bc>))")
@@ -141,6 +146,7 @@ func TestDeletingIntoAMarkArmsItsSigns(t *testing.T) {
 
 // From outside a mark, Backspace arms its signs as it arms a bracket's.
 func TestDeletingIntoAMarkFromOutsideArmsItsSigns(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a **bc** d")
 	p.do(backspace)
@@ -158,6 +164,7 @@ func TestDeletingIntoAMarkFromOutsideArmsItsSigns(t *testing.T) {
 // The way back is offered right after the scope, not inside it, so moving
 // inside and out again finds it there.
 func TestTheWayBackFromAMarkStandsAtItsExit(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a *bc")
 	p.do(vocab.Leave{})
@@ -176,6 +183,7 @@ func TestTheWayBackFromAMarkStandsAtItsExit(t *testing.T) {
 
 // Leave exits a mark past its closing sign, where typing is unmarked.
 func TestLeaveExitsAMark(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a *bc*")
 	p.do(left)
@@ -186,6 +194,7 @@ func TestLeaveExitsAMark(t *testing.T) {
 }
 
 func TestTypingAnOpenerWrapsTheSelection(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("one two")
 	for range 3 {
@@ -198,6 +207,7 @@ func TestTypingAnOpenerWrapsTheSelection(t *testing.T) {
 }
 
 func TestLeaveExitsAPairAndReturnGoesBack(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a (b")
 	p.do(vocab.Leave{})
@@ -214,6 +224,7 @@ func TestLeaveExitsAPairAndReturnGoesBack(t *testing.T) {
 // Outside every scope Leave and Return do nothing, so their key falls
 // through to the next command it is bound to.
 func TestLeaveOutsideAScopeIsUnavailable(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("plain")
 	out, err := p.e.Preview(1, vocab.Input{Intent: vocab.Leave{}, At: p.now})
@@ -227,6 +238,7 @@ func TestLeaveOutsideAScopeIsUnavailable(t *testing.T) {
 }
 
 func TestGuidesShowWhereLeaveLands(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a (b")
 	at, ok := p.guideAt("core.leave")
@@ -244,6 +256,7 @@ func TestGuidesShowWhereLeaveLands(t *testing.T) {
 
 // Return is offered only right after a scope: writing on moves away.
 func TestReturnStandsOnlyRightAfterAScope(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a (b")
 	p.do(vocab.Leave{})
@@ -258,6 +271,7 @@ func TestReturnStandsOnlyRightAfterAScope(t *testing.T) {
 
 // The way back shows where it lands: inside the pair left.
 func TestTheReturnGuideShowsWhereItLands(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a (b")
 	inside := p.head()
@@ -269,6 +283,7 @@ func TestTheReturnGuideShowsWhereItLands(t *testing.T) {
 
 // Moving away and back to a scope's end offers the way back again.
 func TestTheWayBackOutlastsMovingAround(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a (b")
 	p.do(vocab.Leave{})
@@ -287,6 +302,7 @@ func TestTheWayBackOutlastsMovingAround(t *testing.T) {
 // Return reads where the caret is, not how it got there: right after a
 // scope, by whichever route, it enters the scope before its end.
 func TestReturnEntersTheScopeBehindTheCaretByAnyRoute(t *testing.T) {
+	t.Parallel()
 	routes := []struct {
 		name   string
 		reach  func(p *page)
@@ -318,6 +334,7 @@ func TestReturnEntersTheScopeBehindTheCaretByAnyRoute(t *testing.T) {
 // A closer typed at a pair's end steps over the one there, however that
 // one was typed.
 func TestAHandTypedCloserIsSteppedOver(t *testing.T) {
+	t.Parallel()
 	p := openWith(t, policy.Values{"pairs.autoClose": false})
 	p.typeText("a (bc)")
 	p.do(left)
@@ -327,6 +344,7 @@ func TestAHandTypedCloserIsSteppedOver(t *testing.T) {
 }
 
 func TestPairsRespectMarkBoundariesAndWrapping(t *testing.T) {
+	t.Parallel()
 	// Typing ( right after a closed mark stays unmarked outside it.
 	p := open(t)
 	p.typeText("a *bc*(")
@@ -367,6 +385,7 @@ func TestPairsRespectMarkBoundariesAndWrapping(t *testing.T) {
 // In code a pair is the language's: it closes and is stepped over as
 // typed, but Tab, Leave's key, nests the line rather than leaving it.
 func TestAPairInCodeIsNoScopeToLeave(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("```go")
 	p.do(vocab.Break{})

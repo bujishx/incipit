@@ -82,6 +82,7 @@ func structuralForm(snap *doc.Snapshot) string {
 // Invariant 7: Markdown typed through the editor rules produces the same
 // document structure as pasting the Markdown through the reader.
 func TestTypedMarkdownEqualsPasted(t *testing.T) {
+	t.Parallel()
 	prog, err := Compile(nil, true)
 	if err != nil {
 		t.Fatal(err)

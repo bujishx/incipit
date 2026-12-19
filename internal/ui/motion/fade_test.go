@@ -8,6 +8,7 @@ import (
 // Decorations arrive quickly and leave more gently, so they do not feel
 // delayed or snap away.
 func TestFadeHasFastEntranceAndSlowerExit(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(0, 0)
 	var fade Fade
 	if got := fade.Step(true, now, true); got != 0 {
@@ -28,6 +29,7 @@ func TestFadeHasFastEntranceAndSlowerExit(t *testing.T) {
 }
 
 func TestFadeSetHandsOffTheCurrentOpacity(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(0, 0)
 	var fade Fade
 	fade.Set(0.4)

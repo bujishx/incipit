@@ -2,7 +2,7 @@
 
 ### Incipit
 
-Quiet, local-first native writing workspace written in Go (`CGO_ENABLED=0` across macOS, Windows, and Linux), storing notebooks in SQLite and rendering directly through [Evil MyGo](https://github.com/caelyreth/evil-mygo) without Electron or webviews.
+Quiet, local-first native writing workspace written in Go (`CGO_ENABLED=0` across macOS, Windows, and Linux), storing notebooks in SQLite and rendering directly through [Etch](https://github.com/ekesti/etch) without Electron or webviews.
 
 [Website](https://incipit.elm.fm) &middot; [Download](https://incipit.elm.fm/download) &middot; [Guide](https://incipit.elm.fm/docs) &middot; [FAQ](https://incipit.elm.fm/faq)
 

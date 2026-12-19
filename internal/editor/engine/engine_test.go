@@ -68,6 +68,7 @@ func (h *harness) want(text string) {
 }
 
 func TestTypingBreakingAndDeleting(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.typeText("hello")
 	h.do(vocab.Break{})
@@ -83,6 +84,7 @@ func TestTypingBreakingAndDeleting(t *testing.T) {
 }
 
 func TestUndoGroupsTyping(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.typeText("abc")
 	h.do(vocab.Break{})
@@ -102,6 +104,7 @@ func TestUndoGroupsTyping(t *testing.T) {
 
 // A starting snapshot plus the intent log reproduces the state.
 func TestReplayIsDeterministic(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	h.typeText("one")
 	h.do(vocab.Break{})
@@ -127,6 +130,7 @@ func TestReplayIsDeterministic(t *testing.T) {
 }
 
 func TestPendingMarksAndFormat(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, formats.Policy)
 	h.do(profile.Format{Mark: profile.Strong})
 	h.typeText("bo")

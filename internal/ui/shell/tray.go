@@ -1,13 +1,13 @@
 package shell
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // The tray is a box at the desk lane's foot, under the desk and as wide
@@ -127,7 +127,7 @@ func (s *State) delivered(d shellDrag) {
 
 // trayView draws the tray in the desk lane, under where the desk rests and
 // as wide, in the window h tall.
-func (s *State) trayView(c *ui.Context, semantic theme.Theme, h, k float32, hidden, animate bool) {
+func (s *State) trayView(c *ui.Ctx, semantic theme.Theme, h, k float32, hidden, animate bool) {
 	if s.Library == nil {
 		return
 	}
@@ -137,102 +137,101 @@ func (s *State) trayView(c *ui.Context, semantic theme.Theme, h, k float32, hidd
 	sh := shelf{
 		key: "tray", name: locales.Tray(), icon: components.IconTray, label: locales.SheetsInTray(), count: len(held), right: true,
 		width: desk.W, top: top, most: h - top - 24*k, fixed: true, inset: true, takes: takes{sheets: true},
+		drop: func(dropped shellDrag) {
+			if d, isSheet := dropped.(sheetDrag); isSheet && !d.tray {
+				in := s.carried(d)
+				s.field.picked = nil
+				s.toTray(in)
+			}
+		},
 	}
 	if len(held) > 0 {
 		sh.drag = trayDrag{}
-		sh.menu = func(m *ui.Menu) {
+		sh.menu = func(m *components.Menu) {
 			s.sheetsMenu(ids, func() { s.outOfTray(ids) })(m)
 			m.Separator()
-			if components.MenuItem(m.Item(locales.EmptyTray()), components.IconTray).Chosen() {
-				s.outOfTray(ids)
-			}
+			components.MenuItem(m.Item(locales.EmptyTray(), func() { s.outOfTray(ids) }), components.IconTray)
 		}
 	}
-	// Its sheets stand two abreast where it is wide enough for them.
-	inner := desk.W - 2*10*k - 12*k
+	inner := max(0, desk.W-2*10*k-12*k)
 	cols := max(1, min(2, int((inner+8*k)/(180*k+8*k))))
-	dropped, ok := s.shelfView(c, semantic, sh, &s.lane.tray, k, hidden, animate, func(out float32) {
+	s.shelfView(c, semantic, sh, &s.lane.tray, k, hidden, animate, func(out float32) {
 		for at := 0; at < len(held); at += cols {
-			ui.Row(c).Key(fmt.Sprint("row-", at)).WidthPercent(100).Gap(8 * k).AlignItems(ui.Stretch).Children(func() {
-				for _, sheet := range held[at:min(at+cols, len(held))] {
-					s.trayCard(c, semantic, sheet, (inner-float32(cols-1)*8*k)/float32(cols), out, k, animate)
-				}
+			ui.Key(c, at, func() {
+				ui.Row(c).W(ui.Pct(1)).Gap(8 * k).Align(ui.AlignStart, ui.AlignStretch).Body(func() {
+					cardW := max(0, (inner-float32(cols-1)*8*k)/float32(cols))
+					for _, sheet := range held[at:min(at+cols, len(held))] {
+						s.trayCard(c, semantic, sheet, cardW, out, k, animate)
+					}
+				})
 			})
 		}
 	}, func(out float32) {
 		if len(held) == 0 {
-			ui.Column(c).Key("empty").Grow(1).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+			ui.Col(c).H(ui.Flex(1)).Justify(ui.AlignCenter).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
 				shelfHint(c, semantic, locales.TrayHint(), true, 0, out, k, animate)
 			})
 		}
 	})
-	// A sheet comes in with the others picked with it.
-	if d, isSheet := dropped.(sheetDrag); ok && isSheet && !d.tray {
-		in := s.carried(d)
-		s.field.picked = nil
-		s.toTray(in)
-	}
 }
 
-// trayCard is a sheet in the tray, as the field shows a sheet, width wide:
-// pressed it opens on the desk, with Option alongside the sheets open;
-// dragged out it goes alone; its menu is the sheet's, and puts it back.
-// Its words show as much as shown says.
-func (s *State) trayCard(c *ui.Context, semantic theme.Theme, sh SheetItem, width, shown, k float32, animate bool) {
-	btn := ui.ButtonBase(c.Key("tray-"+sh.ID)).Width(width).Shrink(0).Padding(10*k, 12*k, 10*k, 12*k).Gap(4 * k).
-		AlignItems(ui.Start).Radius(8 * k).FocusRing(false).KeepFocus().Label(sheetTitle(sh))
-	hover := components.HoverAmount(btn, btn.Hovered(), animate)
-	btn.Background(components.Blend(semantic.Surface.Page, semantic.GhostElement.Hover, hover)).
-		Border(1, components.Blend(semantic.Border.Variant, semantic.Border.Default, hover))
-	// Dragged, it shows its words, though the tray goes back under it.
-	if s.dragFrom(btn, sheetDrag{id: sh.ID, tray: true}) {
-		shown = 1
-	}
-	btn.ContextMenu(func(m *ui.Menu) {
-		s.sheetMenu(sh.ID, sh.Pinned, false)(m)
-		m.Separator()
-		if components.MenuItem(m.Item(locales.PutBack()), components.IconUndo).Chosen() {
-			s.outOfTray([]string{sh.ID})
+func (s *State) trayCard(c *ui.Ctx, semantic theme.Theme, sh SheetItem, width, shown, k float32, animate bool) {
+	renderCard := func(c *ui.Ctx, btn ui.Handle) {
+		btn.W(ui.Px(width)).Shrink(0).PadXY(12*k, 10*k).Gap(4*k).
+			Align(ui.AlignStart, ui.AlignStart).Radius(8*k).PreserveFocus().Cursor(input.CursorPointer).
+			Access(ui.Access{Role: input.RoleButton, Label: sheetTitle(sh), Actions: input.ActionPress}).
+			OnClick(func(ev *ui.InputEvent) {
+				s.Library.OpenSheet(sh.ID, ev != nil && (ev.Mods&input.ModAlt) != 0)
+				s.ShowDesk()
+			}).
+			Bg(semantic.Surface.Page).
+			Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
+			Interactive(ui.Style{}.
+				Bg(components.Blend(semantic.Surface.Page, semantic.GhostElement.Hover, 1)).
+				Border(ui.Border{Width: 1, Color: semantic.Border.Default}), components.HoverInSpring(animate))
+		if s.dragFrom(c, btn, sheetDrag{id: sh.ID, tray: true}) {
+			shown = 1
 		}
-	})
-	if btn.Clicked() {
-		s.Library.OpenSheet(sh.ID, btn.ClickModifiers()&ui.Alt != 0)
-		s.ShowDesk()
-	}
-	btn.Children(func() {
-		ui.Column(c).Key("card").WidthPercent(100).Gap(4 * k).Opacity(shown).Children(func() {
-			components.Label(c, sheetTitle(sh), theme.TextSmall, semantic.Text.Default).SingleLine()
-			if sh.Excerpt != "" {
-				components.Label(c, sh.Excerpt, theme.TextXSmall, semantic.Text.Muted).MaxLines(2)
-			}
-			if sh.Words > 0 {
-				components.Label(c, locales.WordsCount(sh.Words, thousands(sh.Words)), theme.TextXSmall, semantic.Text.Muted).SingleLine().FontFeatures("tnum")
-			}
+		btn.Body(func() {
+			ui.Col(c).W(ui.Pct(1)).Gap(4 * k).Opacity(shown).Body(func() {
+				components.Label(c, sheetTitle(sh), theme.TextSmall, semantic.Text.Default).MaxLines(1)
+				if sh.Excerpt != "" {
+					components.Label(c, sh.Excerpt, theme.TextXSmall, semantic.Text.Muted).MaxLines(2)
+				}
+				if sh.Words > 0 {
+					components.TabularLabel(c, locales.WordsCount(sh.Words, thousands(sh.Words)), theme.TextXSmall, semantic.Text.Muted).MaxLines(1)
+				}
+			})
 		})
+	}
+	ui.Key(c, sh.ID, func() {
+		components.AttachContextMenu(c, semantic, sheetTitle(sh), func(m *components.Menu) {
+			s.sheetMenu(sh.ID, sh.Pinned, false)(m)
+			m.Separator()
+			components.MenuItem(m.Item(locales.PutBack(), func() { s.outOfTray([]string{sh.ID}) }), components.IconUndo)
+		}, renderCard, passiveContextMenuOpts())
 	})
 }
 
-// sheetsMenu is what a menu does to the sheets ids at once, done after it
-// did it.
-func (s *State) sheetsMenu(ids []string, done func()) func(*ui.Menu) {
-	return func(m *ui.Menu) {
+func (s *State) sheetsMenu(ids []string, done func()) func(*components.Menu) {
+	return func(m *components.Menu) {
 		n := len(ids)
-		if components.MenuItem(m.Item(locales.OpenSheets(n)), components.IconFileText).Chosen() {
+		components.MenuItem(m.Item(locales.OpenSheets(n), func() {
 			for _, sh := range ids {
 				s.Library.OpenSheet(sh, true)
 			}
 			done()
 			s.ShowDesk()
-		}
+		}), components.IconFileText)
 		m.Separator()
 		s.moveMenu(m, func(group string) {
 			s.moveSheets(ids, group)
 			done()
 		}, "")
 		m.Separator()
-		if components.MenuItem(m.Item(locales.MoveSheetsToTrash(n)), components.IconTrash).Chosen() {
+		components.MenuItem(m.Item(locales.MoveSheetsToTrash(n), func() {
 			s.trashSheets(ids)
 			done()
-		}
+		}), components.IconTrash)
 	}
 }

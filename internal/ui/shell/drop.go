@@ -1,41 +1,136 @@
 package shell
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"github.com/caelyreth/incipit/locales"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/sys/transfer"
+	"ekesti.dev/etch/ui"
 )
-
-// A drag lights only what it can be dropped on (field-and-desk.md
-// §4.7.3): a group's head or row, the Group ribbon of the group the field
-// is in, the trash in the lane, the desk, the tray and the kept box. While
-// one goes on, each target that takes it shows the accent's hint, and the
-// one under the pointer its tint; what is dragged dims where it was, its
-// title alone, and a group held over long enough is gone into, the drag
-// going on there.
 
 // springFor is how long something is held over a group before the field
 // goes into it.
 const springFor = 700 * time.Millisecond
 
-// dragFrom makes el the source of v, dimmed in place while it is dragged
-// (MyGo's copy under the pointer keeps its own opacity), and reports
-// whether it is.
-func (s *State) dragFrom(el ui.Element, v shellDrag) bool {
-	el.Drag(v)
-	if !el.Dragging() {
+func activeShellDrag(c *ui.Ctx) shellDrag {
+	if c == nil {
+		return nil
+	}
+	ds, active := c.ActiveDrag()
+	if !active {
+		return nil
+	}
+	v, _ := ds.Payload.Local.(shellDrag)
+	return v
+}
+
+// dragFrom makes h the source of v, dimmed in place while it is dragged,
+// and reports whether it is currently being dragged.
+func (s *State) dragFrom(c *ui.Ctx, h ui.Handle, v shellDrag) bool {
+	h.DragSource(ui.DragSource{
+		OnDragStart: func(*ui.InputEvent) (ui.DragPayload, bool) {
+			s.field.drag = v
+			s.markDirty()
+			return ui.DragPayload{
+				Local:      v,
+				Operations: transfer.Move | transfer.Copy,
+				HotX:       12,
+				HotY:       12,
+			}, true
+		},
+		OnDragEnd: func(transfer.Result) {
+			s.field.drag = nil
+			s.markDirty()
+		},
+		Preview: func(c *ui.Ctx) {
+			s.dragPreview(c, v)
+		},
+	})
+	ds, active := c.ActiveDrag()
+	if !active || ds.SourceKey != h.Key() {
 		return false
 	}
-	s.field.dragNext = v
-	el.Opacity(0.4)
+	h.Opacity(0.4)
 	return true
+}
+
+func (s *State) dragPreview(c *ui.Ctx, v shellDrag) {
+	semantic, _ := s.Colors.At(s.Settings, s.Colors.FrameNow(c))
+	scale := s.Settings.UIFontSize
+	k := scale / theme.DefaultUIFontSize
+	var icon components.IconName
+	var iconColor ui.Color
+	var title string
+	count := 0
+	switch d := v.(type) {
+	case sheetDrag:
+		icon, iconColor = components.IconFileText, semantic.Icon.Muted
+		if sh, ok := s.shownSheet(d.id); ok {
+			title = sheetTitle(sh)
+		} else {
+			for _, held := range s.lane.held {
+				if held.ID == d.id {
+					title = sheetTitle(held)
+					break
+				}
+			}
+		}
+		if title == "" {
+			title = locales.Untitled()
+		}
+		count = len(s.carried(d))
+	case trayDrag:
+		icon, iconColor = components.IconTray, semantic.Icon.Muted
+		title = locales.Tray()
+		count = len(s.carried(d))
+	case groupDrag:
+		icon, iconColor = components.IconFolder, semantic.Icon.Muted
+		if s.Library != nil {
+			if g, ok := s.Library.Group(d.id); ok {
+				icon = groupIcon(g)
+				iconColor = groupInk(semantic, g, iconColor)
+				title = g.Title()
+			}
+		}
+	case queryDrag:
+		icon, iconColor = components.IconBookmark, semantic.Accent.Foreground
+		title = queryName(d.text)
+		if title == "" {
+			title = d.text
+		}
+	}
+	if title == "" {
+		return
+	}
+	controls := theme.DefaultControls.Scaled(scale)
+	ui.Row(c).
+		PadXY(theme.Space08.DIPs(scale), theme.Space06.DIPs(scale)).
+		Gap(theme.Space06.DIPs(scale)).
+		Align(ui.AlignStart, ui.AlignCenter).
+		Radius(controls.Radius).
+		Bg(semantic.Surface.Elevated).
+		Border(ui.Border{Width: components.Rim, Color: semantic.Border.Default}).
+		Shadow(ui.Shadow{OffsetY: 4 * k, Blur: 12 * k, Color: ui.RGBA(0, 0, 0, 0.18)}).
+		Body(func() {
+			components.Icon(c, icon.SVG(), 14*k, iconColor).Shrink(0)
+			components.CenteredLabel(c, title, theme.TextSmall, semantic.Text.Heading).MaxLines(1)
+			if count > 1 {
+				line := theme.TextXSmall.LineHeight(scale)
+				ui.Row(c).H(ui.Px(line)).MinW(ui.Px(line)).PadXY(4*k, 0).Radius(line/2).
+					Align(ui.AlignCenter, ui.AlignCenter).Bg(semantic.Accent.Foreground).Body(func() {
+					components.TabularCenteredLabel(c, fmt.Sprint(count), theme.TextXSmall, semantic.Accent.OnAccent).MaxLines(1)
+				})
+			}
+		})
 }
 
 // springLoad goes into g, the row id at from, once what it takes has been
 // held over it springFor: so filing deep needs no letting go.
-func (s *State) springLoad(c *ui.Context, id string, g GroupItem, over bool, from stageRect) {
+func (s *State) springLoad(c *ui.Ctx, id string, g GroupItem, over bool, from stageRect) {
 	sp := &s.field.spring
 	switch {
 	case !over:
@@ -44,10 +139,10 @@ func (s *State) springLoad(c *ui.Context, id string, g GroupItem, over bool, fro
 		}
 		return
 	case sp.id != id:
-		*sp = springing{id: id, at: c.Now()}
+		*sp = springing{id: id, at: s.frameNow(c)}
 	}
-	if left := springFor - c.Now().Sub(sp.at); left > 0 {
-		c.After(left)
+	if left := springFor - s.frameNow(c).Sub(sp.at); left > 0 {
+		c.WakeAfter(left)
 		return
 	}
 	*sp = springing{}
@@ -61,10 +156,7 @@ type springing struct {
 }
 
 // shellDrag is anything the shell drags: a sheet, the tray whole, a group,
-// or a condition. A
-// MyGo element takes the values of one type alone, the type of the last
-// ui.Drop or ui.DragOver it was asked, so a target that takes several
-// kinds asks for this one type, and sorts out what it takes (takes).
+// or a condition.
 type shellDrag interface{ shellDrag() }
 
 func (sheetDrag) shellDrag() {}
@@ -89,12 +181,12 @@ func (t takes) of(v shellDrag) bool {
 }
 
 // dropOn makes target take what t allows of the shell's drags: it lights
-// the target while one it takes goes on, more while it is over it, and
-// reports whether one is, and the one dropped on it.
-func (s *State) dropOn(c *ui.Context, semantic theme.Theme, target ui.Element, t takes, animate bool) (over bool, dropped shellDrag, ok bool) {
-	over, dropped, ok = dragOn(target, t)
+// the target while one it takes goes on, more while it is over it, calls
+// onDrop when one is dropped on it, and reports whether one is over it.
+func (s *State) dropOn(c *ui.Ctx, semantic theme.Theme, target ui.Handle, t takes, animate bool, onDrop func(shellDrag)) bool {
+	over := s.dragOn(c, target, t, onDrop)
 	s.dropHighlight(c, semantic, target, s.field.drag != nil && t.of(s.field.drag), over, animate)
-	return over, dropped, ok
+	return over
 }
 
 // dropReach is how far past a small target's edge a drag still reaches
@@ -105,40 +197,91 @@ const dropReach = 16
 // that rests mostly past the window's edge, which takes what t takes
 // while a drag of it goes on, so the target is found without aiming at
 // it; it is not built otherwise, and stands under the target, which keeps
-// its own hover. It reports whether a drag is over it, and the one dropped
-// on it.
-func (s *State) reachFor(c *ui.Context, key string, t takes) (zone ui.Element, over bool, dropped shellDrag, ok bool) {
+// its own hover. It reports whether a drag is over it.
+type dropSlotKey struct {
+	target ui.NodeKey
+}
+
+func (s *State) reachFor(c *ui.Ctx, key string, t takes, onDrop func(shellDrag)) (zone ui.Handle, over bool) {
 	if s.field.drag == nil || !t.of(s.field.drag) {
-		return ui.Element{}, false, nil, false
+		return ui.Handle{}, false
 	}
-	zone = ui.Box(c.Key(key)).Absolute()
-	over, dropped, ok = dragOn(zone, t)
-	return zone, over, dropped, ok
+	ui.Key(c, key, func() {
+		zone = ui.Box(c).Float()
+		over = s.dragOn(c, zone, t, onDrop)
+	})
+	return zone, over
 }
 
 // dragOn makes target take what t allows of the shell's drags, for a
-// target that shows it takes them its own way: it reports whether one is
-// over it, and returns the one dropped on it.
-func dragOn(target ui.Element, t takes) (over bool, dropped shellDrag, ok bool) {
-	held, holding := ui.DragOver[shellDrag](target)
-	if dropped, ok := ui.Drop[shellDrag](target); ok && t.of(dropped) {
-		return false, dropped, true
+// target that shows it takes them its own way: it calls onDrop when one
+// is dropped on it and reports whether one is over it.
+func (s *State) dragOn(c *ui.Ctx, target ui.Handle, t takes, onDrop func(shellDrag)) bool {
+	if c == nil || target.Key() == 0 {
+		return false
 	}
-	return holding && t.of(held), nil, false
+	var over *bool
+	ui.Key(c, dropSlotKey{target: target.Key()}, func() {
+		over = ui.Use(c, func() *bool { return new(bool) })
+	})
+	target.DropTarget(ui.DropTarget{
+		OnDragOver: func(ev *ui.DragEvent) transfer.Operation {
+			if v, ok := ev.Local.(shellDrag); ok && t.of(v) {
+				if !*over {
+					*over = true
+					s.markDirty()
+				}
+				return transfer.Move
+			}
+			return transfer.None
+		},
+		OnDragLeave: func() {
+			if *over {
+				*over = false
+				s.markDirty()
+			}
+		},
+		OnDrop: func(ev *ui.DragEvent) bool {
+			*over = false
+			if v, ok := ev.Local.(shellDrag); ok && t.of(v) {
+				if onDrop != nil {
+					onDrop(v)
+				}
+				s.markDirty()
+				return true
+			}
+			return false
+		},
+	})
+	if *over {
+		if _, active := c.ActiveDrag(); !active {
+			*over = false
+		}
+	}
+	return *over
 }
 
 // dropHighlight lights a target: the accent's hint while something it
 // takes is dragged, its tint and rim while it is over it.
-func (s *State) dropHighlight(c *ui.Context, semantic theme.Theme, target ui.Element, takes, over bool, animate bool) {
-	can := map[bool]float32{true: 1}[takes || over]
-	amount := map[bool]float32{true: 1}[over]
+func (s *State) dropHighlight(c *ui.Ctx, semantic theme.Theme, target ui.Handle, takes, over bool, animate bool) {
+	var can, amount float32
+	if takes || over {
+		can = 1
+	}
+	if over {
+		amount = 1
+	}
 	if animate {
-		can = components.Follow(target, "drop-can", can, components.MotionQuick)
-		amount = components.Follow(target, "drop", amount, components.MotionQuick)
+		can = followHandle(c, target, "drop-can", can, components.MotionQuick, animate)
+		amount = followHandle(c, target, "drop", amount, components.MotionQuick, animate)
 	}
 	if can > 0.001 {
-		hint := components.Blend(ui.Transparent, semantic.Accent.Hint, can)
-		target.Background(components.Blend(hint, semantic.Accent.Tint, amount))
-		target.Border(1, components.Blend(ui.Transparent, semantic.Accent.Foreground, amount))
+		hint := components.Blend(ui.Transparent(), semantic.Accent.Hint, can)
+		target.Bg(components.Blend(hint, semantic.Accent.Tint, amount))
+		target.Border(ui.Border{Width: 1, Color: components.Blend(ui.Transparent(), semantic.Accent.Foreground, amount)})
 	}
+}
+
+func posStageRect(h ui.Handle, r geom.RectF) {
+	h.Pos(float32(r.X), float32(r.Y)).Size(ui.Px(float32(r.W)), ui.Px(float32(r.H)))
 }

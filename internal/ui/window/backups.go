@@ -1,6 +1,7 @@
 package window
 
 import (
+	"log"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -9,17 +10,19 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/settings"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/i18n"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/sys/dialog"
+	sysshell "ekesti.dev/etch/sys/shell"
 )
 
 const locationNotice = "notebook.location"
 
-// formatBackupTime formats a backup timestamp in the active UI locale.
+// formatBackupTime formats a backup timestamp for display.
 func formatBackupTime(t time.Time) string {
 	return i18n.FormatDate(i18n.Locale(), t.Local(), i18n.DateOptions{
-		Date: i18n.MediumStyle,
-		Time: i18n.ShortStyle,
+		Date: i18n.StyleMedium,
+		Time: i18n.StyleShort,
 	})
 }
 
@@ -88,7 +91,7 @@ func (a *AppState) refreshBackupsAsync(root string) {
 			a.backupsCached = opts
 		}
 		a.backupsMu.Unlock()
-		if changed && a.mainWindow != nil {
+		if changed && a.uiReady.Load() {
 			a.onUI(func() { a.syncBackupsToSettings() })
 		}
 	}()
@@ -112,12 +115,15 @@ func (a *AppState) bindNotebookSettings() {
 		a.refreshBackupsAsync(root)
 	}
 	a.Settings.RevealNotebook = func() {
-		if a.pendingRoot != "" {
-			mygo.Shell.ShowItemInFolder(a.pendingRoot)
+		path := a.pendingRoot
+		if path == "" && a.notebook != nil && a.notebook.store != nil {
+			path = a.notebook.store.Root()
+		}
+		if path == "" {
 			return
 		}
-		if a.notebook != nil && a.notebook.store != nil {
-			mygo.Shell.ShowItemInFolder(a.notebook.store.Root())
+		if err := sysshell.ShowItemInFolder(path); err != nil {
+			a.fail(locales.RevealInFileManager(), err)
 		}
 	}
 	a.Settings.ChangeNotebook = a.changeNotebookFolder
@@ -132,7 +138,7 @@ func (a *AppState) changeNotebookFolder() {
 	userData := a.userDataDir
 	win := a.mainWindow
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		paths, err := dialog.Open(dialog.OpenOptions{
 			Parent:            win,
 			Title:             locales.OnboardingNotebookChoose(),
 			DefaultPath:       filepath.Dir(current),
@@ -141,7 +147,7 @@ func (a *AppState) changeNotebookFolder() {
 			ButtonLabel:       locales.ChooseFolder(),
 		})
 		if err != nil {
-			a.fail(locales.CouldntOpenDialog(), err)
+			a.onUI(func() { a.fail(locales.CouldntOpenDialog(), err) })
 			return
 		}
 		if len(paths) == 0 {
@@ -152,7 +158,7 @@ func (a *AppState) changeNotebookFolder() {
 			return
 		}
 		if err := storage.ChooseRoot(userData, next); err != nil {
-			a.fail(locales.NotebookLocation(), err)
+			a.onUI(func() { a.fail(locales.NotebookLocation(), err) })
 			return
 		}
 		a.onUI(func() {
@@ -165,7 +171,7 @@ func (a *AppState) changeNotebookFolder() {
 				Title:       locales.NotebookChangedTitle(),
 				Description: locales.NotebookChangedDescription(),
 				Action:      locales.UpdatesButtonRestart(),
-				OnAction:    func() { mygo.App.Relaunch() },
+				OnAction:    func() { etch.App.Relaunch() },
 			})
 		})
 	}()
@@ -197,9 +203,9 @@ func (a *AppState) restoreNotebookBackup(option settings.BackupOption) {
 	root := a.notebook.store.Root()
 	win := a.mainWindow
 	go func() {
-		res, err := mygo.Dialog.Message(mygo.MessageOptions{
+		res, err := dialog.Message(dialog.MessageOptions{
 			Parent:             win,
-			Type:               mygo.MessageWarning,
+			Type:               dialog.MessageWarning,
 			Title:              locales.RestoreBackupConfirmTitle(),
 			Message:            locales.RestoreBackupConfirmMessage(option.Date, option.Size),
 			Buttons:            []string{locales.Cancel(), locales.RestoreBackupConfirmAction()},
@@ -208,30 +214,35 @@ func (a *AppState) restoreNotebookBackup(option settings.BackupOption) {
 			DestructiveButtons: []int{1},
 		})
 		if err != nil {
-			a.fail(locales.CouldntOpenDialog(), err)
+			a.onUI(func() { a.fail(locales.CouldntOpenDialog(), err) })
 			return
 		}
 		if res.Button != 1 {
 			return
 		}
-		mygo.RunOnMain(func() {
+		etch.RunOnMain(func() {
 			if a.exportingBusy() {
 				a.warnExportBusy(a.exportWindow)
 				return
 			}
 			restoreErr := a.performBackupRestore(root, option.Path)
 			if restoreErr != nil {
-				_, _ = mygo.Dialog.Message(mygo.MessageOptions{
-					Parent:  win,
-					Type:    mygo.MessageError,
-					Title:   locales.CouldntRestoreBackup(),
-					Message: describeNotice(restoreErr),
-				})
-				if !a.closing.Load() {
-					return
-				}
+				closing := a.closing.Load()
+				msg := describeNotice(restoreErr)
+				go func() {
+					_, _ = dialog.Message(dialog.MessageOptions{
+						Parent:  win,
+						Type:    dialog.MessageError,
+						Title:   locales.CouldntRestoreBackup(),
+						Message: msg,
+					})
+					if closing {
+						etch.RunOnMain(func() { etch.App.Relaunch() })
+					}
+				}()
+				return
 			}
-			mygo.App.Relaunch()
+			etch.App.Relaunch()
 		})
 	}()
 }
@@ -246,9 +257,9 @@ func (a *AppState) confirmQuitWithUnsaved(err error) {
 	win := a.mainWindow
 	reason := describeNotice(err)
 	go func() {
-		res, dialogErr := mygo.Dialog.Message(mygo.MessageOptions{
+		res, dialogErr := dialog.Message(dialog.MessageOptions{
 			Parent:             win,
-			Type:               mygo.MessageWarning,
+			Type:               dialog.MessageWarning,
 			Title:              locales.UnsavedOnQuitTitle(),
 			Message:            locales.UnsavedOnQuitMessage(reason),
 			Buttons:            []string{locales.KeepOpen(), locales.QuitWithoutSaving()},
@@ -257,14 +268,23 @@ func (a *AppState) confirmQuitWithUnsaved(err error) {
 			DestructiveButtons: []int{1},
 		})
 		a.onUI(func() {
-			a.quitAsking = false
-			if dialogErr == nil && res.Button == 1 {
-				a.quitConfirmed = true
-				mygo.App.Quit()
-				if runtime.GOOS != "darwin" && win != nil && !win.IsDestroyed() {
-					win.Close()
-				}
-			}
+			a.finishQuitConfirm(dialogErr, res.Button, win)
 		})
 	}()
+}
+
+func (a *AppState) finishQuitConfirm(dialogErr error, button int, win *etch.Window) {
+	a.quitAsking = false
+	if dialogErr != nil {
+		log.Printf("confirming quit with unsaved changes: %v", dialogErr)
+		a.fail(locales.CouldntOpenDialog(), dialogErr)
+		return
+	}
+	if button == 1 {
+		a.quitConfirmed = true
+		etch.App.Quit()
+		if runtime.GOOS != "darwin" && win != nil && !win.IsDestroyed() {
+			win.Close()
+		}
+	}
 }

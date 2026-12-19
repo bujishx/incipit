@@ -7,10 +7,31 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/motion"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
-func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
+func textRect(r geom.RectF) text.Rect {
+	return text.Rect{X: float32(r.X), Y: float32(r.Y), W: float32(r.W), H: float32(r.H)}
+}
+
+func rectFs(rs []text.Rect) []geom.RectF {
+	if len(rs) == 0 {
+		return nil
+	}
+	out := make([]geom.RectF, len(rs))
+	for i, r := range rs {
+		out[i] = rectF(r)
+	}
+	return out
+}
+
+func (el *Element) paint(p components.VectorPainter, r text.Rect, focused bool) {
+	el.paintAt(p, r, focused, el.viewFrameNow(), !el.reduceMotionActive())
+}
+
+func (el *Element) paintAt(p components.VectorPainter, r text.Rect, focused bool, now time.Time, animate bool) {
 	ed := el.Editor
 	pl := ed.layout
 	if pl == nil {
@@ -18,7 +39,7 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 	}
 	// What moves with time steps at the paint's own time: a frame that
 	// paints again without building the view moves it on.
-	now, animate := p.Now(), !p.Preferences().ReduceMotion
+	el.animating = false
 	el.focused, el.paintNow, el.frameNow, el.animate = focused, now, now, animate
 	// Every unit's motion steps at the paint's time, and what the page
 	// asks of its layouts lays it out again.
@@ -29,16 +50,16 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 	pl = ed.layout
 	el.settleRooms(pl, now, true, animate)
 	if el.roomsMoving {
-		p.AnimationFrame()
+		el.animating = true
 	}
 	if el.acrossMoving = el.settle(pl, true); el.acrossMoving {
-		p.AnimationFrame()
+		el.animating = true
 	}
 	if el.stepGestureScroll(pl, now) {
-		p.AnimationFrame()
+		el.animating = true
 	}
 	if el.viewMoving = el.stepViewport(now, animate); el.viewMoving {
-		p.AnimationFrame()
+		el.animating = true
 	}
 	// The page laid out near the view, scrolled toward a sketch's band, is
 	// laid out again around where it now stands (window.go).
@@ -56,13 +77,6 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 	}
 	t := el.Theme
 	ox, oy := r.X+el.column, r.Y+el.Top-el.offset()
-	el.textMoving = el.glide.Moving() || el.wheel.Moving() || el.overscroll.Offset() != 0 ||
-		el.acrossMoving || (el.textPainted && abs32(el.textX-ox) > 0.01)
-	el.textX, el.textPainted = ox, true
-	if el.textMoving {
-		// The frame after it stops paints it at rest, on whole pixels.
-		p.AnimationFrame()
-	}
 	top, bottom := r.Y, r.Y+r.H
 	m := ed.metrics
 	paints := el.shownPaints(pl)
@@ -88,7 +102,7 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 		// Quote bars, one per quote level.
 		for q := 0; q < u.pres.Context.Quotes && el.print == nil; q++ {
 			bx := ox + listIndent(u.pres.Context.Indent, m) + float32(q)*m.Indent + m.Indent*0.3
-			p.Fill(ui.Rect{X: bx, Y: uy - m.Gap/2, W: 2, H: u.h + m.Gap}, t.Prose.Subtle, 1)
+			fillRect(p, text.Rect{X: bx, Y: uy - m.Gap/2, W: 2, H: u.h + m.Gap}, t.Prose.Subtle, 1)
 		}
 		// A text unit's panel shows whole; an object's as strongly as it
 		// draws it.
@@ -101,18 +115,27 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 		surfaces := el.shownSurfacesBuf[start:len(el.shownSurfacesBuf)]
 		su := shownUnit{u: u, ux: ux, uy: uy, surfaces: surfaces}
 		// A panel stands whole around what its unit shows of its text.
-		p.Clip(el.unitRoom(u, ox, uy), 0, func() {
+		hasPanel := false
+		for _, ss := range su.surfaces {
+			if ss.panel {
+				hasPanel = true
+				break
+			}
+		}
+		if hasPanel {
+		clipRect(p, el.unitRoom(u, ox, uy), 0, func() {
 			for _, ss := range su.surfaces {
 				if ss.panel {
 					el.paintPanel(p, ss.s, ux, uy)
 				}
 			}
 		})
+		}
 		shown = append(shown, su)
 	}
 	el.shownUnits = shown
 	if el.stepSuggestion(pl, focused, now, animate) {
-		p.AnimationFrame()
+		el.animating = true
 	}
 	el.paintDecos(p, pl, paints, ox, oy, top, bottom, now, animate)
 	// The selection's text glides beneath the text; a drag and sideways
@@ -121,14 +144,14 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 	// paint is.
 	acrossChanged := el.acrossDirty
 	el.acrossDirty = false
-	rows := el.selection.Step(selectionRows(pl, paints), now, selectionFollow, animate && el.textGesture() == nil && !acrossChanged)
+	rows := el.selection.Step(rectFs(selectionRows(pl, paints)), now, selectionFollow, animate && el.textGesture() == nil && !acrossChanged)
 	if el.selection.Moving() {
-		p.AnimationFrame()
+		el.animating = true
 	}
-	wash := t.Prose.Selection.Alpha(el.selection.Opacity())
+	wash := t.Prose.Selection.ScaleAlpha(el.selection.Opacity())
 	for _, row := range rows {
-		if clippedRow, ok := clipSelectionRow(pl, row); ok {
-			p.Fill(ui.Rect{X: ox + clippedRow.X, Y: oy + clippedRow.Y, W: clippedRow.W, H: clippedRow.H}, wash, 2)
+		if clippedRow, ok := clipSelectionRow(pl, textRect(row)); ok {
+			fillRect(p, text.Rect{X: ox + clippedRow.X, Y: oy + clippedRow.Y, W: clippedRow.W, H: clippedRow.H}, wash, 2)
 		}
 	}
 	el.paintDecoLines(p, ox, oy, now, animate)
@@ -149,25 +172,25 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 	el.paintOutlines(p, ox, oy, now, animate)
 	for _, u := range pl.units {
 		if u.kind != nil && u.kind.chrome(el, p, u, ox, oy) {
-			p.AnimationFrame()
+			el.animating = true
 		}
 	}
 	el.stepGuides(pl, focused)
 	if el.springs.end() {
-		p.AnimationFrame()
+		el.animating = true
 	}
 	el.forget(pl)
 	if !el.still {
 		releaseFar(pl, oy, top, bottom)
 	}
 	if el.paintDrop(p, ox, oy, m, now, animate) {
-		p.AnimationFrame()
+		el.animating = true
 	}
 	el.paintSuggestionHint(p, r, ox, oy, focused)
 	el.paintGuides(p, r, ox, oy)
 }
 
-func clipSelectionRow(pl *pageLayout, row ui.Rect) (ui.Rect, bool) {
+func clipSelectionRow(pl *pageLayout, row text.Rect) (text.Rect, bool) {
 	if pl == nil {
 		return row, true
 	}
@@ -178,7 +201,7 @@ func clipSelectionRow(pl *pageLayout, row ui.Rect) (ui.Rect, bool) {
 	return clipRectX(u, row)
 }
 
-func (el *Element) paintSuggestionHint(p *ui.Painter, view ui.Rect, ox, oy float32, focused bool) {
+func (el *Element) paintSuggestionHint(p components.VectorPainter, view text.Rect, ox, oy float32, focused bool) {
 	ed := el.Editor
 	if ed == nil || ed.layout == nil {
 		return
@@ -187,7 +210,7 @@ func (el *Element) paintSuggestionHint(p *ui.Painter, view ui.Rect, ox, oy float
 	if scale <= 0 {
 		scale = theme.DefaultUIFontSize
 	}
-	style := components.KeycapStyle(el.Theme, scale, true)
+	style := components.KeycapStyle(el.Theme, scale, true).WithTextSystem(el.textSys())
 	style.Ink = el.Theme.Text.Muted
 	keys := el.acceptKeys()
 	if len(keys) == 0 {
@@ -207,7 +230,7 @@ func (el *Element) paintSuggestionHint(p *ui.Painter, view ui.Rect, ox, oy float
 		if ink == (ui.Color{}) {
 			ink = el.Theme.Text.Muted
 		}
-		paintText(p, lv.shaped, ox+lv.textX, oy+lv.textY, ink.Alpha(lv.alpha), el.textMoving)
+		paintText(p, lv.shaped, ox+lv.textX, oy+lv.textY, ink.ScaleAlpha(lv.alpha))
 		paintCap(ox+lv.tabX, oy+lv.tabMidY-style.Height/2, lv.alpha)
 	}
 	if !focused || ed.deco.Suggestion == nil || el.sugg.alpha <= 0.004 {
@@ -225,25 +248,45 @@ func (el *Element) paintSuggestionHint(p *ui.Painter, view ui.Rect, ox, oy float
 	}
 }
 
-func (el *Element) paintCaretInView(p *ui.Painter, r ui.Rect, focused bool) {
+func (el *Element) paintCaretInView(p components.VectorPainter, r text.Rect, focused bool) {
+	el.paintCaretInViewAt(p, r, focused, el.viewFrameNow())
+}
+
+func (el *Element) paintCaretInViewAt(p components.VectorPainter, r text.Rect, focused bool, now time.Time) {
 	ed := el.Editor
 	if ed == nil || ed.layout == nil {
 		return
 	}
-	now, animate := p.Now(), !p.Preferences().ReduceMotion
+	el.caretMoving = false
+	animate := !el.reduceMotionActive()
 	// The caret is drawn over the page at the page's offset: it is drawn
 	// again as long as either moves, or it stays where the page was as
 	// the page's glide runs on after the caret's ends.
-	if el.stepCaret(ed.layout, now, animate) || el.viewMoving || el.acrossMoving {
-		p.AnimationFrame()
+	if el.stepCaret(ed.layout, now, animate) || el.scrollMotionPending() {
+		el.caretMoving = true
 	}
 	sel := el.shownSelection()
 	if focused && sel.Kind == doc.SelectText && el.caret.Shown() {
-		cr := el.caret.Value()
+		cr := textRect(el.caret.Value())
 		cr.X += r.X + el.column
 		cr.Y += r.Y + el.Top - el.offset()
 		el.paintCaret(p, r, cr, sel.IsCollapsed(), now, animate)
 	}
+}
+
+func (el *Element) caretBreathes(view text.Rect, focused bool) bool {
+	ed := el.Editor
+	if !focused || el.still || el.reduceMotionActive() || ed == nil || ed.deco.Composition != nil || el.textGesture() != nil {
+		return false
+	}
+	sel := el.shownSelection()
+	if sel.Kind != doc.SelectText || !sel.IsCollapsed() || !el.caret.Shown() {
+		return false
+	}
+	cr := textRect(el.caret.Value())
+	cr.X += view.X + el.column
+	cr.Y += view.Y + el.Top - el.offset()
+	return cr.Y+cr.H > view.Y && cr.Y < view.Y+view.H && cr.X+cr.W > view.X && cr.X < view.X+view.W
 }
 
 type shownUnit struct {
@@ -254,9 +297,9 @@ type shownUnit struct {
 
 // paintSurface draws one of a unit's surfaces at a strength: a panel, as
 // a card or a math block's source, on its inset fill.
-func (el *Element) paintSurface(p *ui.Painter, s *surfaceLayout, ux, uy float32, panel bool, a float32) {
+func (el *Element) paintSurface(p components.VectorPainter, s *surfaceLayout, ux, uy float32, panel bool, a float32) {
 	sx, sy := ux+s.x, uy+s.y
-	area := ui.Rect{X: sx, Y: sy, W: s.w, H: s.h}
+	area := text.Rect{X: sx, Y: sy, W: s.w, H: s.h}
 	if panel {
 		area = el.panelArea(s, ux, uy)
 	}
@@ -275,14 +318,11 @@ func (el *Element) paintSurface(p *ui.Painter, s *surfaceLayout, ux, uy float32,
 			if c == (ui.Color{}) {
 				c = el.Theme.Text.Muted
 			}
-			c = c.Alpha(el.sugg.alpha)
+			c = c.ScaleAlpha(el.sugg.alpha)
 		}
 		el.spanColors = append(el.spanColors, c)
 	}
-	paintTextColors(p, s.layout, sx, sy, el.Theme.Prose.Text, el.spanColors, el.textMoving)
-	if el.print != nil {
-		el.paintStrikes(p, s, sx, sy)
-	}
+	el.paintSurfaceText(p, s, sx, sy, el.Theme.Prose.Text, el.spanColors)
 	el.paintGhosts(p, s, sx, sy)
 	el.paintBoxes(p, s, sx, sy)
 	if panel && s.card && s.shown && s.cardFormula != 0 {
@@ -330,18 +370,18 @@ func (el *Element) appendShownSurfaces(u *unitLayout, panel float32) {
 
 // clipUnit paints within the room u stands in while it springs, and
 // across within what it shows (unitLayout.view).
-func (el *Element) clipUnit(p *ui.Painter, u *unitLayout, ox, uy float32, paint func()) {
-	p.Clip(el.unitArea(u, ox, uy), 0, paint)
+func (el *Element) clipUnit(p components.VectorPainter, u *unitLayout, ox, uy float32, fn func()) {
+	clipRect(p, el.unitArea(u, ox, uy), 0, fn)
 }
 
 // unitRoom is the room u stands in as drawn.
-func (el *Element) unitRoom(u *unitLayout, ox, uy float32) ui.Rect {
+func (el *Element) unitRoom(u *unitLayout, ox, uy float32) text.Rect {
 	m := el.Editor.metrics
-	return ui.Rect{X: ox - cardPad(m), Y: uy, W: m.Width + 2*cardPad(m), H: u.shown}
+	return text.Rect{X: ox - cardPad(m), Y: uy, W: m.Width + 2*cardPad(m), H: u.shown}
 }
 
 // unitArea is the room u stands in as drawn, across what it shows.
-func (el *Element) unitArea(u *unitLayout, ox, uy float32) ui.Rect {
+func (el *Element) unitArea(u *unitLayout, ox, uy float32) text.Rect {
 	r := el.unitRoom(u, ox, uy)
 	if v := u.view; v.W > 0 {
 		r.X, r.W = ox+u.x+v.X, v.W
@@ -351,7 +391,7 @@ func (el *Element) unitArea(u *unitLayout, ox, uy float32) ui.Rect {
 
 // paintLeft draws a unit that left the page as it was kept: what it draws
 // and its text, within the room it still has, fading out.
-func (el *Element) paintLeft(p *ui.Painter, l left, ox, oy, top, bottom float32) {
+func (el *Element) paintLeft(p components.VectorPainter, l left, ox, oy, top, bottom float32) {
 	u := l.u
 	uy := oy + l.y
 	if l.alpha < 0.002 || l.clip < 0.5 || uy > bottom || uy+u.h < top {
@@ -360,7 +400,7 @@ func (el *Element) paintLeft(p *ui.Painter, l left, ox, oy, top, bottom float32)
 	ux := ox + u.x
 	area := el.unitArea(u, ox, uy)
 	area.H = l.clip
-	p.Clip(area, 0, func() {
+	clipRect(p, area, 0, func() {
 		panel := float32(1)
 		if u.kind != nil {
 			panel = u.kind.paint(el, p, u, ux, uy)
@@ -382,13 +422,13 @@ func (el *Element) paintLeft(p *ui.Painter, l left, ox, oy, top, bottom float32)
 }
 
 // panelArea is the inset a panel surface stands on.
-func (el *Element) panelArea(s *surfaceLayout, ux, uy float32) ui.Rect {
+func (el *Element) panelArea(s *surfaceLayout, ux, uy float32) text.Rect {
 	m := el.Editor.metrics
 	if s.inset > 0 {
 		// A text unit's panel is as wide as the column.
-		return ui.Rect{X: ux, Y: uy + s.y - s.inset, W: s.w + 2*s.left, H: s.h + 2*s.inset}
+		return text.Rect{X: ux, Y: uy + s.y - s.inset, W: s.w + 2*s.left, H: s.h + 2*s.inset}
 	}
-	return ui.Rect{X: ux + s.x - cardPad(m)/2, Y: uy + s.y - cardPad(m)/2, W: s.w + cardPad(m), H: s.h + cardPad(m)}
+	return text.Rect{X: ux + s.x - cardPad(m)/2, Y: uy + s.y - cardPad(m)/2, W: s.w + cardPad(m), H: s.h + cardPad(m)}
 }
 
 // panelRadius rounds a panel, and an outline lying on it.
@@ -396,47 +436,29 @@ const panelRadius = 6
 
 // paintPanel lays the inset a panel surface stands on, beneath the
 // decorations over its text.
-func (el *Element) paintPanel(p *ui.Painter, s *surfaceLayout, ux, uy float32) {
-	p.Fill(el.panelArea(s, ux, uy), el.Theme.Surface.Inset, panelRadius)
+func (el *Element) paintPanel(p components.VectorPainter, s *surfaceLayout, ux, uy float32) {
+	fillRect(p, el.panelArea(s, ux, uy), el.Theme.Surface.Inset, panelRadius)
 }
 
 // decoKey is a decoration's identity across frames: where it is, where it
 // comes from, how it looks, and which of its likes there it is. Its range
 // is not part of it, so a run that grows as it is typed keeps its fade.
 
-func (el *Element) paintCaret(p *ui.Painter, view, caret ui.Rect, collapsed bool, now time.Time, animate bool) {
+func (el *Element) paintCaret(p components.VectorPainter, view, caret text.Rect, collapsed bool, now time.Time, animate bool) {
 	breathes := animate && collapsed && el.textGesture() == nil && el.Editor.deco.Composition == nil
-	if breathes && !el.still && caret.Y+caret.H > view.Y && caret.Y < view.Y+view.H {
-		p.OverlayFill(caret, el.Theme.Accent.Foreground, 1, ui.Pulse{
-			Start:    el.Editor.active,
-			Delay:    motion.CaretSolid,
-			Period:   motion.CaretBreath,
-			Min:      0,
-			Max:      1,
-			Interval: motion.CaretInterval,
-		})
-		return
-	}
 	alpha := float32(1)
 	if breathes {
 		alpha = motion.CaretOpacity(el.Editor.active, now)
 	}
 	if alpha > 0 {
-		p.Fill(caret, el.Theme.Accent.Foreground.Alpha(alpha), 1)
+		col := el.Theme.Accent.Foreground.ScaleAlpha(alpha)
+		fillRect(p, caret, col, 1)
 	}
-	if !breathes || caret.Y+caret.H <= view.Y || caret.Y >= view.Y+view.H {
-		return
-	}
-	if wake, ok := motion.CaretWake(el.Editor.active, now); ok {
-		p.After(wake.Sub(now))
-		return
-	}
-	p.After(motion.CaretInterval)
 }
 
 // paintGhosts draws a surface's ghosts in the room the line keeps for
 // them.
-func (el *Element) paintGhosts(p *ui.Painter, s *surfaceLayout, sx, sy float32) {
+func (el *Element) paintGhosts(p components.VectorPainter, s *surfaceLayout, sx, sy float32) {
 	for _, sg := range s.segs {
 		if sg.kind != segGhost || sg.segFace == nil || sg.shaped == nil {
 			continue
@@ -445,9 +467,9 @@ func (el *Element) paintGhosts(p *ui.Painter, s *surfaceLayout, sx, sy float32) 
 		if ink == (ui.Color{}) {
 			ink = el.Theme.Prose.Text
 		}
-		paintGhostLine(p, s, sg.u0, sg.shaped, sx, sy, ink, el.textMoving)
+		paintGhostLine(p, s, sg.u0, sg.shaped, sx, sy, ink)
 		for _, l := range sg.lines {
-			paintGhostLine(p, s, l.u, l.shaped, sx, sy, ink, el.textMoving)
+			paintGhostLine(p, s, l.u, l.shaped, sx, sy, ink)
 		}
 	}
 	for _, h := range s.hints {
@@ -455,25 +477,25 @@ func (el *Element) paintGhosts(p *ui.Painter, s *surfaceLayout, sx, sy float32) 
 		if ink == (ui.Color{}) {
 			ink = el.Theme.Prose.Notation
 		}
-		paintGhostLine(p, s, h.u, h.shaped, sx, sy, ink, el.textMoving)
+		paintGhostLine(p, s, h.u, h.shaped, sx, sy, ink)
 	}
 }
 
 // paintGhostLine draws a line of a ghost where the surface's text, at u,
 // puts it, on that line's baseline.
-func paintGhostLine(p *ui.Painter, s *surfaceLayout, u int, shaped *ui.TextLayout, sx, sy float32, ink ui.Color, moving bool) {
+func paintGhostLine(p components.VectorPainter, s *surfaceLayout, u int, shaped *textLayout, sx, sy float32, ink ui.Color) {
 	line, _, _ := s.lineOf(u)
 	r := s.caretRect(u)
 	gb := float32(0)
 	if gl := shaped.Lines(); len(gl) > 0 {
 		gb = gl[0].Baseline
 	}
-	paintText(p, shaped, sx+r.X, sy+line.Baseline-gb, ink, moving)
+	paintText(p, shaped, sx+r.X, sy+line.Baseline-gb, ink)
 }
 
 // paintBoxes draws closed inline nodes in their object boxes: a formula
 // as its math, others as their source.
-func (el *Element) paintBoxes(p *ui.Painter, s *surfaceLayout, sx, sy float32) {
+func (el *Element) paintBoxes(p components.VectorPainter, s *surfaceLayout, sx, sy float32) {
 	objs := s.layout.Objects()
 	if len(objs) == 0 {
 		return
@@ -489,20 +511,20 @@ func (el *Element) paintBoxes(p *ui.Painter, s *surfaceLayout, sx, sy float32) {
 		o := objs[i].Rect
 		i++
 		if sg.inline != nil {
-			sg.inline.paint(el, p, sg, ui.Rect{X: sx + o.X, Y: sy + o.Y, W: o.W, H: o.H})
+			sg.inline.paint(el, p, sg, text.Rect{X: sx + o.X, Y: sy + o.Y, W: o.W, H: o.H})
 			continue
 		}
 		bg := el.Theme.Accent.Muted
 		if sg.open {
 			bg = el.Theme.Prose.Selection
 		}
-		p.Fill(ui.Rect{X: sx + o.X, Y: sy + o.Y, W: o.W, H: o.H}, bg, 4)
+		fillRect(p, text.Rect{X: sx + o.X, Y: sy + o.Y, W: o.W, H: o.H}, bg, 4)
 		// The box's text as the layout shaped it to measure the box.
 		_, h := sg.shaped.Size()
 		ink := styleColor(el.Editor.theme.Resolve(sg.groups))
 		if ink == (ui.Color{}) {
 			ink = el.Theme.Prose.Text
 		}
-		paintText(p, sg.shaped, sx+o.X+boxPad, sy+o.Y+(o.H-h)/2, ink, el.textMoving)
+		paintText(p, sg.shaped, sx+o.X+boxPad, sy+o.Y+(o.H-h)/2, ink)
 	}
 }

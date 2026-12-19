@@ -9,17 +9,17 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 // What fails anywhere in the window shows as a toast with what failed
 // and why, and nowhere else.
 func TestAFailureShowsAsAToast(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := ui.NewTester(app.View, 1260, 850)
+	tester := newWindowTester(t, app.View, 1260, 850)
 	tester.Frame()
 	app.fail("Couldn't move the sheet", errors.New("the group is in the trash"))
 	tester.Frame()
@@ -54,11 +54,12 @@ func (f *fakeSaver) fail(err, backupErr error) {
 // Saving failing shows once, until it is saved again, which says so; Retry
 // Now writes at once, and a write failing as before shows again.
 func TestSavingFailingShowsUntilItIsSavedAgain(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := ui.NewTester(app.View, 1260, 850)
+	tester := newWindowTester(t, app.View, 1260, 850)
 	tester.Frame()
 	writer := &fakeSaver{flushed: make(chan struct{}, 1)}
 	var told saving
@@ -105,11 +106,12 @@ func TestSavingFailingShowsUntilItIsSavedAgain(t *testing.T) {
 
 // A backup failing warns once, and goes when backups work again.
 func TestABackupFailingWarnsOnce(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := ui.NewTester(app.View, 1260, 850)
+	tester := newWindowTester(t, app.View, 1260, 850)
 	tester.Frame()
 	writer := &fakeSaver{}
 	var told saving
@@ -130,6 +132,7 @@ func TestABackupFailingWarnsOnce(t *testing.T) {
 // A notebook opened from its backup says so until it is closed, and shows
 // where the damaged one is kept.
 func TestARepairedNotebookSaysSo(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
 	nameActivePage(t, app, "kept in the backup")
@@ -146,7 +149,7 @@ func TestARepairedNotebookSaysSo(t *testing.T) {
 	}
 	app = openNotebookApp(t, root)
 	defer app.Close()
-	tester := ui.NewTester(app.View, 1260, 850)
+	tester := newWindowTester(t, app.View, 1260, 850)
 	tester.Frame()
 	tester.Advance(time.Minute)
 	if !tester.HasText("The notebook was restored from its latest backup") || !tester.HasText(locales.RevealInFileManager()) {

@@ -46,6 +46,7 @@ func checkKept(t *testing.T, e *engine.Engine, when string) {
 // fresh presenter makes: text, blocks made, moved into lists and quotes
 // and taken out, rewrites and what deleting one leaves.
 func TestKeptPresentationsAreFreshOnes(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	same := func(when string) {
 		t.Helper()
@@ -88,6 +89,7 @@ func TestKeptPresentationsAreFreshOnes(t *testing.T) {
 // An annotation an analyzing policy owns in a unit is part of what its
 // facts depend on: a presentation kept without it is made again with it.
 func TestAnAnnotationInAUnitPresentsItAgain(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("one #tag")
 	unit := p.e.Units(1)[0].ID
@@ -120,6 +122,7 @@ func mustNode(t *testing.T, r doc.Reader, id doc.ID) *doc.Node {
 // each piece wears the groups of the styled spans covering it, in the
 // order the policies style them, after its own and its marks'.
 func TestRunsAreCutAtGhostsAndStyledEdges(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	for range 3 {
 		p.typeText("Some **strong *both* text** and a #tag... `code` **#in** done")
@@ -186,6 +189,7 @@ func TestRunsAreCutAtGhostsAndStyledEdges(t *testing.T) {
 // The facts the engine's store answers for a slot are a fresh store's,
 // across text, blocks made and moved, rewrites and an annotation in it.
 func TestKeptFactsAreFreshOnes(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	prog := p.e.Program()
 	var kinds []policy.FactID
@@ -241,6 +245,7 @@ func TestKeptFactsAreFreshOnes(t *testing.T) {
 // a line typed before it moves down is read without the item's marker,
 // as a fresh store reads it.
 func TestALineMovedDownBearsNoMarker(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("- c**é")
 	p.do(vocab.Move{Unit: vocab.ToSlotEdge, Dir: vocab.Backward})

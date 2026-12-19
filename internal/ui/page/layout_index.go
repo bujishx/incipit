@@ -6,7 +6,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/present"
 	"github.com/clipperhouse/uax29/v2/graphemes"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
 )
 
 func (sl *surfaceLayout) u16Of(off, stop int) int {
@@ -144,8 +144,8 @@ func (sl *surfaceLayout) nearest(u int) *stopAt {
 }
 
 // caretRect is a stop's caret in the surface.
-func (sl *surfaceLayout) caretRect(u int) ui.Rect {
-	return sl.layout.CaretAt(ui.TextCaretPosition{Index: u})
+func (sl *surfaceLayout) caretRect(u int) text.Rect {
+	return sl.layout.Caret(u)
 }
 
 // onLine is u kept on line i: a wrapped line's end is the next line's
@@ -165,14 +165,14 @@ func (sl *surfaceLayout) onLine(u, i int) int {
 // lineOf is the line of the layout holding u. A line holds its end where
 // a newline ends it, the newline standing past its End; a wrapped line's
 // end is the next line's start, and the caret there stands on the next.
-func (sl *surfaceLayout) lineOf(u int) (ui.TextLine, int, int) {
+func (sl *surfaceLayout) lineOf(u int) (textLine, int, int) {
 	lines := sl.layout.Lines()
 	for i, l := range lines {
 		if u < l.End || i == len(lines)-1 || u == l.End && lines[i+1].Start > l.End {
 			return l, i, len(lines)
 		}
 	}
-	return ui.TextLine{}, 0, 0
+	return textLine{}, 0, 0
 }
 
 // --- page geometry --------------------------------------------------------
@@ -227,8 +227,8 @@ const (
 
 // span is where the rows covers paint stand, in page coordinates: across
 // all of them, and the height of the first.
-func (pl *pageLayout) span(covers []present.Cover) (ui.Rect, float32, bool) {
-	var r ui.Rect
+func (pl *pageLayout) span(covers []present.Cover) (text.Rect, float32, bool) {
+	var r text.Rect
 	head, ok := float32(0), false
 	for _, c := range covers {
 		u := pl.unitOf(c.Unit)
@@ -246,7 +246,7 @@ func (pl *pageLayout) span(covers []present.Cover) (ui.Rect, float32, bool) {
 					head = b.H
 				}
 				x0, y0 := min(r.X, b.X), min(r.Y, b.Y)
-				r = ui.Rect{X: x0, Y: y0, W: max(r.X+r.W, b.X+b.W) - x0, H: max(r.Y+r.H, b.Y+b.H) - y0}
+				r = text.Rect{X: x0, Y: y0, W: max(r.X+r.W, b.X+b.W) - x0, H: max(r.Y+r.H, b.Y+b.H) - y0}
 			}
 		}
 	}
@@ -254,7 +254,7 @@ func (pl *pageLayout) span(covers []present.Cover) (ui.Rect, float32, bool) {
 }
 
 type caretMetric struct {
-	rect        ui.Rect
+	rect        text.Rect
 	kind        spotKind
 	baseline    float32
 	fontSize    float32
@@ -269,7 +269,7 @@ func (cm caretMetric) scale(body float32) float32 {
 }
 
 // spot is where a place stands, in page coordinates, and what it is.
-func (pl *pageLayout) spot(c doc.Caret) (ui.Rect, spotKind, bool) {
+func (pl *pageLayout) spot(c doc.Caret) (text.Rect, spotKind, bool) {
 	cm, ok := pl.spotMetrics(c)
 	return cm.rect, cm.kind, ok
 }
@@ -288,9 +288,9 @@ func (pl *pageLayout) spotMetrics(c doc.Caret) (caretMetric, bool) {
 	if pc.surface == nil {
 		u := pc.unit
 		if pc.stop == u.gaps[0] {
-			return caretMetric{rect: ui.Rect{X: u.x + u.box.X, Y: u.y - gapBarRoom - 1, W: u.box.W, H: 2}, kind: spotGapBefore}, true
+			return caretMetric{rect: text.Rect{X: u.x + u.box.X, Y: u.y - gapBarRoom - 1, W: u.box.W, H: 2}, kind: spotGapBefore}, true
 		}
-		return caretMetric{rect: ui.Rect{X: u.x + u.box.X, Y: u.bottom() + gapBarRoom - 1, W: u.box.W, H: 2}, kind: spotGapAfter}, true
+		return caretMetric{rect: text.Rect{X: u.x + u.box.X, Y: u.bottom() + gapBarRoom - 1, W: u.box.W, H: 2}, kind: spotGapAfter}, true
 	}
 	if !pc.surface.shown {
 		// A surface not shown stands in for its object (paints.go).
@@ -319,7 +319,7 @@ func (pl *pageLayout) spotMetrics(c doc.Caret) (caretMetric, bool) {
 }
 
 // caretBox is where a caret stands, in page coordinates.
-func (pl *pageLayout) caretBox(c doc.Caret, m Metrics) (ui.Rect, bool) {
+func (pl *pageLayout) caretBox(c doc.Caret, m Metrics) (text.Rect, bool) {
 	r, _, ok := pl.spot(c)
 	return r, ok
 }
@@ -327,7 +327,7 @@ func (pl *pageLayout) caretBox(c doc.Caret, m Metrics) (ui.Rect, bool) {
 // glyphBox is r on its line of sl, from the line's ascent to its descent:
 // the box its glyphs fill, without the leading between lines. A caret, a
 // text paint and an inline object's outline all stand on it.
-func glyphBox(sl *surfaceLayout, r ui.Rect) ui.Rect {
+func glyphBox(sl *surfaceLayout, r text.Rect) text.Rect {
 	if l, ok := lineAt(sl, r); ok {
 		r.Y, r.H = l.Baseline-l.Ascent, l.Ascent+l.Descent
 	}
@@ -335,13 +335,13 @@ func glyphBox(sl *surfaceLayout, r ui.Rect) ui.Rect {
 }
 
 // lineAt is the line of sl r's middle falls in.
-func lineAt(sl *surfaceLayout, r ui.Rect) (ui.TextLine, bool) {
+func lineAt(sl *surfaceLayout, r text.Rect) (textLine, bool) {
 	for _, l := range sl.layout.Lines() {
 		if mid := r.Y + r.H/2; mid >= l.Rect.Y && mid < l.Rect.Y+l.Rect.H {
 			return l, true
 		}
 	}
-	return ui.TextLine{}, false
+	return textLine{}, false
 }
 
 // lookup finds a caret's place. The engine settles every caret on a

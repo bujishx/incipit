@@ -12,6 +12,7 @@ import (
 // decorations over every unit: a selection, pair and mark matches, pulses
 // and guides alike.
 func TestDecorationsOfPulledPresentationsAreTheViewsDecorations(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.do(vocab.Paste{Text: "# Head\n\nSome **strong** text (pairs [nested]) and a #tag...\n\n- item\n- two\n"})
 	same := func(when string) {

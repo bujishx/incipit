@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -15,7 +16,11 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // metrics are the walkthrough's sizes at its UI size.
@@ -30,25 +35,52 @@ type metrics struct {
 	radius                   float32
 }
 
-func newMetrics(c *ui.Context) metrics {
+func newMetrics(c *ui.Ctx) metrics {
 	scale := components.UIFontSize(c)
 	k := scale / theme.DefaultUIFontSize
+	vp := c.Viewport()
+	top, pad, gap := 52*k, 56*k, 72*k
+	if vp.H > 0 && float32(vp.H) < 720*k {
+		top = max(32*k, float32(vp.H)*0.05)
+		pad = max(24*k, float32(vp.H)*0.04)
+	}
+	if vp.W > 0 && float32(vp.W) < 960*k {
+		pad = min(pad, max(24*k, float32(vp.W)*0.04))
+		gap = max(36*k, float32(vp.W)*0.045)
+	}
 	return metrics{
 		scale: scale, k: k,
-		top: 52 * k, pad: 56 * k, gap: 72 * k, measure: 1080 * k,
+		top: top, pad: pad, gap: gap, measure: 1080 * k,
 		words: 260 * k, display: 34 * k, wordmark: 56 * k,
 		radius: theme.DefaultControls.Scaled(scale).PanelRadius,
 	}
 }
 
 // The keys the way on answers to, their caps on its buttons.
-var (
-	returnKey = components.ButtonKey{Key: ui.KeyEnter, Cap: "↩"}
-	escapeKey = components.ButtonKey{Key: ui.KeyEscape, Cap: "esc"}
-)
+func escapeKey() components.ButtonKey {
+	return escapeKeyFor(runtime.GOOS)
+}
+
+func escapeKeyFor(goos string) components.ButtonKey {
+	if goos == "darwin" {
+		return components.ButtonKey{Key: input.KeyEscape, Cap: "⎋"}
+	}
+	return components.ButtonKey{Key: input.KeyEscape, Cap: locales.KeyEsc()}
+}
+
+func returnKey() components.ButtonKey {
+	return returnKeyFor(runtime.GOOS)
+}
+
+func returnKeyFor(goos string) components.ButtonKey {
+	if goos == "darwin" {
+		return components.ButtonKey{Key: input.KeyEnter, Cap: "↩"}
+	}
+	return components.ButtonKey{Key: input.KeyEnter, Cap: locales.KeyEnter()}
+}
 
 // pageView draws the page shown.
-func (s *State) pageView(c *ui.Context, semantic theme.Theme, m metrics, animate bool, now time.Time) {
+func (s *State) pageView(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, now time.Time) {
 	switch s.at {
 	case pageLost:
 		s.lostView(c, semantic, m, animate)
@@ -65,7 +97,7 @@ func (s *State) pageView(c *ui.Context, semantic theme.Theme, m metrics, animate
 			func() { s.look(c, semantic, m, animate) })
 	case pageMac:
 		s.spread(c, semantic, m, animate, locales.OnboardingMacHeadline(), locales.OnboardingMacBody(),
-			func() { s.mac(c, semantic, m, animate) })
+			func() { s.mac(c, semantic, m, animate, now) })
 	case pageDone:
 		s.spread(c, semantic, m, animate, locales.OnboardingDoneHeadline(), "",
 			func() { s.done(c, semantic, m, animate, now) })
@@ -75,26 +107,31 @@ func (s *State) pageView(c *ui.Context, semantic theme.Theme, m metrics, animate
 // welcome is the cover: the mark spreading onto the page, the name under
 // it, a line of the song it is named from with the song's title, and the
 // way in.
-func (s *State) welcome(c *ui.Context, semantic theme.Theme, m metrics, animate bool, now time.Time) {
-	ui.Column(c).WidthPercent(100).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(0).Children(func() {
+func (s *State) welcome(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, now time.Time) {
+	ui.Col(c).W(ui.Pct(1)).H(ui.Flex(1)).Align(ui.AlignCenter, ui.AlignCenter).Gap(0).Body(func() {
 		drawn := s.inkAfter(now, 120*time.Millisecond, 1100*time.Millisecond, animate)
 		if drawn < 1 {
-			c.AnimationFrame()
+			s.needAnim = true
 		}
 		height := markHeight * m.k
-		mark := ui.Box(c).Key("mark").Size(height*components.BrandAspect(), height).Role(ui.RoleImage).Label(locales.OnboardingTitle())
-		mark.Draw(func(p *ui.Painter, r ui.Rect) {
+		mark := ui.Box(c).Size(ui.Px(height*components.BrandAspect()), ui.Px(height)).
+			Access(ui.Access{Role: input.RoleImage, Label: locales.OnboardingTitle()})
+		mark.Draw(func(p *ui.Canvas, r geom.RectF) {
 			s.mark.Paint(p, r, semantic.Text.Heading, drawn)
 		})
-		s.enter(c, ui.Box(c).Padding(28*m.k, 0, 0, 0).Children(func() {
-			components.Wordmark(c, "wordmark", semantic, m.wordmark).Role(ui.RoleHeading).Label("Incipit")
+		s.enter(c, ui.Box(c).Pad(ui.Edge{Top: 28 * m.k}).Body(func() {
+			components.Wordmark(c, "wordmark", semantic, m.wordmark).
+				Access(ui.Access{Role: input.RoleHeading, Label: "Incipit"})
 		}), 1, animate)
 		// An opening epigraph beneath the wordmark, echoing Incipit ("here begins").
-		s.enter(c, ui.Text(c, locales.OnboardingWelcomeHeadline()).Font(theme.ProseFontFamily).Italic().FontSize(19*m.k).
-			TextColor(semantic.Text.Muted).Padding(6*m.k, 0, 0, 0), 2, animate)
-		s.enter(c, ui.Row(c).Padding(40*m.k, 0, 0, 0).Children(func() {
+		s.enter(c, ui.Text(c, locales.OnboardingWelcomeHeadline(), text.Style{
+			Family: theme.ProseFontFamily,
+			Italic: true,
+			Size:   19 * m.k,
+		}).Fg(semantic.Text.Muted).Pad(ui.Edge{Top: 6 * m.k}), 2, animate)
+		s.enter(c, ui.Row(c).Pad(ui.Edge{Top: 40 * m.k}).Body(func() {
 			components.Button{Key: "begin", Label: locales.OnboardingBegin(), Style: components.PrimaryButton,
-				Animate: animate, Shortcut: returnKey, Action: func() { s.next(s.clock) }}.View(c, semantic)
+				Animate: animate, Shortcut: returnKey(), Action: s.next}.View(c, semantic)
 		}), 3, animate)
 	})
 }
@@ -114,47 +151,63 @@ func (s *State) inkAfter(now time.Time, wait, draw time.Duration, animate bool) 
 
 // spread is a page of a choice: its headline, and a line more where one
 // is needed, on the left, and what it chooses between on the right.
-func (s *State) spread(c *ui.Context, semantic theme.Theme, m metrics, animate bool, headline, body string, choices func()) {
-	ui.Row(c).WidthPercent(100).Grow(1).MinHeight(0).AlignItems(ui.Center).Gap(m.gap).Children(func() {
-		ui.Column(c).Width(m.words).Shrink(0).Gap(12 * m.k).Children(func() {
-			s.enter(c, ui.Text(c, headline).Font(theme.ProseFontFamily).FontSize(m.display).FontWeight(500).
-				LineHeight(1.15).LetterSpacing(-0.015*m.display).TextColor(semantic.Text.Heading).Role(ui.RoleHeading), 0, animate)
+func (s *State) spread(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, headline, body string, choices func()) {
+	ui.Row(c).W(ui.Pct(1)).H(ui.Flex(1)).MinH(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).Gap(m.gap).Body(func() {
+		ui.Col(c).W(ui.Px(m.words)).Shrink(0).Gap(12 * m.k).Body(func() {
+			s.enter(c, ui.Text(c, headline, text.Style{
+				Family:        theme.ProseFontFamily,
+				Size:          m.display,
+				Weight:        500,
+				LineHeight:    1.15,
+				LetterSpacing: -0.015 * m.display,
+			}).Fg(semantic.Text.Heading).Access(ui.Access{Role: input.RoleHeading}), 0, animate)
 			if body != "" {
-				s.enter(c, ui.Text(c, body).Font(theme.ProseFontFamily).FontSize(15*m.k).LineHeight(1.6).
-					TextColor(semantic.Text.Muted), 1, animate)
+				s.enter(c, ui.Text(c, body, text.Style{
+					Family:     theme.ProseFontFamily,
+					Size:       15 * m.k,
+					LineHeight: 1.6,
+				}).Fg(semantic.Text.Muted), 1, animate)
 			}
 		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(14 * m.k).Children(choices)
+		ui.Col(c).W(ui.Flex(1)).Shrink(1).MinW(ui.Px(0)).Gap(14 * m.k).Body(choices)
 	})
 }
 
 // choiceRow lays a choice's answers side by side, as a radio group, its
 // question over them.
-func (s *State) choiceRow(c *ui.Context, m metrics, label string, order int, animate bool, answers func()) {
-	s.enter(c, ui.Row(c).WidthPercent(100).Gap(16*m.k).AlignItems(ui.Stretch).Role(ui.RoleRadioGroup).Label(label).
-		Padding(0, 0, 14*m.k, 0).Children(answers), order, animate)
+func (s *State) choiceRow(c *ui.Ctx, m metrics, label string, order int, animate bool, answers func()) {
+	s.enter(c, ui.Row(c).W(ui.Pct(1)).Gap(16*m.k).Align(ui.AlignStart, ui.AlignStretch).
+		Access(ui.Access{Role: input.RoleRadioGroup, Label: label}).
+		Pad(ui.Edge{Bottom: 14 * m.k}).Body(answers), order, animate)
 }
 
 // notebook shows the folder chosen: its name, its path, and
 // whether a notebook is there already, with the way to choose another.
-func (s *State) notebook(c *ui.Context, semantic theme.Theme, m metrics, animate bool) {
-	holds := s.Host.Holds != nil && s.Host.Holds(s.root)
-	folder := ui.Column(c).Key("folder").WidthPercent(100).MinWidth(0).Padding(24*m.k, 28*m.k).Gap(10*m.k).
-		Radius(m.radius).Background(semantic.Surface.Page).Border(1, semantic.Border.Variant)
-	folder.Children(func() {
-		ui.Row(c).WidthPercent(100).MinWidth(0).Gap(10 * m.k).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, components.IconFolder.SVG()).FontSize(20 * m.k).TextColor(semantic.Accent.Foreground).Shrink(0)
-			components.Label(c, filepath.Base(s.root), theme.TextLarge, semantic.Text.Heading).
-				FontWeight(600).SingleLine().Grow(1).MinWidth(0)
+func (s *State) notebook(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool) {
+	holds := s.holdsNotebook()
+	folder := ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).PadXY(28*m.k, 24*m.k).Gap(10 * m.k).
+		Radius(m.radius).Bg(semantic.Surface.Page).Border(ui.Border{Width: 1, Color: semantic.Border.Variant})
+	folder.Body(func() {
+		ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(10*m.k).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
+			components.Icon(c, components.IconFolder.SVG(), 20*m.k, semantic.Accent.Foreground).Shrink(0)
+			ui.Text(c, filepath.Base(s.root), text.Style{
+				Family:     theme.UIFontFamily,
+				Size:       theme.TextLarge.Size(m.scale),
+				LineHeight: theme.TextLarge.LineHeight(m.scale) / max(theme.TextLarge.Size(m.scale), 1),
+				Weight:     600,
+			}).Fg(semantic.Text.Heading).MaxLines(1).Truncate(ui.TruncateEnd).W(ui.Flex(1)).MinW(ui.Px(0))
 		})
-		ui.Text(c, shortPath(s.root)).Font(theme.MonoFontFamily).FontSize(13 * m.k).LineHeight(1.5).
-			TextColor(semantic.Text.Default).WidthPercent(100).MinWidth(0).Selectable()
+		ui.Text(c, shortPath(s.root), text.Style{
+			Family:     theme.MonoFontFamily,
+			Size:       13 * m.k,
+			LineHeight: 1.5,
+		}).Fg(semantic.Text.Default).W(ui.Pct(1)).MinW(ui.Px(0)).Selectable()
 		status, color := locales.OnboardingNotebookNew(), semantic.Text.Muted
 		if holds {
 			status, color = locales.OnboardingNotebookFound(), semantic.Status.Success.Foreground
 		}
-		components.Label(c, status, theme.TextSmall, color).WidthPercent(100).MinWidth(0)
-		ui.Row(c).WidthPercent(100).MinWidth(0).Wrap().Gap(10*m.k).Padding(10*m.k, 0, 0, 0).Children(func() {
+		components.Label(c, status, theme.TextSmall, color).W(ui.Pct(1)).MinW(ui.Px(0))
+		ui.Wrap(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(10 * m.k).Pad(ui.Edge{Top: 10 * m.k}).Body(func() {
 			components.Button{Key: "choose-folder", Label: locales.ChooseFolderEllipsis(), Style: components.OutlinedButton,
 				Animate: animate, Action: s.askFolder}.View(c, semantic)
 			if s.root != s.defaultRoot {
@@ -173,10 +226,14 @@ func (s *State) askFolder() {
 	}
 }
 
-// shortPath is path with the home folder as ~, as a person reads it.
+// shortPath is path with the home folder as ~ on Unix, and as-is on Windows.
 func shortPath(path string) string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	home, _ := os.UserHomeDir()
+	return shortPathFor(path, home, runtime.GOOS)
+}
+
+func shortPathFor(path, home, goos string) string {
+	if goos == "windows" || home == "" {
 		return path
 	}
 	if path == home {
@@ -190,7 +247,7 @@ func shortPath(path string) string {
 
 // writing chooses how the marks behave: each answer a live page typing
 // its line under that answer.
-func (s *State) writing(c *ui.Context, semantic theme.Theme, m metrics, animate bool) {
+func (s *State) writing(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool) {
 	type answer struct {
 		key            string
 		title, caption string
@@ -217,7 +274,12 @@ func (s *State) writing(c *ui.Context, semantic theme.Theme, m metrics, animate 
 	prose.Family = s.settings().Prose().Family
 	for i, choice := range choices {
 		script := s.showcase(choice.policy)
-		s.enter(c, components.Label(c, choice.label, theme.TextDefault, semantic.Text.Heading).FontWeight(600), 3+2*i, animate)
+		s.enter(c, ui.Text(c, choice.label, text.Style{
+			Family:     theme.UIFontFamily,
+			Size:       theme.TextDefault.Size(m.scale),
+			LineHeight: theme.TextDefault.LineHeight(m.scale) / max(theme.TextDefault.Size(m.scale), 1),
+			Weight:     600,
+		}).Fg(semantic.Text.Heading), 3+2*i, animate)
 		s.choiceRow(c, m, choice.label, 4+2*i, animate, func() {
 			for j, a := range choice.answers {
 				components.Specimen{
@@ -241,8 +303,13 @@ func (s *State) writing(c *ui.Context, semantic theme.Theme, m metrics, animate 
 
 // look chooses the theme and the typeface, each answer a small page set
 // as it would be; choosing turns the window too.
-func (s *State) look(c *ui.Context, semantic theme.Theme, m metrics, animate bool) {
-	s.enter(c, components.Label(c, locales.Theme(), theme.TextDefault, semantic.Text.Heading).FontWeight(600), 3, animate)
+func (s *State) look(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool) {
+	s.enter(c, ui.Text(c, locales.Theme(), text.Style{
+		Family:     theme.UIFontFamily,
+		Size:       theme.TextDefault.Size(m.scale),
+		LineHeight: theme.TextDefault.LineHeight(m.scale) / max(theme.TextDefault.Size(m.scale), 1),
+		Weight:     600,
+	}).Fg(semantic.Text.Heading), 3, animate)
 	family := s.settings().Prose().Family
 	s.choiceRow(c, m, locales.Theme(), 4, animate, func() {
 		themes := []struct {
@@ -266,7 +333,12 @@ func (s *State) look(c *ui.Context, semantic theme.Theme, m metrics, animate boo
 			})
 		}
 	})
-	s.enter(c, components.Label(c, locales.Typeface(), theme.TextDefault, semantic.Text.Heading).FontWeight(600).Padding(6*m.k, 0, 0, 0), 5, animate)
+	s.enter(c, ui.Text(c, locales.Typeface(), text.Style{
+		Family:     theme.UIFontFamily,
+		Size:       theme.TextDefault.Size(m.scale),
+		LineHeight: theme.TextDefault.LineHeight(m.scale) / max(theme.TextDefault.Size(m.scale), 1),
+		Weight:     600,
+	}).Fg(semantic.Text.Heading).Pad(ui.Edge{Top: 6 * m.k}), 5, animate)
 	s.choiceRow(c, m, locales.Typeface(), 6, animate, func() {
 		faces := []struct {
 			key            string
@@ -293,14 +365,14 @@ func (s *State) look(c *ui.Context, semantic theme.Theme, m metrics, animate boo
 // mac chooses the menus: the system's, or the app's own drawn to match.
 // Over the choice stands a piece of the field, a group's card of sample
 // sheets with the field's own menus on it, to try the menus chosen on.
-func (s *State) mac(c *ui.Context, semantic theme.Theme, m metrics, animate bool) {
+func (s *State) mac(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, now time.Time) {
 	if s.trial == nil {
-		s.trial = shell.NewTrial(s.clock)
+		s.trial = shell.NewTrial(now)
 	}
 	settings := s.settings()
 	settings.UIFontSize = m.scale
-	s.enter(c, ui.Row(c).Key("trial-area").WidthPercent(100).Padding(18*m.k).Justify(ui.Center).
-		Radius(m.radius).Background(semantic.Surface.Inset).Children(func() {
+	s.enter(c, ui.Row(c).W(ui.Pct(1)).PadAll(18*m.k).Justify(ui.AlignCenter).
+		Radius(m.radius).Bg(semantic.Surface.Inset).Body(func() {
 		s.trial.View(c, semantic, settings, trialWidth*m.k, animate)
 	}), 3, animate)
 	s.choiceRow(c, m, locales.Menus(), 4, animate, func() {
@@ -356,18 +428,22 @@ func (s *State) summary() [][2]string {
 }
 
 // done sums up what was chosen, each line checked, and opens the notebook.
-func (s *State) done(c *ui.Context, semantic theme.Theme, m metrics, animate bool, now time.Time) {
+func (s *State) done(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, now time.Time) {
 	if s.failure != "" {
-		ui.Column(c).WidthPercent(100).MinWidth(0).Gap(4*m.k).Padding(12*m.k).Radius(m.radius).Background(semantic.Status.Danger.Background).
-			Border(1, semantic.Status.Danger.Border).Role(ui.RoleStatus).Children(func() {
-			components.Label(c, locales.OnboardingNotebookFailed(), theme.TextSmall, semantic.Status.Danger.Foreground).
-				FontWeight(600).WidthPercent(100).MinWidth(0)
-			components.Label(c, s.failure, theme.TextSmall, semantic.Text.Default).WidthPercent(100).MinWidth(0)
+		ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(4 * m.k).PadAll(12 * m.k).Radius(m.radius).Bg(semantic.Status.Danger.Background).
+			Border(ui.Border{Width: 1, Color: semantic.Status.Danger.Border}).Access(ui.Access{Role: input.RoleStatus}).Body(func() {
+			ui.Text(c, locales.OnboardingNotebookFailed(), text.Style{
+				Family:     theme.UIFontFamily,
+				Size:       theme.TextSmall.Size(m.scale),
+				LineHeight: theme.TextSmall.LineHeight(m.scale) / max(theme.TextSmall.Size(m.scale), 1),
+				Weight:     600,
+			}).Fg(semantic.Status.Danger.Foreground).W(ui.Pct(1)).MinW(ui.Px(0))
+			components.Label(c, s.failure, theme.TextSmall, semantic.Text.Default).W(ui.Pct(1)).MinW(ui.Px(0))
 		})
 	}
 	lines := s.summary()
-	s.enter(c, ui.Column(c).WidthPercent(100).Padding(10*m.k, 28*m.k).Radius(m.radius).
-		Background(semantic.Surface.Page).Border(1, semantic.Border.Variant).Children(func() {
+	s.enter(c, ui.Col(c).W(ui.Pct(1)).PadXY(28*m.k, 10*m.k).Radius(m.radius).
+		Bg(semantic.Surface.Page).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Body(func() {
 		for i, line := range lines {
 			s.summaryLine(c, semantic, m, line, i == len(lines)-1)
 		}
@@ -375,11 +451,13 @@ func (s *State) done(c *ui.Context, semantic theme.Theme, m metrics, animate boo
 }
 
 // summaryLine is one line of the summary: what was set, and to what.
-func (s *State) summaryLine(c *ui.Context, semantic theme.Theme, m metrics, line [2]string, last bool) {
-	ui.Row(c).WidthPercent(100).AlignItems(ui.Center).Gap(16*m.k).Padding(12*m.k, 0).Children(func() {
-		components.Label(c, line[0], theme.TextDefault, semantic.Text.Muted).Width(170 * m.k).Shrink(0).SingleLine()
-		ui.Text(c, line[1]).Font(theme.ProseFontFamily).FontSize(15 * m.k).TextColor(semantic.Text.Heading).
-			Grow(1).MinWidth(0).MaxLines(2)
+func (s *State) summaryLine(c *ui.Ctx, semantic theme.Theme, m metrics, line [2]string, last bool) {
+	ui.Row(c).W(ui.Pct(1)).Align(ui.AlignStart, ui.AlignCenter).Gap(16*m.k).PadXY(0, 12*m.k).Body(func() {
+		components.Label(c, line[0], theme.TextDefault, semantic.Text.Muted).W(ui.Px(170 * m.k)).Shrink(0).MaxLines(1).Truncate(ui.TruncateEnd)
+		ui.Text(c, line[1], text.Style{
+			Family: theme.ProseFontFamily,
+			Size:   15 * m.k,
+		}).Fg(semantic.Text.Heading).W(ui.Flex(1)).MinW(ui.Px(0)).MaxLines(2).Truncate(ui.TruncateEnd)
 	})
 	if !last {
 		components.HorizontalDivider(c, semantic, components.FadedDivider)
@@ -389,7 +467,7 @@ func (s *State) summaryLine(c *ui.Context, semantic theme.Theme, m metrics, line
 // foot is the way on: the pages as dots along a line, the one shown
 // ringed, and Back and Continue, Escape and Return. It stands shown of the
 // way up, its buttons growing to their size from a little smaller.
-func (s *State) foot(c *ui.Context, semantic theme.Theme, m metrics, animate bool, shown float32) {
+func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, shown float32) {
 	if s.at == pageWelcome || s.at == pageLost {
 		return
 	}
@@ -398,47 +476,53 @@ func (s *State) foot(c *ui.Context, semantic theme.Theme, m metrics, animate boo
 	pages := s.counted()
 	at := slices.Index(pages, s.at)
 	count := locales.OnboardingStep(fmt.Sprint(at+1), fmt.Sprint(len(pages)))
-	grow := func(el ui.Element) ui.Element {
+	grow := func(key string, el ui.Handle) ui.Handle {
 		if shown < 1 {
-			el.Scale(0.86+0.14*shown, 0.86+0.14*shown)
+			el.Scale(0.86 + 0.14*shown)
 		}
-		return el.Transition(footTransition(animate))
+		if animate {
+			return el.LayoutTransition(ui.LayoutTransitionOpts{Key: onboardingFLIPKey(key), Position: true, Spring: footTransition(animate)})
+		}
+		return el
 	}
-	row := ui.Row(c).Key("foot").WidthPercent(100).AlignItems(ui.Center).Gap(16*m.k).Padding(20*m.k, 0, 0, 0)
+	row := ui.Row(c).W(ui.Pct(1)).Align(ui.AlignStart, ui.AlignCenter).Gap(16 * m.k).Pad(ui.Edge{Top: 20 * m.k})
 	if shown < 1 {
 		row.Opacity(shown)
 	}
-	row.Children(func() {
+	row.Body(func() {
 		step := 22 * m.k
-		track := ui.Box(c).Key("track").Size(float32(len(pages)-1)*step+16*m.k, 24*m.k).Shrink(0).
-			Role(ui.RoleImage).Label(count)
+		track := ui.Box(c).Size(ui.Px(float32(len(pages)-1)*step+16*m.k), ui.Px(24*m.k)).Shrink(0).
+			Access(ui.Access{Role: input.RoleImage, Label: count})
 		ring := float32(at)
-		if animate {
-			ring = components.Follow(track, "ring", ring, components.MotionScene)
-		}
-		track.Draw(func(p *ui.Painter, r ui.Rect) {
-			cy := r.Y + r.H/2
-			x0 := r.X + 8*m.k
-			p.Fill(ui.Rect{X: x0, Y: cy - 0.5, W: step * float32(len(pages)-1), H: 1}, semantic.Text.Muted.Alpha(0.3), 0)
+		ring = components.Follow(c, "foot-ring", ring, components.MotionScene, animate)
+		track.Draw(func(p *ui.Canvas, r geom.RectF) {
+			cy := float32(r.Y) + float32(r.H)/2
+			x0 := float32(r.X) + 8*m.k
+			p.FillRect(geom.RectF{X: float64(x0), Y: float64(cy - 0.5), W: float64(step * float32(len(pages)-1)), H: 1}, semantic.Text.Muted.ScaleAlpha(0.3))
 			for i := range pages {
-				ink, d := semantic.Text.Muted.Alpha(0.5), 5*m.k
+				ink, d := semantic.Text.Muted.ScaleAlpha(0.5), 5*m.k
 				if i <= at {
 					ink, d = semantic.Text.Heading, 6*m.k
 				}
-				var dot ui.Path
+				var dot svg.PathBuilder
 				dot.Circle(x0+step*float32(i), cy, d/2)
-				p.FillPath(&dot, ink)
+				p.FillPath(svg.WrapPath(dot.Commands()), svg.FillNonZero, ink)
 			}
 			x := x0 + step*ring
-			components.InkRing(p, ui.Rect{X: x - 6*m.k, Y: cy - 6*m.k, W: 12 * m.k, H: 12 * m.k},
+			components.InkRing(p, geom.RectF{X: float64(x - 6*m.k), Y: float64(cy - 6*m.k), W: float64(12 * m.k), H: float64(12 * m.k)},
 				semantic.Accent.Foreground, 1.6*m.k, float32(at), 1)
 		})
-		components.Label(c, count, theme.TextSmall, semantic.Text.Muted).FontFeatures("tnum").AccessHidden(true)
-		ui.Box(c).Grow(1)
+		ui.Text(c, count, text.Style{
+			Family:     theme.UIFontFamily,
+			Size:       theme.TextSmall.Size(m.scale),
+			LineHeight: theme.TextSmall.LineHeight(m.scale) / max(theme.TextSmall.Size(m.scale), 1),
+			Features:   "tnum",
+		}).Fg(semantic.Text.Muted)
+		ui.Box(c).W(ui.Flex(1))
 		// The way on comes up with the first page counted, and as its words
 		// change, each button grows or shrinks to them.
-		grow(components.Button{Key: "back", Label: locales.Back(), Style: components.SubtleButton, Disabled: s.finishing, Animate: animate,
-			Shortcut: escapeKey, Action: func() { s.turn(-1, s.clock) }}.View(c, semantic))
+		grow("back", components.Button{Key: "back", Label: locales.Back(), Style: components.SubtleButton, Disabled: s.finishing, Animate: animate,
+			Shortcut: escapeKey(), Action: func() { s.turn(-1) }}.View(c, semantic))
 		label := locales.OnboardingContinue()
 		if s.at == pageDone {
 			if s.finishing {
@@ -447,17 +531,28 @@ func (s *State) foot(c *ui.Context, semantic theme.Theme, m metrics, animate boo
 				label = locales.OnboardingStart()
 			}
 		}
-		grow(components.Button{Key: "continue", Label: label, Style: components.PrimaryButton, Disabled: s.finishing, Animate: animate,
-			Shortcut: returnKey, Action: func() { s.next(s.clock) }}.View(c, semantic))
+		grow("continue", components.Button{Key: "continue", Label: label, Style: components.PrimaryButton, Disabled: s.finishing, Animate: animate,
+			Shortcut: returnKey(), Action: s.next}.View(c, semantic))
 	})
 }
 
 // footTransition is how the way on's buttons move as their words change:
 // springing to their new width, and to where it puts them.
-func footTransition(animate bool) ui.ElementTransition {
+func footTransition(animate bool) ui.SpringSpec {
 	if !animate {
-		return ui.ElementTransition{Duration: -1}
+		return ui.SpringSpec{Instant: true}
 	}
-	spring := components.Settle(components.MotionPanel)
-	return ui.ElementTransition{Animation: &spring, Position: true, Width: true}
+	return components.Settle(components.MotionPanel)
+}
+
+func onboardingFLIPKey(key string) uint64 {
+	var h uint64 = 14695981039346656037
+	for i := 0; i < len(key); i++ {
+		h ^= uint64(key[i])
+		h *= 1099511628211
+	}
+	if h == 0 {
+		return 1
+	}
+	return h
 }

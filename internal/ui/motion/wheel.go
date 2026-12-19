@@ -2,8 +2,6 @@ package motion
 
 import (
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -19,15 +17,14 @@ const (
 )
 
 // Wheel carries the notches of a mouse wheel to content that owns its
-// offset, as the page, the field and wide tables do, on the spring scroll
-// containers glide their notches on (ui.WheelSpring), so every surface
-// scrolls under the wheel alike: each notch sets off at once and lands
-// softly. Only notches come through it: a touchpad's precise gestures
-// already arrive a frame at a time and the content follows them as they
-// come. What Wheel adds is the edge: StepAxis sends only the part of a
-// frame's travel past the end into the rubber band.
+// offset, as the page, the field and wide tables do, on a smooth spring
+// (WheelSpring), so every surface scrolls under the wheel alike: each notch
+// sets off at once and lands softly. Only notches come through it: a
+// touchpad's precise gestures already arrive a frame at a time and the
+// content follows them as they come. What Wheel adds is the edge: StepAxis
+// sends only the part of a frame's travel past the end into the rubber band.
 type Wheel struct {
-	ui.WheelSpring
+	WheelSpring
 }
 
 // Step is the travel the wheel hands over now, and whether it still moves;

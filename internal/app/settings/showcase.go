@@ -3,7 +3,7 @@
 // engine itself rather than by a recording: typing with a human cadence,
 // intents and pauses. The player owns the page and the timeline; a host types through
 // a page of its own over the player's engine, which it draws. Nothing here
-// depends on MyGo.
+// depends on Etch.
 package settings
 
 import (

@@ -2,14 +2,16 @@ package settings
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // Every key the settings show is live and records in place, wherever it is:
@@ -48,44 +50,77 @@ func (s *State) spellWords(text string) string {
 // phrase draws settings text whose key references are live keys. host names
 // the row or sentence that holds them, where their recorder opens.
 //
-// Each key is an inline object the sentence lays out like a word, drawn as
-// keycaps, one per key, as the Keymap draws them. A sentence that holds keys
-// takes a little more leading, so the caps can be pressed comfortably while
-// its words stay the size of any other description.
+// Each key is an inline control laid out along the wrapping line, drawn as
+// keycaps, one per key, as the Keymap draws them.
 func (s *State) phrase(
-	c *ui.Context,
+	c *ui.Ctx,
 	semantic theme.Theme,
 	host string,
-	text string,
+	raw string,
 	size theme.TextSize,
 	color ui.Color,
-) ui.Element {
-	if !strings.ContainsRune(text, '{') {
-		return components.Label(c, text, size, color)
+) ui.Handle {
+	if !strings.ContainsRune(raw, '{') {
+		return components.Label(c, raw, size, color)
 	}
 	scale := s.Theme.UIFontSize
 	geometry := chipGeometryFor(scale)
-	keys := make(map[int]func(*ui.Painter, ui.Rect), 2)
-	return ui.RichText(c).Label(s.spell(text)).
-		Font(theme.UIFontFamily).FontSize(size.Size(scale)).
-		FixedLineHeight(max(size.LineHeight(scale), geometry.line)).TextColor(color).
-		Children(func() {
-			at := 0
-			for _, fragment := range appsettings.Phrase(text) {
-				if fragment.Command == "" {
-					ui.Text(c, fragment.Text)
-					at += utf8.RuneCountInString(fragment.Text)
-					continue
-				}
-				keys[at] = s.keyChip(c, semantic, host, fragment.Command, size.Size(scale), geometry)
-				at++
+	row := ui.Wrap(c).Align(ui.AlignStart, ui.AlignCenter).
+		Access(ui.Access{Role: input.RoleText, Label: s.spell(raw)})
+	row.Body(func() {
+		for _, fragment := range appsettings.Phrase(raw) {
+			if fragment.Command == "" {
+				emitPhraseText(c, fragment.Text, size, color)
+				continue
 			}
-		}).
-		DrawObjects(func(p *ui.Painter, at int, r ui.Rect) {
-			if draw, ok := keys[at]; ok {
-				draw(p, r)
+			s.keyChip(c, semantic, host, fragment.Command, size.Size(scale), geometry)
+		}
+	})
+	return row
+}
+
+func isCJKBreakableRune(r rune) bool {
+	return (r >= 0x2E80 && r <= 0x9FFF) ||
+		(r >= 0xF900 && r <= 0xFAFF) ||
+		(r >= 0xFE30 && r <= 0xFE4F) ||
+		(r >= 0xFF00 && r <= 0xFFEF) ||
+		(r >= 0x20000 && r <= 0x2FA1F)
+}
+
+func isCJKTrailingPunct(r rune) bool {
+	switch r {
+	case '，', '。', '、', '；', '：', '！', '？', '）', '》', '」', '』', '】', '〕', '〉', '”', '’', '…', '—':
+		return true
+	}
+	return false
+}
+
+// emitPhraseText breaks literal text runs into wrappable word/CJK segments
+// (keeping trailing spaces or CJK closing punctuation attached) so both Latin
+// and CJK sentences wrap cleanly alongside inline keycaps.
+func emitPhraseText(c *ui.Ctx, s string, size theme.TextSize, color ui.Color) {
+	runes := []rune(s)
+	i := 0
+	for i < len(runes) {
+		j := i
+		if isCJKBreakableRune(runes[j]) {
+			j++
+			for j < len(runes) && (isCJKTrailingPunct(runes[j]) || runes[j] == ' ') {
+			j++
+		}
+		} else {
+			for j < len(runes) && runes[j] != ' ' && !isCJKBreakableRune(runes[j]) {
+			j++
+		}
+			for j < len(runes) && runes[j] == ' ' {
+				j++
 			}
-		})
+		}
+		if j > i {
+			components.Label(c, string(runes[i:j]), size, color).Shrink(0)
+		}
+		i = j
+	}
 }
 
 // chipGeometry sizes keycaps in a sentence: the Keymap's caps, a margin of
@@ -106,30 +141,39 @@ func chipGeometryFor(scale float32) chipGeometry {
 	}
 }
 
-// keyCap is one cap of a key: its glyphs, their width, and its place and
-// width within the key.
+// keyCap is one cap of a key: its shaped layout, its width, and its place
+// and width within the key.
 type keyCap struct {
-	glyphs []ui.Glyph
+	label  string
+	layout *text.Layout
 	ink    float32
 	x, w   float32
 }
 
 // layoutCaps sets labels as caps, left to right: a square cap for one glyph,
 // a wider one for a word.
-func layoutCaps(labels []string, font ui.Font, geometry chipGeometry) ([]keyCap, float32) {
+func layoutCaps(c *ui.Ctx, labels []string, style text.Style, geometry chipGeometry) ([]keyCap, float32) {
+	sys := text.Shared()
+	if c != nil && c.TextSystem() != nil {
+		sys = c.TextSystem()
+	}
 	caps := make([]keyCap, 0, len(labels))
 	x := float32(0)
 	for index, label := range labels {
-		glyphs := ui.Shape(label, font)
+		lay := sys.Layout(text.Params{
+			Text:   label,
+			Style:  style,
+			NoWrap: true,
+		})
 		ink := float32(0)
-		if n := len(glyphs); n > 0 {
-			ink = glyphs[n-1].X + glyphs[n-1].Advance
+		if lay != nil {
+			ink = lay.Width
 		}
 		w := max(geometry.cap, ink+0.6*geometry.cap)
 		if index > 0 {
 			x += geometry.gap
 		}
-		caps = append(caps, keyCap{glyphs: glyphs, ink: ink, x: x, w: w})
+		caps = append(caps, keyCap{label: label, layout: lay, ink: ink, x: x, w: w})
 		x += w
 	}
 	return caps, x
@@ -142,13 +186,13 @@ func layoutCaps(labels []string, font ui.Font, geometry chipGeometry) ([]keyCap,
 // two keys never show at once. The faces warm on hover and take the accent
 // while recording.
 func (s *State) keyChip(
-	c *ui.Context,
+	c *ui.Ctx,
 	semantic theme.Theme,
 	host string,
 	command keymap.CommandID,
 	fontSize float32,
 	geometry chipGeometry,
-) func(*ui.Painter, ui.Rect) {
+) {
 	shortcut, known := s.Data.Shortcut(command)
 	editable := known
 	animate := s.motion(c)
@@ -157,112 +201,163 @@ func (s *State) keyChip(
 		labels, unbound = keymap.Keycaps(shortcut.Bindings[0], keymap.PlatformCurrent), false
 	}
 	key := strings.Join(labels, "\x00")
+	tkey := triggerKey(host, command)
+	recordingNow := s.keyEditing == command && s.keyHost == host
 
-	chip := ui.RichText(c).Key("key-" + host + "-" + string(command)).
-		Role(ui.RoleButton).Label(shortcutLabel(shortcut, command))
-	if editable {
-		chip.Focusable().FocusRing(false).Cursor(ui.CursorPointer)
-	}
-	st := *ui.Local(chip, "chip", func() *chipState { return &chipState{} })
-	font := ui.Font{Family: theme.UIFontFamily, Size: geometry.glyph, Features: "tnum"}
-	swap := float32(1)
-	if animate {
-		swap = components.Follow(chip, "swap", 1, components.MotionPanel)
-	}
-	if st.key != key {
-		caps, width := layoutCaps(labels, font, geometry)
-		if st.key != "" && animate {
-			// Leave from what shows now, even mid-change, and ask the
-			// spring for the change: a value set aside without asking
-			// would wait for some other rebuild to move.
-			st.leaving, st.leavingW = st.at(swap)
-			chip.Jump("swap", 0)
-			swap = components.Follow(chip, "swap", 1, components.MotionPanel)
+	chipRef := ui.UseRef(c)
+	var ring float32
+	ui.Key(c, struct{ host, cmd string }{host, string(command)}, func() {
+		chipH := ui.Box(c).Ref(chipRef)
+		st := ui.Use(c, func() *chipState { return &chipState{} })
+		style := text.Style{
+			Family:     theme.UIFontFamily,
+			Size:       geometry.glyph,
+			LineHeight: 1.25,
+			Features:   "tnum",
 		}
-		st.key, st.shown, st.shownW = key, caps, width
-	}
-	if swap >= 1 {
-		st.leaving = nil
-	}
-	ease := components.Smoothstep(swap)
-	width := st.shownW
-	if st.leaving != nil {
-		width = st.leavingW + (st.shownW-st.leavingW)*ease
-	}
 
-	recording := float32(0)
-	if s.keyEditing == command && s.keyHost == host {
-		recording = 1
-	}
-	if animate {
-		recording = components.Follow(chip, "record", recording, components.MotionQuick)
-	}
-	hover := components.HoverAmount(chip, editable && chip.Hovered(), animate)
-	ring := s.keyRing(chip, triggerKey(host, command), s.keyEditing == command && s.keyHost == host, animate)
+		if st.key != key {
+			caps, width := layoutCaps(c, labels, style, geometry)
+			if st.key != "" && animate {
+				st.leaving, st.leavingW = st.at(st.lastSwap)
+				st.swapGen++
+			} else if st.key != "" {
+				st.leaving = nil
+			}
+			st.key, st.shown, st.shownW = key, caps, width
+		}
+		swap := float32(1)
+		if animate && st.swapGen > 0 {
+			swap = components.FollowFrom(c, chipSwapKey{tkey: tkey, gen: st.swapGen}, 0, 1, components.MotionPanel, true)
+		}
+		st.lastSwap = swap
+		if swap >= 1 {
+			st.leaving = nil
+		}
+		ease := components.Smoothstep(swap)
+		width := st.shownW
+		if st.leaving != nil {
+			width = st.leavingW + (st.shownW-st.leavingW)*ease
+		}
 
-	// The object stands on the baseline as the caps center on the words'
-	// lowercase letters, above the baseline by InlineCapMiddle.
-	height := geometry.cap + 2*geometry.margin
-	middle := components.InlineCapMiddle(fontSize)
-	chip.Children(func() {
-		ui.RichText(c, ui.Span{
-			Text: "\uFFFC", ObjectWidth: width + 2*geometry.margin,
-			ObjectHeight: height/2 + middle, ObjectDescent: height/2 - middle,
+		recording := float32(0)
+		if recordingNow {
+			recording = 1
+		}
+		if animate {
+			recording = components.Follow(c, "chip-rec-"+tkey, recording, components.MotionQuick, animate)
+		}
+		hoverTarget := float32(0)
+		if editable && st.hovered {
+			hoverTarget = 1
+		}
+		hover := components.Follow(c, "chip-hov-"+tkey, hoverTarget, components.MotionQuick, animate)
+		ring = s.keyRing(c, chipRef, tkey, recordingNow, animate)
+
+		height := geometry.cap + 2*geometry.margin
+		_ = fontSize
+		activate := func() {
+			if editable {
+				s.startRecording(command, host)
+				s.Bump()
+			}
+		}
+
+		var states input.AccessStates
+		if editable {
+			states = input.AccessFocusable
+			chipH = chipH.
+				Focusable().
+				Cursor(input.CursorPointer).
+				OnHover(func(entered bool) {
+					st.hovered = entered
+					s.Bump()
+				}).
+				OnFocus(func(bool) { s.Bump() }).
+				OnBlur(func() { s.Bump() }).
+				OnClick(func(*ui.InputEvent) { activate() }).
+				OnKeyDown(func(ev *ui.InputEvent) {
+					if ev.Key == input.KeyEnter || ev.Key == input.KeySpace {
+						activate()
+						ev.StopPropagation()
+					}
+				})
+		}
+		chipH = chipH.
+			Size(ui.Px(width+2*geometry.margin), ui.Px(height)).
+			Shrink(0).
+			Access(ui.Access{
+				Role:    input.RoleButton,
+				Label:   shortcutLabel(shortcut, command),
+				States:  states,
+				Actions: input.ActionPress,
+				OnAction: func(kind input.AccessActionKind, _ input.AccessActionEvent) bool {
+					if kind == input.AccessPress && editable {
+						activate()
+						return true
+					}
+					return false
+				},
+			})
+		s.returnFocus(chipRef, tkey)
+
+		ink := semantic.Text.Default
+		if unbound {
+			ink = semantic.Text.Muted
+		}
+		ink = mixColor(ink, semantic.Accent.Foreground, recording)
+		face := mixColor(components.Blend(semantic.Surface.Inset, semantic.GhostElement.Hover, hover),
+			semantic.Accent.Muted, recording)
+		edge := mixColor(semantic.Border.Variant, semantic.Border.Focused, ring)
+		shown, leaving := st.shown, st.leaving
+		out, in := swapGlyphs(swap)
+		lift := components.UIOpticalLift(c, geometry.glyph)
+
+		chipH.Draw(func(p *ui.Canvas, r geom.RectF) {
+			x0 := float32(r.X) + geometry.margin
+			top := float32(r.Y) + (float32(r.H)-geometry.cap)/2
+			for index := range max(len(shown), len(leaving)) {
+				now, was := capAt(shown, index), capAt(leaving, index)
+				hasNow, hasWas := index < len(shown), index < len(leaving)
+				x, w := now.x, now.w
+				if leaving != nil {
+					x, w = morph(leaving, shown, index, ease)
+				}
+				if w < 0.5 {
+					continue
+				}
+				capRect := geom.RectF{X: float64(x0 + x), Y: float64(top), W: float64(w), H: float64(geometry.cap)}
+				// A cap coming or going is only as solid as it is wide.
+				solid := min(1, 2*w/geometry.cap)
+				p.FillRoundedRect(capRect, [4]float32{geometry.radius, geometry.radius, geometry.radius, geometry.radius}, face.ScaleAlpha(solid))
+				if unbound && leaving == nil {
+					components.DashedOutline(p, capRect, geometry.radius, 1, edge)
+				} else {
+					p.Border(capRect, [4]float32{geometry.radius, geometry.radius, geometry.radius, geometry.radius}, 1, edge.ScaleAlpha(solid))
+				}
+				drawCapGlyph := func(capItem keyCap, alpha float32) {
+					if capItem.layout == nil || alpha <= 0 {
+						return
+					}
+					gx := float32(capRect.X) + (float32(capRect.W)-capItem.ink)/2
+					gy := float32(capRect.Y) + (float32(capRect.H)-capItem.layout.Height)/2 - lift
+					p.DrawText(gx, gy, capItem.layout, ink.ScaleAlpha(alpha))
+				}
+				p.PushRoundedClip(capRect, [4]float32{geometry.radius, geometry.radius, geometry.radius, geometry.radius})
+				if leaving == nil {
+					drawCapGlyph(now, 1)
+				} else {
+					if hasWas && out > 0 {
+						drawCapGlyph(was, out)
+					}
+					if hasNow && in > 0 {
+						drawCapGlyph(now, in)
+					}
+				}
+				p.PopClip()
+			}
 		})
 	})
-	if editable && chip.Clicked() {
-		s.startRecording(command, host)
-	}
-	s.returnFocus(chip, triggerKey(host, command))
-
-	ink := semantic.Text.Default
-	if unbound {
-		ink = semantic.Text.Muted
-	}
-	ink = ink.Mix(semantic.Accent.Foreground, recording)
-	face := components.Blend(components.Blend(semantic.Surface.Inset, semantic.GhostElement.Hover, hover),
-		semantic.Accent.Muted, recording)
-	edge := semantic.Border.Variant.Mix(semantic.Border.Focused, ring)
-	shown, leaving := st.shown, st.leaving
-	out, in := swapGlyphs(swap)
-	return func(p *ui.Painter, r ui.Rect) {
-		x0 := r.X + geometry.margin
-		top := r.Y + (r.H-geometry.cap)/2
-		// Glyphs center optically on the cap via GlyphCenterBaseline.
-		baseline := components.GlyphCenterBaseline(top+geometry.cap/2, geometry.glyph)
-		for index := range max(len(shown), len(leaving)) {
-			now, was := capAt(shown, index), capAt(leaving, index)
-			hasNow, hasWas := index < len(shown), index < len(leaving)
-			x, w := now.x, now.w
-			if leaving != nil {
-				x, w = morph(leaving, shown, index, ease)
-			}
-			if w < 0.5 {
-				continue
-			}
-			cap := ui.Rect{X: x0 + x, Y: top, W: w, H: geometry.cap}
-			// A cap coming or going is only as solid as it is wide.
-			solid := min(1, 2*w/geometry.cap)
-			p.Fill(cap, face.Alpha(solid), geometry.radius)
-			if unbound && leaving == nil {
-				p.StrokeDashed(cap, edge, geometry.radius, 1)
-			} else {
-				p.Stroke(cap, edge.Alpha(solid), geometry.radius, 1)
-			}
-			p.Clip(cap, geometry.radius, func() {
-				if leaving == nil {
-					p.Glyphs(now.glyphs, cap.X+(cap.W-now.ink)/2, baseline, ink)
-					return
-				}
-				if hasWas && out > 0 {
-					p.Glyphs(was.glyphs, cap.X+(cap.W-was.ink)/2, baseline, ink.Alpha(out))
-				}
-				if hasNow && in > 0 {
-					p.Glyphs(now.glyphs, cap.X+(cap.W-now.ink)/2, baseline, ink.Alpha(in))
-				}
-			})
-		}
-	}
 }
 
 // morph is where cap index stands at ease between two keys. A cap one key
@@ -303,10 +398,18 @@ func capAt(caps []keyCap, index int) keyCap {
 
 // chipState is the key a chip shows and, while it changes, the caps it is
 // leaving, as they showed when the change began.
+type chipSwapKey struct {
+	tkey string
+	gen  uint64
+}
+
 type chipState struct {
 	key              string
+	hovered          bool
 	shown, leaving   []keyCap
 	shownW, leavingW float32
+	swapGen          uint64
+	lastSwap         float32
 }
 
 // at is what shows at swap: the caps settled, or, mid-change, the caps of

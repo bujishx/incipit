@@ -3,6 +3,7 @@ package vocab
 import "testing"
 
 func TestWordSegmentsKeepByteStarts(t *testing.T) {
+	t.Parallel()
 	const text = "hello 世界"
 	at, wordLike := 0, false
 	for segment := range WordSegments(text) {
@@ -21,6 +22,7 @@ func TestWordSegmentsKeepByteStarts(t *testing.T) {
 }
 
 func TestSentenceSegmentsKeepByteStarts(t *testing.T) {
+	t.Parallel()
 	const text = "One. Two! 三。"
 	at := 0
 	var got []string

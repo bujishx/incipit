@@ -7,8 +7,8 @@ import (
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/transfer"
+	"ekesti.dev/etch/ui"
 )
 
 // The page translates input into intents, sending each to the engine with
@@ -39,14 +39,15 @@ var menuIntents = map[string]vocab.Intent{
 // keyIntent is the intent a key press asks for. A key holding several
 // commands runs the first the engine finds available, previewing each
 // before the last: Tab leaves a scope or, with none to leave, nests.
-func (el *Element) keyIntent(ev ui.InputEvent) (vocab.Intent, bool) {
+func (el *Element) keyIntent(ev *ui.InputEvent) (vocab.Intent, bool) {
+	return el.keyIntentFor(ev, keymap.PlatformCurrent)
+}
+
+func (el *Element) keyIntentFor(ev *ui.InputEvent, platform keymap.Platform) (vocab.Intent, bool) {
 	keys := el.keys()
 	ed := el.Editor
 	prog := ed.Engine.Program()
-	at := ev.Time
-	if at.IsZero() {
-		at = ed.now()
-	}
+	at := ed.now()
 	intent := func(chord keymap.Chord) (vocab.Intent, bool) {
 		var found []vocab.Intent
 		for _, id := range keys.CommandsFor(chord) {
@@ -64,7 +65,9 @@ func (el *Element) keyIntent(ev ui.InputEvent) (vocab.Intent, bool) {
 		}
 		return nil, false
 	}
-	for _, chord := range keymap.EventChords(ev, keymap.PlatformCurrent) {
+	sev := *ev
+	sev.Kind = ui.EventKeyDown
+	for _, chord := range keymap.EventChords(sev, platform) {
 		if in, ok := intent(chord); ok {
 			return in, true
 		}
@@ -87,12 +90,56 @@ func (el *Element) keyIntent(ev ui.InputEvent) (vocab.Intent, bool) {
 			}
 		}
 	}
+	return systemKeyIntent(&sev, platform)
+}
+
+func systemKeyIntent(ev *ui.InputEvent, platform keymap.Platform) (vocab.Intent, bool) {
+	resolved := platform
+	if resolved == keymap.PlatformCurrent {
+		resolved = keymap.CurrentPlatform()
+	}
+	for _, chord := range keymap.EventChords(*ev, resolved) {
+		switch chord {
+		case keymap.NewChord("z", keymap.ModifiersPrimary):
+			return vocab.Undo{}, true
+		case keymap.NewChord("z", keymap.ModifiersPrimary|keymap.ModifiersShift):
+			return vocab.Redo{}, true
+		case keymap.NewChord("y", keymap.ModifiersPrimary):
+			if resolved != keymap.PlatformDarwin {
+				return vocab.Redo{}, true
+			}
+		case keymap.NewChord("a", keymap.ModifiersPrimary):
+			return vocab.SelectScope{}, true
+		}
+	}
 	return nil, false
+}
+
+func systemKeyCommand(ev *ui.InputEvent, platform keymap.Platform) (string, bool) {
+	resolved := platform
+	if resolved == keymap.PlatformCurrent {
+		resolved = keymap.CurrentPlatform()
+	}
+	sev := *ev
+	sev.Kind = ui.EventKeyDown
+	for _, chord := range keymap.EventChords(sev, resolved) {
+		switch chord {
+		case keymap.NewChord("c", keymap.ModifiersPrimary):
+			return "copy", true
+		case keymap.NewChord("x", keymap.ModifiersPrimary):
+			return "cut", true
+		case keymap.NewChord("v", keymap.ModifiersPrimary):
+			return "paste", true
+		case keymap.NewChord("v", keymap.ModifiersPrimary|keymap.ModifiersShift):
+			return "pasteAndMatchStyle", true
+		}
+	}
+	return "", false
 }
 
 // run sends an intent with the host answers it carries: the geometry of a
 // visual move and the clipboard of a paste or a cut.
-func (el *Element) run(in vocab.Intent, services ui.Services, at time.Time) bool {
+func (el *Element) run(in vocab.Intent, at time.Time) bool {
 	ed := el.Editor
 	switch v := in.(type) {
 	case vocab.VisualMove:
@@ -111,22 +158,24 @@ func (el *Element) run(in vocab.Intent, services ui.Services, at time.Time) bool
 		if v.Text != "" || !v.Slice.Empty() {
 			break
 		}
-		formats := services.ClipboardFormats()
+		formats := ed.clipboardFormats()
 		ours := holds(formats, transfer.Format(clipboard.Format))
 		if ed.Keep != nil && !ours {
-			if pictures := picturesOf(services.ReadClipboardData(pictureFormats...), formats); len(pictures) > 0 {
+			if pictures := picturesOf(ed.readClipboardData(pictureFormats...), formats); len(pictures) > 0 {
 				ed.PlacePictures(pictures, nil)
 				return true
 			}
 		}
-		clip := ed.pasted(services)
+		clip := ed.pasted()
 		if len(clip.Pictures) > 0 {
 			ed.pasteKept(clip)
 			return true
 		}
 		in = clip.Paste
 	case vocab.Cut:
-		ed.writeClipboard(services)
+		if !ed.writeClipboard() {
+			return false
+		}
 	}
 	return ed.Do(in, at)
 }

@@ -6,19 +6,19 @@ import (
 
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 // TestMenusOnMacOnly offers the system's menus or the app's own in the
 // Interface section on macOS alone, and Incipit pressed asks for the
 // app's own.
 func TestMenusOnMacOnly(t *testing.T) {
+	t.Parallel()
 	state := New()
 	state.Data = appsettings.DefaultState().Data()
 	state.Query = "interface"
 	var asked []appsettings.Change
 	state.Apply = func(change appsettings.Change) { asked = append(asked, change) }
-	tester := ui.NewTester(state.cards(appsettings.Appearance), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Appearance), 600, 1600)
 	tester.Frame()
 	if runtime.GOOS != "darwin" {
 		if _, offered := tester.Find(locales.Menus()); offered || tester.HasText(locales.MenusDescription()) || tester.HasText(locales.MenusNative()) {
@@ -39,12 +39,13 @@ func TestMenusOnMacOnly(t *testing.T) {
 }
 
 func TestCaretMotionSettingRow(t *testing.T) {
+	t.Parallel()
 	state := New()
 	state.Data = appsettings.DefaultState().Data()
 	state.Query = locales.CaretMotion()
 	var asked []appsettings.Change
 	state.Apply = func(change appsettings.Change) { asked = append(asked, change) }
-	tester := ui.NewTester(state.cards(appsettings.Appearance), 600, 1600)
+	tester := newTester(t, state.cards(appsettings.Appearance), 600, 1600)
 	tester.Frame()
 	if _, offered := tester.Find(locales.CaretMotion()); !offered {
 		t.Fatal("Caret motion setting row missing")

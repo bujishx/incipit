@@ -13,6 +13,7 @@ import (
 )
 
 func TestToolbarActionsPublishPresentation(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -37,6 +38,7 @@ func TestToolbarActionsPublishPresentation(t *testing.T) {
 }
 
 func TestToolbarBindingsFollowTheKeymap(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +62,7 @@ func TestToolbarBindingsFollowTheKeymap(t *testing.T) {
 }
 
 func TestToolbarKeepsPresentationWithoutAPage(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -76,11 +79,12 @@ func TestToolbarKeepsPresentationWithoutAPage(t *testing.T) {
 }
 
 func TestToolbarModeTooltipsShowCommandBindings(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	for _, test := range []struct {
 		label   string
 		binding string
@@ -105,11 +109,12 @@ func TestToolbarModeTooltipsShowCommandBindings(t *testing.T) {
 }
 
 func TestFooterCountsThePageAndTheSelection(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	for _, r := range "one two" {
 		tester.Type(string(r))
 		tester.Frame()
@@ -138,11 +143,12 @@ func TestFooterCountsThePageAndTheSelection(t *testing.T) {
 // tools over it, pressed there as their keys run them, and Show
 // Formatting calls them up at the caret.
 func TestFormattingStandsOverTheSelection(t *testing.T) {
+	t.Parallel()
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tester := atTheDesk(app)
+	tester := atTheDesk(t, app)
 	for _, r := range "hello world" {
 		tester.Type(string(r))
 		tester.Frame()

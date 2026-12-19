@@ -9,6 +9,7 @@ import (
 // TestFooterSaysPageAndSelectionTotals spells the page's counts, and a
 // selection's against them.
 func TestFooterSaysPageAndSelectionTotals(t *testing.T) {
+	t.Parallel()
 	page := statistics.Counts{Words: 1204, Characters: 5210, CJK: 3}
 	if got, want := formatStatistics(page, nil), "1,204 words  ·  5,210 characters  ·  3 CJK"; got != want {
 		t.Fatalf("page = %q, want %q", got, want)

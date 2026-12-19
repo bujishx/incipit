@@ -100,6 +100,7 @@ func direction(t *testing.T, p *page) vocab.Direction {
 // Ordinary typing is not feedback; a rewrite pulses and its deadline
 // removes the pulse from the view.
 func TestRewritePulsesUntilTheirDeadline(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("abc")
 	if got := p.pulses(); len(got) != 0 {
@@ -121,6 +122,7 @@ func TestRewritePulsesUntilTheirDeadline(t *testing.T) {
 
 // Undo plays a pulse backwards and redo plays it forwards.
 func TestHistoryPulsesPlayBothWays(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a --")
 	p.do(vocab.Undo{})
@@ -145,6 +147,7 @@ func TestHistoryPulsesPlayBothWays(t *testing.T) {
 // A structural rewrite from text that arrived at once pulses the block it
 // made, not only character replacements.
 func TestStructuralRewritePulses(t *testing.T) {
+	t.Parallel()
 	structure := policy.Define("test-structure", func(p *policy.P) {
 		p.Rewrite("heading", policy.PhaseStructure).
 			Trigger(policy.Trigger{Kinds: []doc.RecordKind{doc.RecordTextInserted}}).
@@ -177,6 +180,7 @@ func TestStructuralRewritePulses(t *testing.T) {
 // Automatic rewrites pulse their actual change, not the replacement
 // operation they used to produce it.
 func TestRewritePulsesCoverOnlyChangedText(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("你好")
 	p.do(vocab.Type{Text: "E"})
@@ -194,6 +198,7 @@ func TestRewritePulsesCoverOnlyChangedText(t *testing.T) {
 
 // A deletion-only rewrite pulses the grapheme beside the removed gap.
 func TestDeletionPulseHasAVisibleNeighbor(t *testing.T) {
+	t.Parallel()
 	del := policy.Define("test-deletion-rewrite", func(p *policy.P) {
 		p.Rewrite("drop-trailing-space", policy.PhaseCharacters).
 			Trigger(policy.Trigger{Kinds: []doc.RecordKind{doc.RecordTextInserted}}).

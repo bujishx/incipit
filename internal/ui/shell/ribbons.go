@@ -11,7 +11,11 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/text"
+	rtmotion "ekesti.dev/etch/motion"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 type ribbonKind uint8
@@ -75,7 +79,7 @@ const keysOffered = 4
 // the query's conditions keep their places. Such a layout is only drawn:
 // the room the ribbons hold is the unblocked one's, so where the pill
 // stands never turns on where its offers went.
-func (s *State) ribbons(c *ui.Context, k, mid, w, h float32, blocked int) ribbonLayout {
+func (s *State) ribbons(c *ui.Ctx, k, mid, w, h float32, blocked int) ribbonLayout {
 	var out ribbonLayout
 	rh, gap := ribbonH*k, ribbonGap*k
 	// What the ribbons hold changes as it is written or taken, and the
@@ -191,7 +195,7 @@ func ribbonSide(name string) int {
 }
 
 // flow puts p at the end of rows, in a new row where the last is full.
-func (s *State) flow(c *ui.Context, rows [][]ribbonPlace, p ribbonPlace, k, w float32) [][]ribbonPlace {
+func (s *State) flow(c *ui.Ctx, rows [][]ribbonPlace, p ribbonPlace, k, w float32) [][]ribbonPlace {
 	p.w = min(s.ribbonWidth(c, p, k), w)
 	if p.kind == ribbonValue {
 		id := s.ribbonID(p)
@@ -450,7 +454,7 @@ func (s *State) conditionLook(semantic theme.Theme, text string) ribbonLook {
 			l.icon = components.IconTrash
 		}
 	}
-	l.fill = l.ink.Alpha(theme.TintFill)
+	l.fill = l.ink.ScaleAlpha(theme.TintFill)
 	return l
 }
 
@@ -470,12 +474,12 @@ const (
 var viewOf = map[string]string{"sort": "list", "bands": "field"}
 
 // ribbonWidth is how wide the ribbon at p is: what it says, whole.
-func (s *State) ribbonWidth(c *ui.Context, p ribbonPlace, k float32) float32 {
+func (s *State) ribbonWidth(c *ui.Ctx, p ribbonPlace, k float32) float32 {
 	l := s.look(theme.Theme{}, p)
-	tw, _ := c.MeasureText(0, ui.Span{Text: l.label, Font: theme.UIFontFamily, Size: theme.TextSmall.Size(components.UIFontSize(c))})
+	tw, _ := measureText(c, 0, l.label, text.Style{Family: theme.UIFontFamily, Size: theme.TextSmall.Size(components.UIFontSize(c))})
 	w := float32(math.Ceil(float64(tw))) + 1 + ribbonStart*k
 	if l.count != "" {
-		cw, _ := c.MeasureText(0, ui.Span{Text: l.count, Font: theme.UIFontFamily, Size: theme.TextXSmall.Size(components.UIFontSize(c)), Features: "tnum"})
+		cw, _ := measureText(c, 0, l.count, text.Style{Family: theme.UIFontFamily, Size: theme.TextXSmall.Size(components.UIFontSize(c)), Features: "tnum"})
 		w += float32(math.Ceil(float64(cw))) + 1 + 6*k
 	}
 	if l.icon != "" {
@@ -510,155 +514,304 @@ func (s *State) ribbonID(p ribbonPlace) string {
 	return "ribbon-" + p.text
 }
 
+type trackedRibbon struct {
+	key  string
+	p    ribbonPlace
+	look ribbonLook
+	seen bool
+}
+
+func ribbonPresenceSpec(animate bool) ui.PresenceSpec {
+	if !animate {
+		snap := ui.SpringSpec{Instant: true}
+		return ui.PresenceSpec{Enter: snap, Exit: snap}
+	}
+	return ui.PresenceSpec{
+		Enter: components.Settle(components.MotionScene),
+		ExitTransition: &rtmotion.TransitionSpec{
+			Duration: components.MotionQuick,
+			Curve:    components.GlideEase,
+		},
+	}
+}
+
+func (s *State) ribbonKey(p ribbonPlace, k float32) string {
+	h := ribbonH * k
+	key := s.ribbonID(p) + fmt.Sprintf("@%.0f", p.y/(h+ribbonGap*k))
+	if s.listed() {
+		key += "@list"
+	}
+	return key
+}
+
+type ribbonDrawState struct {
+	tracked []trackedRibbon
+	prevX   map[string]float32
+}
+
+type survivingRibbonShift struct {
+	centerX float32
+	dx      float32
+}
+
+type ribbonDXState struct {
+	dx         float32
+	wasVisible bool
+}
+
+func ribbonRowIndex(y, k float32) int {
+	step := (ribbonH + ribbonGap) * k
+	if step <= 0 {
+		return 0
+	}
+	return int(math.Round(float64(y / step)))
+}
+
+// nearestRibbonDX returns the horizontal FLIP delta of the closest surviving
+// ribbon on the same row (regardless of ribbon kind, since active conditions
+// and suggestion chips share a row) so an entering ribbon stays aligned with
+// its adjacent shifting neighbor instead of borrowing from across the row.
+func nearestRibbonDX(row []survivingRibbonShift, p ribbonPlace) float32 {
+	centerX := p.x + p.w/2
+	bestDist := float32(math.MaxFloat32)
+	bestDX := float32(0)
+	for _, s := range row {
+		if d := abs32(s.centerX - centerX); d < bestDist {
+			bestDist = d
+			bestDX = s.dx
+		}
+	}
+	return bestDX
+}
+
+func (s *State) drawRibbons(c *ui.Ctx, semantic theme.Theme, places []ribbonPlace, k float32, animate bool) {
+	st := ui.Use(c, func() *ribbonDrawState {
+		return &ribbonDrawState{prevX: map[string]float32{}}
+	})
+	for i := range st.tracked {
+		st.tracked[i].seen = false
+	}
+	// Compute per-row horizontal FLIP shifts from surviving ribbons so newly
+	// entering ribbons ride along with their nearest shifting neighbor on the
+	// row instead of borrowing an unrelated ribbon's delta from across the row.
+	rowShifts := map[int][]survivingRibbonShift{}
+	if animate && s.field.offered > 0.001 {
+		for _, p := range places {
+			key := s.ribbonKey(p, k)
+			if prev, ok := st.prevX[key]; ok {
+				row := ribbonRowIndex(p.y, k)
+				rowShifts[row] = append(rowShifts[row], survivingRibbonShift{
+					centerX: p.x + p.w/2,
+					dx:      prev - p.x,
+				})
+			}
+		}
+	}
+	nextX := make(map[string]float32, len(places))
+	for _, p := range places {
+		l := s.look(semantic, p)
+		key := s.ribbonKey(p, k)
+		nextX[key] = p.x
+		enterDX := float32(0)
+		if _, existed := st.prevX[key]; !existed {
+			enterDX = nearestRibbonDX(rowShifts[ribbonRowIndex(p.y, k)], p)
+		}
+		idx := slices.IndexFunc(st.tracked, func(tr trackedRibbon) bool { return tr.key == key })
+		if idx >= 0 {
+			st.tracked[idx].p = p
+			st.tracked[idx].look = l
+			st.tracked[idx].seen = true
+		} else {
+			st.tracked = append(st.tracked, trackedRibbon{key: key, p: p, look: l, seen: true})
+		}
+		s.ribbon(c, semantic, key, p, l, k, enterDX, true, animate)
+	}
+	kept := st.tracked[:0]
+	for _, tr := range st.tracked {
+		if tr.seen {
+			kept = append(kept, tr)
+			continue
+		}
+		if s.ribbon(c, semantic, tr.key, tr.p, tr.look, k, 0, false, animate) {
+			kept = append(kept, tr)
+		}
+	}
+	st.tracked = kept
+	st.prevX = nextX
+}
+
 // ribbon is the ribbon at p around the pill, as it looks (look):
 // a condition, pressed to be written again or with Option turned around,
 // its × taking it away; a key, pressed to be written; a value, pressed to
 // be taken or let go; how many more, pressed to show them all.
-func (s *State) ribbon(c *ui.Context, semantic theme.Theme, p ribbonPlace, k float32, animate bool) {
-	l := s.look(semantic, p)
+func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlace, l ribbonLook, k, enterDX float32, visible, animate bool) bool {
 	h := ribbonH * k
-	// It stands where the layout puts it about the pill, and only that
-	// moves it on its spring; the ribbons container carries the pill's
-	// vertical place at once as the field scrolls. Away from the horizon,
-	// all but the query's own conditions are put away on the side with no
-	// room for them.
 	above := p.y < 0
 	shown := l.shown * s.field.offered
 	if p.kind != ribbonCondition {
-		shown *= 1 - s.field.away[map[bool]int{true: 1}[above]]
+		awaySide := 0
+		if above {
+			awaySide = 1
+		}
+		shown *= 1 - s.field.away[awaySide]
 	}
 	originY := float32(0)
 	if above {
 		originY = 1
 	}
-	// Each view, and each row, has ribbons of its own: a ribbon moves along
-	// its row as those before it come and go, but one that goes to another
-	// row, or another view, goes where it stood and comes in where it now
-	// stands, never travelling across the others.
-	key := s.ribbonID(p) + fmt.Sprintf("@%.0f", p.y/(h+ribbonGap*k))
-	if s.listed() {
-		key += "@list"
-	}
-	// Put away while a change moves them, they go to where they will stand
-	// unseen, and come back there still.
 	moves := animate && s.field.offered > 0.001
-	btn := ui.ButtonBase(c.Key(key)).Absolute().Left(p.x).Top(p.y).Size(p.w, h).
-		TransformOrigin(0.5, originY).
-		PaddingStart(ribbonStart * k).Gap(6 * k).AlignItems(ui.Center).Radius(h / 2).Opacity(shown).
-		IgnoreInput(shown < 0.5).FocusRing(false).KeepFocus().Label(l.label).Transition(ribbonTransition(moves, above, k))
-	hover := components.HoverAmount(btn, btn.Hovered(), animate)
-	if l.closes {
-		btn.PaddingEnd(ribbonEnd * k)
-	} else {
-		btn.PaddingEnd(ribbonStart * k)
-	}
-	if l.fill.A > 0 {
-		btn.Background(components.Blend(l.fill, l.fill.Alpha(min(1, float32(l.fill.A)/255+0.1)), hover))
-	} else {
-		btn.Background(components.Blend(semantic.GhostElement.Background, semantic.GhostElement.Hover, hover))
-	}
-	switch l.edge {
-	case edgeSolid:
-		btn.Border(1, semantic.Border.Focused)
-	case edgeDashed:
-		rim := semantic.Border.Default
-		btn.Draw(func(pt *ui.Painter, r ui.Rect) { components.DashedOutline(pt, r, h/2, 1, rim) })
-	}
-	switch p.kind {
-	case ribbonCondition:
-		if s.InSettings() && (conditionKey(p.text) == "settings" || conditionKey(p.text) == "in") {
-			if btn.Clicked() {
-				if i := slices.Index(s.field.conditions, p.text); i >= 0 {
-					s.broaden(i)
-				}
+
+	drawRibbon := func(c *ui.Ctx, outer ui.Handle, withMenu bool, ps ui.PresenceState) {
+		shift := -8 * k
+		if above {
+			shift = 8 * k
+		}
+		dxState := ui.Use(c, func() *ribbonDXState { return &ribbonDXState{} })
+		if !visible {
+			dxState.dx = 0
+		} else if !dxState.wasVisible {
+			dxState.dx = enterDX
+		}
+		dxState.wasVisible = visible
+		dx := dxState.dx
+		outer.Float().Pos(p.x, p.y).Size(ui.Px(p.w), ui.Px(h)).
+			TransformOrigin(0.5, originY).
+			BindTranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).
+			BindScale(ps.Progress.Remap(c, 0, 1, 0.93, 1)).
+			BindOpacity(ps.Progress.Mul(c, shown))
+		if dx != 0 && visible {
+			outer.BindTranslateX(ps.Progress.Remap(c, 0, 1, dx, 0))
+		}
+		if moves {
+			outer.LayoutTransition(ui.LayoutTransitionOpts{Key: shellFLIPKey("ribbon-" + key), Position: true, Spring: components.Settle(components.MotionScene)})
+		}
+		if !visible || shown < 0.5 {
+			outer.PassThrough().Disabled(true)
+		}
+		_ = withMenu
+		outer.Body(func() {
+			btn := ui.Row(c).Fill().
+				Pad(ui.Edge{Left: ribbonStart * k, Right: map[bool]float32{true: ribbonEnd * k, false: ribbonStart * k}[l.closes]}).
+				Gap(6*k).Align(ui.AlignStart, ui.AlignCenter).Radius(h / 2).PreserveFocus().Cursor(input.CursorPointer).
+				Access(ui.Access{Role: input.RoleButton, Label: l.label, Actions: input.ActionPress})
+			if !visible || shown < 0.5 {
+				btn.PassThrough().Disabled(true)
 			}
-			break
-		}
-		btn.Drag(queryDrag{text: p.text})
-		btn.ContextMenu(s.ribbonMenu(p.text))
-		// The group the field is in takes what is dropped on its ribbon, as
-		// on its head: its sheets each stand alone, with no block to drop on.
-		if g, ok := s.scopeGroup(); ok && conditionKey(p.text) == "in" {
-			if _, dropped, ok := s.dropOn(c, semantic, btn, filing(g), animate); ok {
-				s.fileInto(g, dropped)
-			}
-		}
-		if btn.Clicked() {
-			if i := slices.Index(s.field.conditions, p.text); i >= 0 && btn.ClickModifiers()&ui.Alt != 0 {
-				s.turn(i)
-			} else if i >= 0 {
-				s.rewrite(i)
-			}
-		}
-	case ribbonMore:
-		if btn.Clicked() {
-			s.field.allValues = true
-		}
-	case ribbonMoreKeys:
-		if btn.Clicked() {
-			s.field.allKeys = true
-		}
-	default:
-		if btn.Clicked() {
-			if p.i >= 0 {
-				s.activate("suggest:"+strconv.Itoa(p.i), false)
+			if fillA := l.fill.Premul()[3]; fillA > 0 {
+				btn.Bg(l.fill).Interactive(ui.Style{}.Bg(l.fill.WithAlpha(min(1, fillA+0.1))), components.HoverInSpring(animate))
 			} else {
-				s.activate("key:"+p.key.Name, false)
+				btn.Bg(semantic.GhostElement.Background).Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
 			}
-		}
-	}
-	btn.Children(func() {
-		if l.icon != "" {
-			ui.Icon(c, l.icon.SVG()).FontSize(14 * k).TextColor(l.ink).Shrink(0)
-		}
-		words := components.BaselineRow(c).Key("words").Grow(1).MinWidth(0).Gap(6 * k)
-		words.Children(func() {
-			components.Label(c, l.label, theme.TextSmall, l.text).SingleLine().Shrink(0).Grow(1)
-			if l.count != "" {
-				components.Label(c, l.count, theme.TextXSmall, semantic.Text.Muted).SingleLine().Shrink(0).FontFeatures("tnum")
+			if l.edge == edgeSolid {
+				btn.Border(ui.Border{Width: 1, Color: semantic.Border.Focused})
 			}
-		})
-		if !l.closes {
-			return
-		}
-		miniCloseButton(c, semantic, "remove", locales.RemoveNamed(l.label), locales.Remove(), ribbonClose*k, 10*k,
-			semantic.Icon.Muted, l.ink.Alpha(theme.TintFill), animate,
-			func() {
-				if i := slices.Index(s.field.conditions, p.text); i >= 0 {
-					s.broaden(i)
+			switch p.kind {
+			case ribbonCondition:
+				if s.InSettings() && (conditionKey(p.text) == "settings" || conditionKey(p.text) == "in") {
+					btn.OnClick(func(*ui.InputEvent) {
+						if i := slices.Index(s.field.conditions, p.text); i >= 0 {
+							s.broaden(i)
+						}
+					})
+					break
 				}
-			}).Shrink(0).KeepFocus()
+				s.dragFrom(c, btn, queryDrag{text: p.text})
+				if g, ok := s.scopeGroup(); ok && conditionKey(p.text) == "in" {
+					s.dropOn(c, semantic, btn, filing(g), animate, func(dropped shellDrag) {
+						s.fileInto(g, dropped)
+					})
+				}
+				btn.OnClick(func(ev *ui.InputEvent) {
+					if i := slices.Index(s.field.conditions, p.text); i >= 0 && ev != nil && (ev.Mods&input.ModAlt) != 0 {
+						s.turn(i)
+					} else if i >= 0 {
+						s.rewrite(i)
+					}
+				})
+			case ribbonMore:
+				btn.OnClick(func(*ui.InputEvent) { s.field.allValues = true })
+			case ribbonMoreKeys:
+				btn.OnClick(func(*ui.InputEvent) { s.field.allKeys = true })
+			default:
+				btn.OnClick(func(*ui.InputEvent) {
+					if p.i >= 0 {
+						s.activate("suggest:"+strconv.Itoa(p.i), false)
+					} else {
+						s.activate("key:"+p.key.Name, false)
+					}
+				})
+			}
+			btn.Body(func() {
+				if l.edge == edgeDashed {
+					rim := semantic.Border.Default
+					ui.Box(c).Float().Fill().PassThrough().Draw(func(pt *ui.Canvas, r geom.RectF) {
+						components.DashedOutline(pt, r, h/2, 1, rim)
+					})
+				}
+				if l.icon != "" {
+					components.Icon(c, l.icon.SVG(), 14*k, l.ink).Shrink(0)
+				}
+				components.BaselineRow(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(6 * k).Body(func() {
+					components.Label(c, l.label, theme.TextSmall, l.text).NoWrap().MaxLines(1).Truncate(ui.TruncateEnd).MinW(ui.Px(0)).W(ui.Flex(1))
+					if l.count != "" {
+						components.TabularLabel(c, l.count, theme.TextXSmall, semantic.Text.Muted).NoWrap().MaxLines(1).Shrink(0)
+					}
+				})
+				if !l.closes {
+					return
+				}
+				s.miniCloseButton(c, semantic, locales.RemoveNamed(l.label), locales.Remove(), ribbonClose*k, 10*k,
+					semantic.Icon.Muted, l.ink.ScaleAlpha(theme.TintFill), animate,
+					func() {
+						if i := slices.Index(s.field.conditions, p.text); i >= 0 {
+							s.broaden(i)
+						}
+					}).Shrink(0)
+			})
+		})
+	}
+
+	mounted := false
+	ui.Key(c, key, func() {
+		ui.Presence(c, visible, ribbonPresenceSpec(animate), func(c *ui.Ctx, ps ui.PresenceState) {
+			mounted = true
+			hasCondMenu := p.kind == ribbonCondition && !(s.InSettings() && (conditionKey(p.text) == "settings" || conditionKey(p.text) == "in"))
+			if hasCondMenu {
+				ui.Key(c, "menu", func() {
+					components.AttachContextMenu(c, semantic, l.label, s.ribbonMenu(p.text), func(c *ui.Ctx, h ui.Handle) {
+						drawRibbon(c, h, true, ps)
+					}, passiveContextMenuOpts())
+				})
+				return
+			}
+			ui.Key(c, "plain", func() {
+				drawRibbon(c, ui.Box(c), false, ps)
+			})
+		})
 	})
+	return mounted
 }
 
-// pillKey is what a key does in the pill's input before the input takes it.
-
-// ribbonMenu is the menu of a condition's ribbon: every way of changing
-// it named, where pressing it with Option and dragging it are the
-// shortcuts.
-func (s *State) ribbonMenu(text string) func(*ui.Menu) {
-	return func(m *ui.Menu) {
+func (s *State) ribbonMenu(text string) func(*components.Menu) {
+	return func(m *components.Menu) {
 		i := slices.Index(s.field.conditions, text)
 		if i < 0 {
 			return
 		}
-		if components.MenuItem(m.Item(locales.ChangeEllipsis()), components.IconPen).Chosen() {
-			s.rewrite(i)
-		}
+		components.MenuItem(m.Item(locales.ChangeEllipsis(), func() { s.rewrite(i) }), components.IconPen)
 		c, _ := condition(text)
-		turn := map[bool]string{true: locales.Include(), false: locales.Exclude()}[c.Not]
-		if m.Item(turn).Shortcut(ui.Alt, 0).Chosen() {
-			s.turn(i)
+		turn := locales.Exclude()
+		if c.Not {
+			turn = locales.Include()
 		}
-		if s.mode() == modeLibrary && !s.inTrash() && components.MenuItem(m.Item(locales.KeepAsBookmark()), components.IconBookmark).Chosen() {
-			s.saveQuery(text)
+		m.Item(turn, func() { s.turn(i) }).Shortcut(input.ModAlt, 0)
+		if s.mode() == modeLibrary && !s.inTrash() {
+			components.MenuItem(m.Item(locales.KeepAsBookmark(), func() { s.saveQuery(text) }), components.IconBookmark)
 		}
 		if g, ok := s.scopeGroup(); ok && conditionKey(text) == "in" && !s.inTrash() {
 			s.keepItem(m, g)
 		}
 		m.Separator()
-		if components.MenuItem(m.Item(locales.Remove()), components.IconClose).Chosen() {
-			s.broaden(i)
-		}
+		components.MenuItem(m.Item(locales.Remove(), func() { s.broaden(i) }), components.IconClose)
 	}
 }

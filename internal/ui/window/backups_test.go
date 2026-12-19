@@ -1,6 +1,7 @@
 package window
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,6 +16,7 @@ import (
 )
 
 func TestEmptyPagePreservesMediaSheetAndDiscardsBlankParagraph(t *testing.T) {
+	t.Parallel()
 	app := openNotebookApp(t, t.TempDir())
 
 	app.NewSheet(app.Shell.CurrentGroup(), shell.Last)
@@ -52,6 +54,7 @@ func TestEmptyPagePreservesMediaSheetAndDiscardsBlankParagraph(t *testing.T) {
 }
 
 func TestCorruptSearchIndexRebuildsAndNotifies(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
 	typeIntoActivePage(t, app, "Resilient notebook notes")
@@ -90,6 +93,7 @@ func TestCorruptSearchIndexRebuildsAndNotifies(t *testing.T) {
 }
 
 func TestBindNotebookSettingsPopulatesRootAndBackups(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
 	typeIntoActivePage(t, app, "Important sheet")
@@ -143,6 +147,7 @@ func TestBindNotebookSettingsPopulatesRootAndBackups(t *testing.T) {
 }
 
 func TestPerformBackupRestoreFlushesBeforeClosingAndAbortsOnFlushError(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
 	typeIntoActivePage(t, app, "Before backup")
@@ -188,6 +193,7 @@ func TestPerformBackupRestoreFlushesBeforeClosingAndAbortsOnFlushError(t *testin
 }
 
 func TestFlushForQuitBlocksActiveExport(t *testing.T) {
+	t.Parallel()
 	app := openNotebookApp(t, t.TempDir())
 	app.exporting = &exportJob{writing: true}
 	if app.flushForQuit() {
@@ -196,5 +202,28 @@ func TestFlushForQuitBlocksActiveExport(t *testing.T) {
 	app.exporting.writing = false
 	if !app.flushForQuit() {
 		t.Fatal("expected flushForQuit to succeed once export finishes writing")
+	}
+}
+
+func TestFinishQuitConfirmReportsDialogError(t *testing.T) {
+	t.Parallel()
+	app := openNotebookApp(t, t.TempDir())
+	app.quitAsking = true
+
+	app.finishQuitConfirm(errors.New("dialog unavailable"), 0, nil)
+	if app.quitAsking {
+		t.Fatal("expected quitAsking reset after dialog error")
+	}
+	if app.quitConfirmed {
+		t.Fatal("expected quitConfirmed to remain false after dialog error")
+	}
+	var sawErr bool
+	for _, change := range app.Notices.take() {
+		if change.notice.Kind == NoticeError && change.notice.Title == locales.CouldntOpenDialog() {
+			sawErr = true
+		}
+	}
+	if !sawErr {
+		t.Fatal("expected error notice when quit confirmation dialog fails")
 	}
 }

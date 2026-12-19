@@ -11,8 +11,10 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/i18n"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/kit/pane"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // The desk's switcher (M3) is the scrubber grown open: Go to Sheet (⌘P)
@@ -75,8 +77,9 @@ type switchState struct {
 	typed   time.Time
 	// query is what is written, input its field's; at is the row the
 	// keys are on, reveal set as the keys move it, to bring it in view.
-	query  string
-	input  queryInput
+	query     string
+	lastQuery string
+	input     queryInput
 	at     int
 	reveal bool
 	// rows are the rows listed for rowsFor, at the library's revision
@@ -113,7 +116,7 @@ func (s *State) OpenSwitcher() bool {
 		return false
 	}
 	sw := &s.desk.switcher
-	sw.open, sw.focus, sw.query, sw.applied, sw.at, sw.reveal = true, true, "", "", 0, true
+	sw.open, sw.focus, sw.query, sw.lastQuery, sw.applied, sw.at, sw.reveal = true, true, "", "", "", 0, true
 	sw.height = 0
 	for i, row := range s.switchRows() {
 		if !row.front {
@@ -302,23 +305,24 @@ func (s *State) switchTo(row switchRow, beside bool) {
 // switchKey is what the keys do in the switcher's field past its
 // completion: Up and Down go between the rows, Return goes to the one the
 // keys are on, ⌘Return beside. Escape is the desk's (deskEscape).
-func (s *State) switchKey(k ui.TextKey) bool {
+func (s *State) switchKey(ev *ui.InputEvent, _ string) bool {
 	sw := &s.desk.switcher
-	if k.Key == ui.KeyEnter {
+	if ev.Key == input.KeyEnter {
 		// Return goes by what is written, paused or not.
 		s.applySwitchQuery()
 	}
 	rows := s.switchRows()
+	mods := ev.Mods & shortcutModMask
 	switch {
-	case (k.Key == ui.KeyDown || k.Key == ui.KeyUp) && k.Mods == 0:
+	case (ev.Key == input.KeyDown || ev.Key == input.KeyUp) && mods == 0:
 		if len(rows) > 0 {
-			step := map[ui.Key]int{ui.KeyDown: 1, ui.KeyUp: -1}[k.Key]
+			step := map[input.Key]int{input.KeyDown: 1, input.KeyUp: -1}[ev.Key]
 			sw.at, sw.reveal = (sw.at+step+len(rows))%len(rows), true
 		}
 		return true
-	case k.Key == ui.KeyEnter && (k.Mods == 0 || k.Mods == ui.Cmd):
+	case ev.Key == input.KeyEnter && (mods == 0 || mods == primaryMod()):
 		if sw.at >= 0 && sw.at < len(rows) {
-			s.switchTo(rows[sw.at], k.Mods == ui.Cmd)
+			s.switchTo(rows[sw.at], mods == primaryMod())
 		}
 		return true
 	}
@@ -329,38 +333,41 @@ func (s *State) switchKey(k ui.TextKey) bool {
 // whatever the scrubber's size on the way, so nothing in it reflows as it
 // grows: its field, and its lists, at most list high, over a rule; the
 // overview and the hint of its keys follow it at the foot (deskFoot).
-func (s *State) switcherView(c *ui.Context, semantic theme.Theme, width, list float32, animate bool) ui.Element {
+func (s *State) switcherView(c *ui.Ctx, semantic theme.Theme, width, list float32, animate bool) ui.Handle {
 	sw := &s.desk.switcher
 	scale := s.Settings.UIFontSize
 	metrics := theme.DefaultControls.Scaled(scale)
 	inset := theme.Space04.DIPs(scale)
-	body := ui.Column(c).Key("switch-body").Width(width).Shrink(0).Gap(theme.Space06.DIPs(scale)).
-		Padding(inset, inset, 0)
-	body.Children(func() {
-		field, input := queryField{
-			Key: "desk-switch", Label: locales.GoToSheet(), Placeholder: locales.GoToASheet(),
-			Value: &sw.query, In: &sw.input, Scope: query.InNotebook,
-			Focus: sw.focus && sw.open, Animate: animate, Keys: s.switchKey,
-		}.View(s, c, semantic)
-		field.Shrink(0)
+	body := ui.Col(c).W(ui.Px(width)).Shrink(0).Align(ui.AlignStart, ui.AlignStretch).Gap(theme.Space06.DIPs(scale)).
+		Pad(ui.Edge{Top: inset})
+	body.Body(func() {
+		var inputRef *ui.Ref
+		ui.Box(c).W(ui.Pct(1)).PadXY(inset, 0).Shrink(0).Body(func() {
+			inputRef = queryField{
+				Key: "desk-switch", Label: locales.GoToSheet(), Placeholder: locales.GoToASheet(),
+				Value: &sw.query, In: &sw.input, Scope: query.InNotebook,
+				Focus: sw.focus && sw.open, Animate: animate, Keys: s.switchKey,
+			}.View(s, c, semantic)
+		})
 		// The keyboard stays in the field while the switcher is open.
-		sw.focus = sw.open && !input.Focused()
-		if input.Changed() {
-			sw.typed = c.Now()
+		sw.focus = sw.open && !inputRef.IsFocused()
+		if sw.query != sw.lastQuery {
+			sw.lastQuery = sw.query
+			sw.typed = s.frameNow(c)
 		}
 		if sw.query != sw.applied {
 			// The lists follow what is written once it pauses, or at once
 			// when it is cleared.
-			if wait := switchPause - c.Now().Sub(sw.typed); wait > 0 && strings.TrimSpace(sw.query) != "" {
-				c.After(wait)
+			if wait := switchPause - s.frameNow(c).Sub(sw.typed); wait > 0 && strings.TrimSpace(sw.query) != "" {
+				c.WakeAfter(wait)
 			} else {
 				s.applySwitchQuery()
 			}
 		}
 		rows := s.switchRows()
 		sw.at = max(0, min(sw.at, len(rows)-1))
-		ui.Scroll(c).Key("switch-scroll").Height(list).Shrink(0).Scrollbars(false).Children(func() {
-			ui.Column(c).Key("switch-rows").Role(ui.RoleList).Label(locales.Sheets()).Children(func() {
+		pane.ScrollArea(c, nil, func(c *ui.Ctx) {
+			ui.Col(c).W(ui.Pct(1)).Align(ui.AlignStart, ui.AlignStretch).Access(ui.Access{Role: input.RoleList, Label: locales.Sheets()}).Body(func() {
 				section := ""
 				for i, row := range rows {
 					if row.section != section {
@@ -371,12 +378,15 @@ func (s *State) switcherView(c *ui.Context, semantic theme.Theme, width, list fl
 				}
 				if len(rows) == 0 {
 					components.CenteredLabel(c, locales.NoSheetHolds(), theme.RowNote, semantic.Text.Muted).
-						Key("switch-none").Height(metrics.Height * 1.5).PaddingX(theme.Space08.DIPs(scale))
+						H(ui.Px(metrics.Height * 1.5)).PadXY(theme.Space08.DIPs(scale), 0)
 				}
 			})
-		})
+		}, pane.ScrollAreaOpts{
+			Axes:      ui.ScrollVertical,
+			Scrollbar: themedScrollbar(semantic),
+		}).W(ui.Pct(1)).H(ui.Px(list)).Shrink(0).PadXY(inset, 0)
 		sw.reveal = false
-		ui.Box(c).Key("switch-rule").Height(1).Shrink(0).MarginX(-inset).Background(semantic.Border.Variant)
+		ui.Box(c).W(ui.Pct(1)).H(ui.Px(1)).Shrink(0).Bg(semantic.Border.Variant)
 	})
 	return body
 }
@@ -416,7 +426,7 @@ func (s *State) switchBodyHeight(list float32) float32 {
 
 // switchSection heads a list with why its sheets are there and, for the
 // desk and what words find, how many.
-func (s *State) switchSection(c *ui.Context, semantic theme.Theme, name string) {
+func (s *State) switchSection(c *ui.Ctx, semantic theme.Theme, name string) {
 	scale := s.Settings.UIFontSize
 	metrics := theme.DefaultControls.Scaled(scale)
 	note := ""
@@ -432,12 +442,14 @@ func (s *State) switchSection(c *ui.Context, semantic theme.Theme, name string) 
 	case listFound():
 		note = fmt.Sprint(s.desk.switcher.total)
 	}
-	ui.Row(c).Key("section-" + name).Height(metrics.InlineHeight).AlignItems(ui.Center).
-		PaddingX(theme.Space08.DIPs(scale)).Gap(theme.Space08.DIPs(scale)).Children(func() {
-		components.CenteredLabel(c, name, theme.RowNote, semantic.Text.Muted).Grow(1).MinWidth(0)
-		if note != "" {
-			components.CenteredLabel(c, note, theme.RowMeta, semantic.Text.Muted).Shrink(0).FontFeatures("tnum")
-		}
+	ui.Key(c, "section-"+name, func() {
+		ui.Row(c).W(ui.Pct(1)).H(ui.Px(metrics.InlineHeight)).Align(ui.AlignStart, ui.AlignCenter).
+			PadXY(theme.Space08.DIPs(scale), 0).Gap(theme.Space08.DIPs(scale)).Body(func() {
+			components.CenteredLabel(c, name, theme.RowNote, semantic.Text.Muted).W(ui.Flex(1)).MinW(ui.Px(0))
+			if note != "" {
+				components.TabularCenteredLabel(c, note, theme.RowMeta, semantic.Text.Muted).Shrink(0)
+			}
+		})
 	})
 }
 
@@ -446,7 +458,7 @@ func (s *State) switchSection(c *ui.Context, semantic theme.Theme, name string) 
 // under it where it is filed, when it changed and how long it is, or the
 // line of it what is written finds; the row the keys are on shows the key
 // that goes to it.
-func (s *State) switchRowView(c *ui.Context, semantic theme.Theme, i int, row switchRow, animate bool) {
+func (s *State) switchRowView(c *ui.Ctx, semantic theme.Theme, i int, row switchRow, animate bool) {
 	sw := &s.desk.switcher
 	scale := s.Settings.UIFontSize
 	k := scale / theme.DefaultUIFontSize
@@ -455,67 +467,73 @@ func (s *State) switchRowView(c *ui.Context, semantic theme.Theme, i int, row sw
 	if row.column != "" {
 		key = "column-" + row.column
 	}
-	item := ui.ButtonBase(c.Key(key)).Role(ui.RoleOption).Label(sheetTitle(row.sheet)).Selected(i == sw.at).
-		KeepFocus().FocusRing(false).Height(metrics.Height * 1.5).PaddingX(theme.Space08.DIPs(scale)).
-		Gap(theme.Space12.DIPs(scale)).AlignItems(ui.Center).Radius(metrics.Radius)
-	if item.Hovered() && s.desk.pointed {
-		sw.at = i
-	}
 	at := i == sw.at
-	if at && sw.reveal {
-		item.ScrollIntoView()
-	}
-	lit := float32(0)
+	var states input.AccessStates
 	if at {
-		lit = 1
+		states |= input.AccessSelected
 	}
-	if animate {
-		lit = components.Follow(item, "lit", lit, components.HoverIn)
-	}
-	item.Background(semantic.GhostElement.Hover.Alpha(lit))
-	if item.Clicked() {
-		s.switchTo(row, item.ClickModifiers()&ui.Cmd != 0)
-	}
-	side := 24 * k
-	item.Children(func() {
-		mark := ui.Box(c).Key("mark").Size(side, side).Shrink(0).Radius(metrics.InnerRadius).
-			AlignItems(ui.Center).Justify(ui.Center)
-		if row.column != "" {
-			face, ink := semantic.Element.Hover, semantic.Text.Muted
-			if at {
-				face, ink = semantic.Accent.Muted, semantic.Accent.Foreground
+	ui.Key(c, key, func() {
+		itemRef := ui.UseRef(c)
+		item := ui.Row(c).Ref(itemRef).W(ui.Pct(1)).
+			Access(ui.Access{Role: input.RoleListItem, Label: sheetTitle(row.sheet), States: states, Actions: input.ActionPress}).
+			PreserveFocus().Cursor(input.CursorPointer).
+			H(ui.Px(metrics.Height*1.5)).PadXY(theme.Space08.DIPs(scale), 0).
+			Gap(theme.Space12.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).Radius(metrics.Radius).
+			OnHover(func(e bool) {
+				if e && s.desk.pointed && sw.at != i {
+					sw.at = i
+					s.markDirty()
+				}
+			}).
+			OnClick(func(ev *ui.InputEvent) {
+				s.switchTo(row, ev.Mods&primaryMod() != 0)
+			})
+		if at && sw.reveal {
+			itemRef.ScrollIntoView(ui.ScrollIntoOpts{})
+		}
+		lit := followHandle(c, item, "lit", boolFloat(at), components.HoverIn, animate)
+		item.Bg(semantic.GhostElement.Hover.ScaleAlpha(lit))
+		side := 24 * k
+		item.Body(func() {
+			mark := ui.Box(c).Size(ui.Px(side), ui.Px(side)).Shrink(0).Radius(metrics.InnerRadius).
+				Align(ui.AlignCenter, ui.AlignCenter)
+			if row.column != "" {
+				face, ink := semantic.Element.Hover, semantic.Text.Muted
+				if at {
+					face, ink = semantic.Accent.Muted, semantic.Accent.Foreground
+				}
+				mark.Bg(face).Access(ui.Access{Label: locales.ColumnNumber(fmt.Sprint(row.number))}).Body(func() {
+					components.TabularCenteredLabel(c, fmt.Sprint(row.number), theme.TextXSmall, ink)
+				})
+			} else {
+				mark.Bg(semantic.Surface.Inset).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Body(func() {
+					components.Icon(c, groupIcon(row.group).SVG(), metrics.InlineIcon,
+						groupInk(semantic, row.group, semantic.Icon.Muted))
+				})
 			}
-			mark.Background(face).Label(locales.ColumnNumber(fmt.Sprint(row.number))).Children(func() {
-				components.CenteredLabel(c, fmt.Sprint(row.number), theme.TextXSmall, ink).FontFeatures("tnum")
+			title := semantic.Text.Default
+			if at {
+				title = semantic.Text.Heading
+			}
+			ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignStretch).Gap(theme.Space02.DIPs(scale)).Body(func() {
+				components.Label(c, sheetTitle(row.sheet), theme.RowTitle, title).NoWrap().MaxLines(1).Truncate(ui.TruncateEnd).W(ui.Pct(1))
+				components.Label(c, switchMeta(row, s.frameNow(c)), theme.RowNote, semantic.Text.Muted).NoWrap().MaxLines(1).Truncate(ui.TruncateEnd).W(ui.Pct(1))
 			})
-		} else {
-			mark.Background(semantic.Surface.Inset).Border(1, semantic.Border.Variant).Children(func() {
-				ui.Icon(c, groupIcon(row.group).SVG()).FontSize(metrics.InlineIcon).
-					TextColor(groupInk(semantic, row.group, semantic.Icon.Muted))
-			})
-		}
-		title := semantic.Text.Default
-		if at {
-			title = semantic.Text.Heading
-		}
-		ui.Column(c).Key("entry").Grow(1).MinWidth(0).Gap(theme.Space02.DIPs(scale)).Children(func() {
-			components.Label(c, sheetTitle(row.sheet), theme.RowTitle, title).SingleLine().WidthPercent(100)
-			components.Label(c, switchMeta(row, c), theme.RowNote, semantic.Text.Muted).SingleLine().WidthPercent(100)
+			if row.front {
+				components.BadgeFrame(ui.Row(c), scale).Shrink(0).
+					Bg(semantic.Element.Hover).Body(func() {
+					components.CenteredLabel(c, locales.InFront(), theme.TextXSmall, semantic.Text.Muted)
+				})
+			} else if at {
+				components.Keycaps(c, components.KeycapStyle(semantic, scale, true), keymap.Keycaps(keymap.NewChord("enter", keymap.ModifiersNone), keymap.PlatformCurrent), "").Shrink(0)
+			}
 		})
-		if row.front {
-			components.BadgeFrame(ui.Row(c).Key("front"), scale).
-				Background(semantic.Element.Hover).Children(func() {
-				components.CenteredLabel(c, locales.InFront(), theme.TextXSmall, semantic.Text.Muted)
-			})
-		} else if at {
-			components.Keycaps(c, components.KeycapStyle(semantic, scale, true), keymap.Keycaps(keymap.NewChord("enter", keymap.ModifiersNone), keymap.PlatformCurrent), "").Shrink(0)
-		}
 	})
 }
 
 // switchMeta is a row's second line: the line found, or where the sheet
 // is filed, when it last changed and how many words it holds.
-func switchMeta(row switchRow, c *ui.Context) string {
+func switchMeta(row switchRow, now time.Time) string {
 	if line := strings.TrimSpace(row.line); line != "" {
 		return line
 	}
@@ -523,7 +541,7 @@ func switchMeta(row switchRow, c *ui.Context) string {
 	if row.group.Name != "" {
 		parts = append(parts, row.group.Title())
 	}
-	if at := when(row.sheet.Updated, c.Now()); at != "" {
+	if at := when(row.sheet.Updated, now); at != "" {
 		parts = append(parts, at)
 	}
 	parts = append(parts, words(row.sheet.Words))
@@ -531,10 +549,10 @@ func switchMeta(row switchRow, c *ui.Context) string {
 }
 
 // switchHints are the switcher's keys, at the foot beside the overview.
-func (s *State) switchHints(c *ui.Context, semantic theme.Theme) ui.Element {
+func (s *State) switchHints(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	scale := s.Settings.UIFontSize
 	style := components.KeycapStyle(semantic, scale, true)
-	return ui.Row(c).Key("switch-keys").Shrink(0).Gap(theme.Space04.DIPs(scale)).AlignItems(ui.Center).Children(func() {
+	return ui.Row(c).Shrink(0).Gap(theme.Space04.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
 		for i, hint := range []struct {
 			keys  []string
 			label string
@@ -543,11 +561,13 @@ func (s *State) switchHints(c *ui.Context, semantic theme.Theme) ui.Element {
 			{keymap.Keycaps(keymap.NewChord("enter", keymap.ModifiersPrimary), keymap.PlatformCurrent), locales.SwitchBeside()},
 			{keymap.Keycaps(keymap.NewChord("escape", keymap.ModifiersNone), keymap.PlatformCurrent), locales.Close()},
 		} {
-			if i > 0 {
-				ui.Box(c).Key(fmt.Sprint("gap-", i)).Width(theme.Space06.DIPs(scale))
-			}
-			components.Keycaps(c, style, hint.keys, "")
-			components.CenteredLabel(c, hint.label, theme.RowNote, semantic.Text.Muted)
+			ui.Key(c, i, func() {
+				if i > 0 {
+					ui.Box(c).W(ui.Px(theme.Space06.DIPs(scale)))
+				}
+				components.Keycaps(c, style, hint.keys, "")
+				components.CenteredLabel(c, hint.label, theme.RowNote, semantic.Text.Muted)
+			})
 		}
 	})
 }

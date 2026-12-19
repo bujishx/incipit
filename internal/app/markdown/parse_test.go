@@ -34,6 +34,7 @@ func pasteAndValidate(t *testing.T, s vocab.Slice) *doc.Snapshot {
 }
 
 func TestMarkdownRoundTripAllKindsAndMarks(t *testing.T) {
+	t.Parallel()
 	s := profile.Schema()
 	strong := marksOf(profile.Strong)
 	em := marksOf(profile.Emphasis)
@@ -115,6 +116,7 @@ func TestMarkdownRoundTripAllKindsAndMarks(t *testing.T) {
 }
 
 func TestMarkdownReaderEdgeCasesAndNormalization(t *testing.T) {
+	t.Parallel()
 	// Plain unformatted text returns formatted=false so S19/plain text path stays intact.
 	if _, formatted := Parse("just plain text"); formatted {
 		t.Fatal("expected formatted=false for plain text")
@@ -172,6 +174,7 @@ func TestMarkdownReaderEdgeCasesAndNormalization(t *testing.T) {
 }
 
 func TestMarkdownLocalPictures(t *testing.T) {
+	t.Parallel()
 	home, _ := os.UserHomeDir()
 	accept := func(p string) bool {
 		return strings.HasSuffix(strings.ToLower(p), ".png")
@@ -194,6 +197,39 @@ func TestMarkdownLocalPictures(t *testing.T) {
 	}
 	if !slices.Equal(gotPaths, wantPaths) {
 		t.Fatalf("LocalPictures = %v, want %v", gotPaths, wantPaths)
+	}
+}
+
+func TestLocalFileForWindowsAndUnix(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		goos   string
+		source string
+		want   string
+		ok     bool
+	}{
+		{"win_drive_slash", "windows", "file:///C:/dir/pic.png", `C:\dir\pic.png`, true},
+		{"win_drive_lowercase", "windows", "file:///c:/dir/pic%201.png", `c:\dir\pic 1.png`, true},
+		{"win_drive_localhost", "windows", "file://localhost/D:/photos/a.jpg", `D:\photos\a.jpg`, true},
+		{"win_drive_uppercase_scheme", "windows", "FILE:///E:/x/y.webp", `E:\x\y.webp`, true},
+		{"win_unc_host", "windows", "file://server/share/path/pic.png", `\\server\share\path\pic.png`, true},
+		{"win_unc_four_slashes", "windows", "file:////server/share/path/pic.png", `\\server\share\path\pic.png`, true},
+		{"win_unc_no_path", "windows", "file://server/", "", false},
+		{"win_unc_bare_host", "windows", "file://server", "", false},
+		{"win_abs_backslash", "windows", `C:\dir\pic.png`, `C:\dir\pic.png`, true},
+		{"win_abs_unc", "windows", `\\server\share\pic.png`, `\\server\share\pic.png`, true},
+		{"win_relative", "windows", `dir\pic.png`, "", false},
+		{"unix_file_url", "darwin", "file:///photos/b%20ay.webp", "/photos/b ay.webp", true},
+		{"unix_localhost_url", "linux", "file://localhost/photos/bay.png", "/photos/bay.png", true},
+		{"unix_remote_host_rejected", "darwin", "file://server/share/bay.png", "", false},
+		{"web_https_rejected", "windows", "https://example.com/bay.png", "", false},
+	}
+	for _, tc := range cases {
+		got, ok := localFileFor(tc.source, tc.goos)
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("%s (%s %q): got (%q, %v), want (%q, %v)", tc.name, tc.goos, tc.source, got, ok, tc.want, tc.ok)
+		}
 	}
 }
 

@@ -4,13 +4,14 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 // The trash is emptied from Empty Trash, which stands labelled beside the
 // pill while the trash holds anything, the pill's end holding nothing
 // more: asking once more before it runs, and gone once it has.
 func TestTheTrashEmptiesFromThePillsActions(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	if err := tester.Click("Show Trash"); err != nil {
 		t.Fatal(err)
@@ -52,6 +53,7 @@ func TestTheTrashEmptiesFromThePillsActions(t *testing.T) {
 // One thing opens around the pill at a time: the actions put the offered
 // keys away, and Escape closes them, the keys coming back.
 func TestTheActionsAndTheKeysTakeTurns(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	state.Search()
 	settle(tester)
@@ -68,7 +70,7 @@ func TestTheActionsAndTheKeysTakeTurns(t *testing.T) {
 	if _, ok := tester.Find("Tag"); ok {
 		t.Fatal("With the actions open, the keys should be put away.")
 	}
-	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, input.KeyEscape)
 	settle(tester)
 	if _, ok := tester.Find("New Sheet"); ok || state.field.acting {
 		t.Fatal("Escape should close the actions.")
@@ -81,6 +83,7 @@ func TestTheActionsAndTheKeysTakeTurns(t *testing.T) {
 // The open pill offers no key for the trash: the lane's button is the way
 // in, and $trash, written, still stands first among the conditions.
 func TestThePillOffersNoTrashKey(t *testing.T) {
+	t.Parallel()
 	if slices.Contains(filterKeys, "trash") {
 		t.Fatal("The open pill should not offer the trash.")
 	}
@@ -92,6 +95,7 @@ func TestThePillOffersNoTrashKey(t *testing.T) {
 // The actions stand centred on the pill's line, about its end, and close
 // on a press anywhere else in the field, the pill too.
 func TestTheActionsStandAboutThePillsEnd(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	if err := tester.Click("Actions"); err != nil {
 		t.Fatal(err)
@@ -123,6 +127,7 @@ func TestTheActionsStandAboutThePillsEnd(t *testing.T) {
 // Five actions stand in an arc: the middle furthest out, those over and
 // under it alike, each further one nearer the pill.
 func TestFiveActionsStandInAnArc(t *testing.T) {
+	t.Parallel()
 	at := arc(5, stageRect{X: 100, Y: 0, W: 400, H: 40}, 28, 12, 6)
 	if at[2].X != 512 || at[2].Y != 6 {
 		t.Fatalf("The middle should stand on the pill's line, gap past its end: %v.", at[2])
@@ -131,5 +136,78 @@ func TestFiveActionsStandInAnArc(t *testing.T) {
 		if at[i].X != at[4-i].X || at[i].X >= at[i+1].X || at[i+1].Y-at[i].Y != 34 {
 			t.Fatalf("The arc should be even about the line, nearer the pill further out: %v.", at)
 		}
+	}
+}
+
+// The actions button sits flush inside the pill's 1px border on its
+// top, bottom, and right sides, both empty and while searching.
+func TestTheActionsButtonFitsInsideThePillsEnd(t *testing.T) {
+	t.Parallel()
+	_, _, tester := onField(t, 1260, 850)
+	check := func(ctx string) {
+		t.Helper()
+		pill, ok := tester.Find("Search")
+		if !ok {
+			t.Fatalf("%s: Search pill not found", ctx)
+		}
+		actions, ok := tester.Find("Actions")
+		if !ok {
+			t.Fatalf("%s: Actions button not found", ctx)
+		}
+		if pill.H < 30 {
+			t.Fatalf("%s: expected outer Search pill bounds, got %v", ctx, pill)
+		}
+		topGap := actions.Y - pill.Y
+		bottomGap := (pill.Y + pill.H) - (actions.Y + actions.H)
+		rightGap := (pill.X + pill.W) - (actions.X + actions.W)
+		if abs(topGap-pillBorder) > 0.5 || abs(bottomGap-pillBorder) > 0.5 || abs(rightGap-pillBorder) > 0.5 {
+			t.Fatalf("%s: actions %v should sit %dpx inside pill %v (top=%.2f, bottom=%.2f, right=%.2f)",
+				ctx, actions, pillBorder, pill, topGap, bottomGap, rightGap)
+		}
+	}
+	check("empty")
+	tester.Type("chap")
+	settle(tester)
+	check("written")
+}
+
+// Clicking + while the search pill is unfocused must never focus the pill on
+// pointer-down and flash transient suggestion ribbons before pointer-up opens
+// the actions.
+func TestClickingPlusWhileUnfocusedNeverOpensKeyRibbons(t *testing.T) {
+	t.Parallel()
+	state, _, tester := onField(t, 1260, 850)
+	// Blur the search pill first.
+	tester.Key(0, input.KeyEscape)
+	settle(tester)
+	if state.field.open || state.field.acting {
+		t.Fatalf("expected unfocused closed pill, got open=%v acting=%v", state.field.open, state.field.acting)
+	}
+	actions, ok := tester.Find("Actions")
+	if !ok {
+		t.Fatal("Actions button not found")
+	}
+	cx, cy := actions.X+actions.W/2, actions.Y+actions.H/2
+	tester.Press(cx, cy)
+	for range 3 {
+		tester.Frame()
+		if state.field.open && !state.field.acting {
+			t.Fatal("pointer-down on + opened the pill before pointer-up toggled acting")
+		}
+		if _, ok := tester.Find("Tag"); ok {
+			t.Fatal("pointer-down on + flashed transient Tag ribbon")
+		}
+	}
+	tester.Release(cx, cy)
+	tester.Frame()
+	if !state.field.acting {
+		t.Fatal("pointer-up on + should open actions")
+	}
+	if _, ok := tester.Find("Tag"); ok {
+		t.Fatal("opening actions from unfocused pill should never show Tag ribbon")
+	}
+	settle(tester)
+	if _, ok := tester.Find("New Sheet"); !ok {
+		t.Fatal("New Sheet action capsule should appear after clicking +")
 	}
 }

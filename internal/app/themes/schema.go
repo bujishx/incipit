@@ -140,7 +140,7 @@ func parseHex(raw string, allowAlpha bool) (Color, error) {
 }
 
 // ValidID reports whether id is a safe, lowercase kebab-case theme identifier
-// of length 1..64 starting with [a-z0-9].
+// of length 1..64 starting with [a-z0-9] and not a Windows reserved device name.
 func ValidID(id string) bool {
 	if len(id) == 0 || len(id) > 64 {
 		return false
@@ -152,7 +152,17 @@ func ValidID(id string) bool {
 			return false
 		}
 	}
-	return true
+	return !isWindowsReservedID(id)
+}
+
+func isWindowsReservedID(id string) bool {
+	switch id {
+	case "con", "prn", "aux", "nul",
+		"com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+		"lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9":
+		return true
+	}
+	return false
 }
 
 func normalizeID(name string) string {

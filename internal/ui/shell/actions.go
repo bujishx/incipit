@@ -2,13 +2,16 @@ package shell
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // What is done to the field's place as a whole stands in one place that
@@ -29,26 +32,29 @@ type fieldAction struct {
 	run    func()
 	// menu, in place of run, is what it offers to choose from, as Move To
 	// does.
-	menu func(*ui.Menu)
+	menu func(*components.Menu)
 }
 
 // actionsMenu adds acts to a menu: what asks again opens the actions,
 // ready, and what offers a choice is a submenu.
-func (s *State) actionsMenu(m *ui.Menu, acts []fieldAction) {
+func (s *State) actionsMenu(m *components.Menu, acts []fieldAction) {
 	for _, a := range acts {
+		a := a
 		switch {
 		case a.menu != nil:
 			components.MenuItem(m.Submenu(a.label, a.menu), a.icon)
 		case a.danger:
-			if components.MenuItem(m.Item(a.label+"…"), a.icon).Danger().Chosen() {
+			components.MenuItem(m.Item(a.label+"…", func() {
 				s.field.acting = true
 				s.closeKey()
 				s.arm(a.id)
-			}
+			}), a.icon).Danger()
 		default:
-			if components.MenuItem(m.Item(a.label), a.icon).Chosen() {
-				a.run()
-			}
+			components.MenuItem(m.Item(a.label, func() {
+				if a.run != nil {
+					a.run()
+				}
+			}), a.icon)
 		}
 	}
 }
@@ -135,17 +141,17 @@ func (s *State) pressAction(a fieldAction) {
 
 // actionKey moves the keys along the open actions, up and down, and
 // Return presses the one they are on, reporting whether it took key.
-func (s *State) actionKey(key ui.Key) bool {
+func (s *State) actionKey(key input.Key) bool {
 	acts := s.fieldActions()
 	if !s.field.acting || len(acts) == 0 {
 		return false
 	}
 	switch key {
-	case ui.KeyUp:
+	case input.KeyUp:
 		s.field.actionAt = max(0, s.field.actionAt-1)
-	case ui.KeyDown:
+	case input.KeyDown:
 		s.field.actionAt = min(len(acts)-1, s.field.actionAt+1)
-	case ui.KeyEnter:
+	case input.KeyEnter:
 		if s.field.actionAt < 0 || s.field.actionAt >= len(acts) {
 			return false
 		}
@@ -175,98 +181,131 @@ func (s *State) toggleActions() {
 // at the reference type size.
 const pillInset = 4
 
-// actionsButton is the pill's end, pillH tall: pressed anywhere on it,
-// it opens the place's actions, or closes them; its face is a circle
-// that takes the chosen fill while they are open, standing in the pill's
-// rounded end, inset all round alike, so the two curves are one. The end
-// reaches past the face. With no actions to hold (actionsAtEnd) it is not
-// there at all.
-func (s *State) actionsButton(c *ui.Context, semantic theme.Theme, acts []fieldAction, pillH, k float32, animate bool) {
-	label := map[bool]string{true: locales.HideActions(), false: locales.Actions()}[s.field.acting]
+func (s *State) actionsButton(c *ui.Ctx, semantic theme.Theme, acts []fieldAction, pillH, k float32, animate bool) {
+	label := locales.Actions()
+	if s.field.acting {
+		label = locales.HideActions()
+	}
 	inset := pillInset * k
-	width := pillH * 1.25
+	pad := max(float32(0), inset-pillBorder)
+	width := pillH*1.25 - pillBorder
 	if s.queryWritten() {
-		width = pillH
+		width = pillH - pillBorder
 	}
-	end := ui.ButtonBase(c.Key("actions-button")).Size(width, pillH).Shrink(0).Padding(inset).
-		AlignItems(ui.Center).Justify(ui.End).
-		FocusRing(false).KeepFocus().Cursor(ui.CursorDefault).
-		Label(label).Disabled(len(acts) == 0)
-	// Its glyph says what it holds: a + where it makes things, as a new
-	// sheet or group, and three dots where it holds what is done to the
-	// selection or the trash. With nothing to hold it is not there.
+	end := ui.Row(c).Size(ui.Px(width), ui.Pct(1)).Shrink(0).PadAll(pad).
+		Align(ui.AlignEnd, ui.AlignCenter).Justify(ui.AlignEnd).
+		PreserveFocus().Cursor(input.CursorDefault).
+		Access(ui.Access{Role: input.RoleButton, Label: label, Actions: input.ActionPress}).
+		OnPointerDown(func(ev *ui.InputEvent) {
+			if ev != nil {
+				ev.StopPropagation()
+			}
+		})
+	if len(acts) == 0 {
+		end.Disabled(true)
+	} else {
+		end.OnClick(func(ev *ui.InputEvent) {
+			if ev != nil {
+				ev.StopPropagation()
+			}
+			s.toggleActions()
+		})
+	}
+	hintLabel := locales.Actions()
+	if len(s.field.picked) == 0 && !s.inTrash() {
+		hintLabel = locales.New()
+	}
 	creates := len(s.field.picked) == 0 && !s.inTrash()
-	components.Hint(c, semantic, end, map[bool]string{true: locales.New(), false: locales.Actions()}[creates], "", components.HintAbove)
-	if end.Clicked() {
-		s.toggleActions()
-	}
-	hover := components.HoverAmount(end, end.Hovered(), animate)
-	open := map[bool]float32{true: 1}[s.field.acting]
-	if animate {
-		open = components.Follow(end, "open", open, components.MotionQuick)
-	}
-	face := pillH - 2*inset
-	end.Children(func() {
-		ui.Row(c.Key("face")).Size(face, face).Shrink(0).Radius(face / 2).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).
-			Background(components.Blend(components.Blend(semantic.GhostElement.Background, semantic.Surface.Chosen, open),
-				semantic.GhostElement.Hover, hover)).
-			Children(func() {
-				ink := components.Blend(semantic.Icon.Muted, semantic.Icon.Default, max(open, hover))
+	components.Hint(c, semantic, end, hintLabel, "", components.HintAbove)
+	open := followHandle(c, end, "open", boolFloat(s.field.acting), components.MotionQuick, animate)
+	face := max(float32(0), pillH-2*(pillBorder+pad))
+	end.Body(func() {
+		hover := end.HoverFloat(components.HoverInSpring(animate))
+		restBg := components.Blend(semantic.GhostElement.Background, semantic.Surface.Chosen, open)
+		ui.Row(c).Size(ui.Px(face), ui.Px(face)).Shrink(0).Radius(face/2).
+			Align(ui.AlignCenter, ui.AlignCenter).Justify(ui.AlignCenter).PassThrough().
+			Bg(ui.Mix(c, restBg, semantic.GhostElement.Hover, hover)).
+			Body(func() {
 				if creates {
-					ui.Icon(c, components.IconPlus.SVG()).FontSize(face * 0.5).TextColor(ink)
+					restInk := components.Blend(semantic.Icon.Muted, semantic.Icon.Default, open)
+					components.Icon(c, components.IconPlus.SVG(), face*0.5, ui.Mix(c, restInk, semantic.Icon.Default, hover))
 					return
 				}
+				ink := components.Blend(semantic.Icon.Muted, semantic.Icon.Default, open)
+				inkExpr := ui.Mix(c, ink, semantic.Icon.Default, hover)
 				dot := 3 * k
-				ui.Row(c).Gap(dot).Children(func() {
-					for range 3 {
-						ui.Box(c).Size(dot, dot).Radius(dot / 2).Background(ink)
+				ui.Row(c).Gap(dot).Body(func() {
+					for i := range 3 {
+						ui.Key(c, i, func() {
+							ui.Box(c).Size(ui.Px(dot), ui.Px(dot)).Radius(dot / 2).Bg(inkExpr)
+						})
 					}
 				})
 			})
 	})
 }
 
-// actionsView stands the place's actions open beside the pill at r, w
-// wide in the field: an arc about the pill's end, centred on its line,
-// in order from the top, those further over or under it nearer the pill,
-// as the end's own curve goes. Pressing anywhere else, the pill too,
-// closes them.
-func (s *State) actionsView(c *ui.Context, semantic theme.Theme, acts []fieldAction, r stageRect, w, gap, k float32, animate bool) {
+func (s *State) actionsView(c *ui.Ctx, semantic theme.Theme, acts []fieldAction, r stageRect, w, gap, k float32, animate bool) {
 	if len(acts) == 0 && s.field.acting {
 		s.field.acting = false
 	}
 	standing := s.actionsStand() && len(acts) > 0
-	// Over the field and the pill alike: any press but on an action,
-	// the pill's end too, closes them; those standing are not closed.
 	if s.field.acting && !standing {
-		away := ui.ButtonBase(c.Key("actions-away")).Absolute().Left(0).Top(0).Size(w, s.field.viewH).
-			FocusRing(false).KeepFocus().Cursor(ui.CursorDefault).Label(locales.CloseActions())
-		if away.Clicked() {
-			s.toggleActions()
-		}
+		ui.Box(c).Float().Pos(0, 0).Size(ui.Px(w), ui.Px(s.field.viewH)).
+			PreserveFocus().Cursor(input.CursorDefault).
+			Access(ui.Access{Role: input.RoleButton, Label: locales.CloseActions(), Actions: input.ActionPress}).
+			OnClick(func(*ui.InputEvent) { s.toggleActions() })
 	}
 	h := ribbonH * k
-	box := ui.Box(c).Key("actions").Absolute().Left(0).Top(0).Translate(0, r.Y)
+	box := ui.Box(c).Float().Pos(0, 0).TranslateY(r.Y)
 	if standing && !s.field.acting {
-		// A notice stands where they stand, as long as it does.
-		box.Opacity(1 - s.field.told).IgnoreInput(s.field.told > 0.5)
+		box.Opacity(1 - s.field.told)
+		if s.field.told > 0.5 {
+			box.PassThroughSubtree()
+		}
 	}
-	box.Children(func() {
-		if !s.field.acting && !standing {
-			return
+	type trackedAction struct {
+		a     fieldAction
+		x, y  float32
+		above bool
+		keyed bool
+		seen  bool
+	}
+	tracked := ui.Use(c, func() *[]trackedAction { return &[]trackedAction{} })
+	for i := range *tracked {
+		(*tracked)[i].seen = false
+	}
+	box.Body(func() {
+		if s.field.acting || standing {
+			at := arc(len(acts), r, h, gap, ribbonGap*k)
+			lift := max(0, 8*k-(r.Y+at[0].Y)) - max(0, r.Y+at[len(at)-1].Y+h+8*k-s.field.viewH)
+			for i, a := range acts {
+				x, y := at[i].X, at[i].Y+lift
+				above := at[i].Y < (r.H-h)/2
+				keyed := i == s.field.actionAt
+				idx := slices.IndexFunc(*tracked, func(tr trackedAction) bool { return tr.a.id == a.id })
+				if idx >= 0 {
+					(*tracked)[idx] = trackedAction{a: a, x: x, y: y, above: above, keyed: keyed, seen: true}
+				} else {
+					*tracked = append(*tracked, trackedAction{a: a, x: x, y: y, above: above, keyed: keyed, seen: true})
+				}
+				s.actionCapsule(c, semantic, a, x, y, k, above, keyed, true, animate)
+			}
 		}
-		at := arc(len(acts), r, h, gap, ribbonGap*k)
-		// Held in the window where the pill stands near its edge.
-		lift := max(0, 8*k-(r.Y+at[0].Y)) - max(0, r.Y+at[len(at)-1].Y+h+8*k-s.field.viewH)
-		for i, a := range acts {
-			s.actionCapsule(c, semantic, a, at[i].X, at[i].Y+lift, k, at[i].Y < (r.H-h)/2, i == s.field.actionAt, animate)
+		kept := (*tracked)[:0]
+		for _, tr := range *tracked {
+			if tr.seen {
+				kept = append(kept, tr)
+				continue
+			}
+			if s.actionCapsule(c, semantic, tr.a, tr.x, tr.y, k, tr.above, false, false, animate) {
+				kept = append(kept, tr)
+			}
 		}
+		*tracked = kept
 	})
 }
 
-// arc is where n capsules h tall stand about the end of a pill r, gap
-// from it and space apart, as offsets from r's top: centred on its line,
-// in order down, along a circle that leaves the middle gap past its end.
 func arc(n int, r stageRect, h, gap, space float32) []stagePoint {
 	step := h + space
 	radius := 3 * step
@@ -280,39 +319,70 @@ func arc(n int, r stageRect, h, gap, space float32) []stagePoint {
 	return at
 }
 
-// actionCapsule is one action at x, y: pressed, it runs, the actions
-// closing; one that cannot be undone turns in the danger color first and
-// runs on a second press.
-func (s *State) actionCapsule(c *ui.Context, semantic theme.Theme, a fieldAction, x, y, k float32, above, keyed, animate bool) {
+func (s *State) actionCapsule(c *ui.Ctx, semantic theme.Theme, a fieldAction, x, y, k float32, above, keyed, visible, animate bool) bool {
 	h := ribbonH * k
 	armed := a.danger && s.armed(c, a.id)
 	label := a.label
 	if a.menu != nil {
 		label += "…"
 	}
-	// Armed, it says on its face what a second press does: there is no
-	// undoing it.
 	if armed {
 		label = locales.CantUndo(label)
 	}
 	size := theme.TextSmall.Size(s.Settings.UIFontSize)
-	textW, _ := c.MeasureText(0, ui.Span{Text: label, Font: theme.UIFontFamily, Size: size})
+	textW, _ := measureText(c, 0, label, text.Style{Family: theme.UIFontFamily, Size: size})
 	w := 2*ribbonStart*k + 14*k + 6*k + textW + 1
-	btn := ui.ButtonBase(c.Key("action-"+a.id)).Absolute().Left(x).Top(y).Size(w, h).
-		PaddingX(ribbonStart * k).Gap(6 * k).AlignItems(ui.Center).Radius(h / 2).
-		FocusRing(false).KeepFocus().Label(label).Transition(ribbonTransition(animate, above, k))
-	amount, dangerInk := dangerTone(btn, semantic, armed, btn.Hovered() || keyed, animate,
-		semantic.Surface.Page, semantic.Border.Variant)
-	if a.menu != nil {
-		btn.Menu(a.menu)
-	} else if btn.Clicked() {
-		s.pressAction(a)
+	originY := float32(0)
+	shift := -8 * k
+	if above {
+		originY = 1
+		shift = 8 * k
 	}
-	btn.Children(func() {
-		ui.Icon(c, a.icon.SVG()).FontSize(14 * k).TextColor(components.Blend(semantic.Icon.Muted, dangerInk, amount))
-		components.CenteredLabel(c, label, theme.TextSmall, components.Blend(semantic.Text.Default, dangerInk, amount)).
-			SingleLine().Shrink(0)
+
+	renderCapsule := func(c *ui.Ctx, btn ui.Handle, onClick func()) {
+		btn.Size(ui.Px(w), ui.Px(h)).PadXY(ribbonStart*k, 0).Gap(6*k).
+			Align(ui.AlignStart, ui.AlignCenter).Radius(h/2).PreserveFocus().Cursor(input.CursorPointer).
+			Access(ui.Access{Role: input.RoleButton, Label: label, Actions: input.ActionPress})
+		if !visible {
+			btn.PassThrough().Disabled(true)
+		} else if onClick != nil {
+			btn.OnClick(func(*ui.InputEvent) { onClick() })
+		}
+		amount, dangerInk := dangerTone(c, btn, semantic, armed, keyed, animate,
+			semantic.Surface.Page, semantic.Border.Variant)
+		btn.Body(func() {
+			ui.Row(c).Fill().Align(ui.AlignStart, ui.AlignCenter).Gap(6 * k).Body(func() {
+				components.Icon(c, a.icon.SVG(), 14*k, components.Blend(semantic.Icon.Muted, dangerInk, amount))
+				components.CenteredLabel(c, label, theme.TextSmall, components.Blend(semantic.Text.Default, dangerInk, amount)).
+					MaxLines(1).Shrink(0)
+			})
+		})
+	}
+
+	mounted := false
+	ui.Key(c, a.id, func() {
+		ui.Presence(c, visible, ribbonPresenceSpec(animate), func(c *ui.Ctx, ps ui.PresenceState) {
+			mounted = true
+			outer := ui.Box(c).Float().Pos(x, y).
+				TransformOrigin(0.5, originY).
+				BindTranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).
+				BindScale(ps.Progress.Remap(c, 0, 1, 0.93, 1)).
+				BindOpacity(ps.Progress)
+			if !visible {
+				outer.PassThrough().Disabled(true)
+			}
+			outer.Body(func() {
+				if a.menu != nil {
+					components.AttachMenu(c, semantic, label, a.menu, func(c *ui.Ctx, h ui.Handle, _ bool, toggle func()) {
+						renderCapsule(c, h, toggle)
+					})
+					return
+				}
+				renderCapsule(c, ui.Row(c), func() { s.pressAction(a) })
+			})
+		})
 	})
+	return mounted
 }
 
 // actionsAtEnd reports whether the pill's end holds the actions button:

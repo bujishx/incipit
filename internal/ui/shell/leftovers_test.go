@@ -6,12 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // Duplicate is one change, undone as Finder undoes it: the copy goes to
 // the trash, and Redo brings it back.
 func TestDuplicateUndoesIntoTheTrash(t *testing.T) {
+	t.Parallel()
 	state, library, _ := onField(t, 1260, 850)
 	state.duplicate([]string{"7"})
 	if !slices.Contains(library.calls, "duplicate 7") {
@@ -34,13 +35,16 @@ func TestDuplicateUndoesIntoTheTrash(t *testing.T) {
 // the column, and keeps out of the way while the writer writes, coming
 // back a moment after.
 func TestTheDeskHeadRestsDimmedAndKeepsAwayWhileWriting(t *testing.T) {
+	t.Parallel()
 	state := New()
 	var wrote time.Time
 	state.Wrote = func() time.Time { return wrote }
 	var shown float32
-	tester := ui.NewTester(func(c *ui.Context) {
-		col := ui.Column(c).Key("column").Label("Column").Size(200, 200)
-		shown = state.headShown(c, col)
+	hovered := false
+	tester := newShellTester(t, func(c *ui.Ctx) {
+		ui.Col(c).Access(ui.Access{Label: "Column"}).Size(ui.Px(200), ui.Px(200)).
+			OnHover(func(e bool) { hovered = e })
+		shown = state.headShown(c, hovered)
 	}, 300, 300)
 	tester.Frame()
 	if shown != headRest {
@@ -68,6 +72,7 @@ func TestTheDeskHeadRestsDimmedAndKeepsAwayWhileWriting(t *testing.T) {
 // The trash's lane button offers what is done to the trash, and the desk
 // resting in its lane lists the sheets open on it.
 func TestTheLaneOffersItsMenus(t *testing.T) {
+	t.Parallel()
 	state, library := libraryState()
 	library.desk = state
 	state.Open = []Page{{ID: "7", Column: "7", Title: "Chapter"}, {ID: "8", Column: "8", Title: "Draft"}}
@@ -75,7 +80,7 @@ func TestTheLaneOffersItsMenus(t *testing.T) {
 	var selected string
 	state.SelectColumn = func(id string) { selected = id }
 	state.ShowField()
-	tester := ui.NewTester(state.View, 1260, 850)
+	tester := newShellTester(t, state.View, 1260, 850)
 	settle(tester)
 	if err := tester.RightClick("Show Trash"); err != nil {
 		t.Fatal(err)
@@ -103,6 +108,7 @@ func TestTheLaneOffersItsMenus(t *testing.T) {
 // is a choice of its own, marked on the group, which the group then opens
 // in, and turning in it still passes.
 func TestKeepingAGroupAsAListIsAChoiceOfItsOwn(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	novel, _ := library.Group("2")
 	state.into(novel, stageRect{})

@@ -9,6 +9,7 @@ import (
 )
 
 func TestHostEffectsReachTheHost(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	var got []policy.EffectKind
 	el.Editor.Effect = func(fx policy.Effect) { got = append(got, fx.Kind) }
@@ -19,6 +20,7 @@ func TestHostEffectsReachTheHost(t *testing.T) {
 }
 
 func TestRevealStaysInsideThePage(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	var got []policy.EffectKind
 	el.Editor.Effect = func(fx policy.Effect) { got = append(got, fx.Kind) }

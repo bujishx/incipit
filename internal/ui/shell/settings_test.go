@@ -8,11 +8,12 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // settingsState is the field with the app's settings behind it.
-func settingsState(t *testing.T) (*State, *fakeSettings, *ui.Tester) {
+func settingsState(t *testing.T) (*State, *fakeSettings, *shellTester) {
 	t.Helper()
 	state, _, tester := onField(t, 1260, 850)
 	settings := &fakeSettings{tall: 40}
@@ -27,6 +28,7 @@ func settingsState(t *testing.T) (*State, *fakeSettings, *ui.Tester) {
 // find sections directly, and pressed again the field goes back to the
 // library.
 func TestTheSettingsStandInTheField(t *testing.T) {
+	t.Parallel()
 	state, settings, tester := settingsState(t)
 	if err := tester.Click("Show settings"); err != nil {
 		t.Fatal(err)
@@ -94,6 +96,7 @@ func TestTheSettingsStandInTheField(t *testing.T) {
 // field never reordered by what was pressed: the section is brought into
 // view and marked as it arrives.
 func TestASectionPressedArrivesWhereItStands(t *testing.T) {
+	t.Parallel()
 	state, _, tester := settingsState(t)
 	state.ShowSettings()
 	settle(tester)
@@ -114,6 +117,7 @@ func TestASectionPressedArrivesWhereItStands(t *testing.T) {
 
 // The Settings command brings the field up on the settings from the desk.
 func TestTheSettingsCommandShowsThemFromTheDesk(t *testing.T) {
+	t.Parallel()
 	state, _, tester := settingsState(t)
 	state.ShowDesk()
 	settle(tester)
@@ -127,6 +131,7 @@ func TestTheSettingsCommandShowsThemFromTheDesk(t *testing.T) {
 // Opening a category moves the field as any change of the query does,
 // though its live cards stand in wider columns.
 func TestOpeningASettingsCategoryMoves(t *testing.T) {
+	t.Parallel()
 	state, _, tester := settingsState(t)
 	state.ShowSettings()
 	settle(tester)
@@ -147,6 +152,7 @@ func TestOpeningASettingsCategoryMoves(t *testing.T) {
 // the categories, even while it holds the keys: what holds it in the
 // window while the category is open lets go as it closes.
 func TestAClosedCategoryBringsThePillBack(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 420, 700)
 	state.AppSettings = &fakeSettings{tall: 600}
 	settle(tester)
@@ -165,7 +171,7 @@ func TestAClosedCategoryBringsThePillBack(t *testing.T) {
 	}
 	settle(tester)
 	after, _ := tester.Find("Search")
-	if !tester.Focused("Search") || opened.Y == before.Y || after.Y != before.Y {
+	if !tester.Focused("Search") || abs(opened.Y-before.Y) <= 0.01 || abs(after.Y-before.Y) > 0.01 {
 		t.Fatalf("Closed, the pill should stand again at %v (held at %v while open), not %v.", before.Y, opened.Y, after.Y)
 	}
 }
@@ -174,6 +180,7 @@ func TestAClosedCategoryBringsThePillBack(t *testing.T) {
 // away so controls inside its section work on the very first click even
 // though the pill loses focus on pointer press.
 func TestClickingSettingsCategoryCentersFieldAndAllowsDirectFirstClick(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	settings := &fakeSettings{tall: 80, showTheme: true}
 	state.AppSettings = settings
@@ -221,6 +228,7 @@ func TestClickingSettingsCategoryCentersFieldAndAllowsDirectFirstClick(t *testin
 // Entering settings or opening any live settings subview widens the cards
 // without shifting the field lane's controls or kept slab horizontally.
 func TestFieldLaneControlsStayPutAcrossSettingsSubviews(t *testing.T) {
+	t.Parallel()
 	_, _, tester := settingsState(t)
 	home0, _ := tester.Find("Home")
 	trash0, _ := tester.Find("Show Trash")
@@ -268,6 +276,7 @@ func TestFieldLaneControlsStayPutAcrossSettingsSubviews(t *testing.T) {
 // the change with what it draws, so the pill neither leaps first nor goes
 // past its place and back.
 func TestTheScrollRememberedGoesAlongTheChange(t *testing.T) {
+	t.Parallel()
 	// Scrolled so far the pill stays at the window's top, and only a
 	// little, the pill short of it.
 	for _, times := range []int{12, 1} {
@@ -330,6 +339,7 @@ func scrollRememberedGoesAlong(t *testing.T, times int) {
 // they come to stand from where they are drawn, never standing still while
 // they measure, nor leaping as they do.
 func TestWordsTakenAwayQuicklyMoveWithoutStandingOrLeaping(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	state.AppSettings = &fakeSettings{tall: 240, grow: 24, showTheme: true}
 	settle(tester)
@@ -365,8 +375,8 @@ func TestWordsTakenAwayQuicklyMoveWithoutStandingOrLeaping(t *testing.T) {
 	for _, write := range []func(){
 		func() { tester.Type("m") },
 		func() { tester.Type("o") },
-		func() { tester.Key(0, ui.KeyBackspace) },
-		func() { tester.Key(0, ui.KeyBackspace) },
+		func() { tester.Key(0, input.KeyBackspace) },
+		func() { tester.Key(0, input.KeyBackspace) },
 	} {
 		before := pillY()
 		write()
@@ -397,6 +407,7 @@ func TestWordsTakenAwayQuicklyMoveWithoutStandingOrLeaping(t *testing.T) {
 // $key passes the shortcut it names on to the settings, apart from the
 // words.
 func TestKeyFindsSettingsByTheirShortcut(t *testing.T) {
+	t.Parallel()
 	state, _, _ := settingsState(t)
 	scope, find := state.settingsScope("$settings $in:Keymap $key:⌘K close")
 	if scope != "Keymap" || find != (SettingsFind{Words: "close", Key: "⌘K"}) {
@@ -408,6 +419,7 @@ func TestKeyFindsSettingsByTheirShortcut(t *testing.T) {
 // under it, the open pill keeps offering Key, which stands under it where
 // there is room, as a list's bar keeps what it offers.
 func TestTheKeyRibbonStaysAsThePillSticks(t *testing.T) {
+	t.Parallel()
 	state, settings, tester := settingsState(t)
 	settings.tall = 3000
 	if err := tester.Click("Show settings"); err != nil {
@@ -445,6 +457,7 @@ func TestTheKeyRibbonStaysAsThePillSticks(t *testing.T) {
 // stands over it instead, its conditions keeping their places; the room
 // the ribbons hold stays the unblocked layout's.
 func TestOffersStandOnTheSideWithRoom(t *testing.T) {
+	t.Parallel()
 	state, _, tester := settingsState(t)
 	if err := tester.Click("Show settings"); err != nil {
 		t.Fatal(err)
@@ -483,6 +496,7 @@ func TestOffersStandOnTheSideWithRoom(t *testing.T) {
 // the menu's keys standing down meanwhile, while what is typed still
 // writes; closed, the menu has its keys back.
 func TestPressingAShortcutFindsItsActions(t *testing.T) {
+	t.Parallel()
 	state, settings, tester := settingsState(t)
 	if err := tester.Click("Show settings"); err != nil {
 		t.Fatal(err)
@@ -495,9 +509,9 @@ func TestPressingAShortcutFindsItsActions(t *testing.T) {
 	if !settings.pressing || state.pillPlaceholder() != "Press keys…" {
 		t.Fatalf("Key open should take the keys pressed (%v), saying %q.", settings.pressing, state.pillPlaceholder())
 	}
-	tester.Key(ui.Cmd, ui.KeyK)
+	tester.Key(primaryMod(), input.KeyK)
 	settle(tester)
-	name, _ := settings.KeyName(ui.Cmd, ui.KeyK)
+	name, _ := settings.KeyName(primaryMod(), input.KeyK)
 	if !slices.ContainsFunc(state.field.conditions, func(c string) bool { return strings.Contains(c, name) }) {
 		t.Fatalf("The chord pressed should be the key's value, but the query holds %v.", state.field.conditions)
 	}
@@ -507,7 +521,7 @@ func TestPressingAShortcutFindsItsActions(t *testing.T) {
 		t.Fatalf("Typing should still write, but the pill holds %q.", state.field.words)
 	}
 	for i := 0; i < 3 && state.field.opened != nil; i++ {
-		tester.Key(0, ui.KeyEscape)
+		tester.Key(0, input.KeyEscape)
 		settle(tester)
 	}
 	if settings.pressing {
@@ -515,7 +529,56 @@ func TestPressingAShortcutFindsItsActions(t *testing.T) {
 	}
 }
 
+func TestShowDeskClearsPressingAndCallsAway(t *testing.T) {
+	t.Parallel()
+	state, settings, tester := settingsState(t)
+	state.Open = sheetPages("1")
+	state.ActiveColumn = "1"
+	tester.Frame()
+	if err := tester.Click("Show settings"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tester)
+	if err := tester.Click("Key"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tester)
+	if !settings.pressing {
+		t.Fatalf("expected pressing=true while $key ribbon is open")
+	}
+	awayBefore := settings.away
+
+	state.ShowDesk()
+	tester.Frame()
+	settle(tester)
+	if settings.pressing || state.field.pressing {
+		t.Fatalf("ShowDesk left pressing=true (settings=%v field=%v)", settings.pressing, state.field.pressing)
+	}
+	if settings.away <= awayBefore {
+		t.Fatalf("ShowDesk did not call AppSettings.Away() (before=%d after=%d)", awayBefore, settings.away)
+	}
+}
+
+func TestSectionLineSplitsOnASCIIAndCJKPunctuation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{"first sentence. second sentence.", "First sentence"},
+		{"first clause: details follow", "First clause"},
+		{"first clause; second clause", "First clause"},
+		{"系统检查器会按系统设定的语言，在未收录的词下划出波浪线。右键点按可学习或忽略。", "系统检查器会按系统设定的语言，在未收录的词下划出波浪线"},
+		{"第一部分：详细说明", "第一部分"},
+		{"第一部分；第二部分。", "第一部分"},
+	} {
+		if got := sectionLine(tc.in); got != tc.want {
+			t.Errorf("sectionLine(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestTheSettingsCannotBeListed(t *testing.T) {
+	t.Parallel()
 	state, _, tester := settingsState(t)
 	if err := tester.Click("Show settings"); err != nil {
 		t.Fatal(err)
@@ -538,6 +601,7 @@ func TestTheSettingsCannotBeListed(t *testing.T) {
 // the pointer held still as it goes, takes the ribbon away: the press is
 // the pointer's, wherever the ribbon has gone by its release.
 func TestARibbonPressedAsItGlidesIsTaken(t *testing.T) {
+	t.Parallel()
 	state, _, tester := settingsState(t)
 	if err := tester.Click("Show settings"); err != nil {
 		t.Fatal(err)
@@ -576,15 +640,15 @@ func TestARibbonPressedAsItGlidesIsTaken(t *testing.T) {
 // what passes under the pill to show.
 type wordySettings struct{ *fakeSettings }
 
-func (w wordySettings) SectionView(c *ui.Context, _ theme.Theme, id string, _ SettingsFind) {
+func (w wordySettings) SectionView(c *ui.Ctx, _ theme.Theme, id string, _ SettingsFind) {
 	for i := range 30 {
-		ui.Text(c, fmt.Sprintf("%s row %d — words that run across the card", id, i))
+		ui.Text(c, fmt.Sprintf("%s row %d — words that run across the card", id, i), ui.TextStyle{})
 	}
 }
 
 // keyValuesOffered is the settings, full of words, with Key open and one
 // of its 40 values taken, in a window 760 by 940.
-func keyValuesOffered(t *testing.T) (*State, *ui.Tester) {
+func keyValuesOffered(t *testing.T) (*State, *shellTester) {
 	t.Helper()
 	state, library, tester := onField(t, 760, 940)
 	for i := range 40 {
@@ -600,7 +664,7 @@ func keyValuesOffered(t *testing.T) (*State, *ui.Tester) {
 		t.Fatal(err)
 	}
 	settle(tester)
-	tester.Key(ui.Cmd, ui.KeyK)
+	tester.Key(primaryMod(), input.KeyK)
 	settle(tester)
 	return state, tester
 }
@@ -609,7 +673,7 @@ func keyValuesOffered(t *testing.T) (*State, *ui.Tester) {
 // farthest row, off by off: across the card, where the words would show
 // between the ribbons, the most any pixel there is lighter or darker than
 // most of them.
-func showThrough(t *testing.T, tester *ui.Tester, off float32) float64 {
+func showThrough(t *testing.T, tester *shellTester, off float32) float64 {
 	t.Helper()
 	more, ok := tester.Find("17 more")
 	if !ok {
@@ -635,6 +699,7 @@ func showThrough(t *testing.T, tester *ui.Tester, off float32) float64 {
 // passing under them is covered as far as the farthest row: the words of
 // the settings under it do not show through between the ribbons.
 func TestTheValuesOverAStuckPillStandOnItsGround(t *testing.T) {
+	t.Parallel()
 	state, tester := keyValuesOffered(t)
 	for range 15 {
 		tester.Scroll(380, 470, 0, -30)
@@ -654,6 +719,7 @@ func TestTheValuesOverAStuckPillStandOnItsGround(t *testing.T) {
 // them on the very frame they go over, not as they settle, nor once the
 // pill is stuck; and it ends just past them.
 func TestValuesGoneOverThePillStandOnItsGround(t *testing.T) {
+	t.Parallel()
 	state, tester := keyValuesOffered(t)
 	for range 600 {
 		tester.Scroll(380, 470, 0, -1.5)
@@ -685,4 +751,102 @@ func abs64(v float64) float64 {
 		return -v
 	}
 	return v
+}
+
+func TestSettingsCategoryHoverIsIsolatedPerCard(t *testing.T) {
+	t.Parallel()
+	_, _, tester := settingsState(t)
+	tester.tv.View().Dev().SetDiagnostics(true)
+	if err := tester.Click("Show settings"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tester)
+
+	keymap, ok := tester.Find("Keymap")
+	if !ok {
+		t.Fatalf("missing Keymap category header in %v", tester.Texts())
+	}
+	appearance, ok := tester.Find("Appearance")
+	if !ok {
+		t.Fatalf("missing Appearance category header in %v", tester.Texts())
+	}
+	editor, ok := tester.Find("Editor")
+	if !ok {
+		t.Fatalf("missing Editor category header in %v", tester.Texts())
+	}
+
+	tester.Move(keymap.X+keymap.W/2, keymap.Y+keymap.H/2)
+	settle(tester)
+
+	hoveredByLabel := map[string]bool{}
+	scopeByLabel := map[string]uint32{}
+	for _, nd := range tester.tv.View().Dev().TreeSnapshot() {
+		if nd.Role != input.RoleButton {
+			continue
+		}
+		if nd.Label == "Keymap" || nd.Label == "Appearance" || nd.Label == "Editor" {
+			hoveredByLabel[nd.Label] = nd.Hovered
+			scopeByLabel[nd.Label] = nd.ScopeID
+		}
+	}
+	if !hoveredByLabel["Keymap"] {
+		t.Fatalf("expected Keymap category header hovered=true, got %+v (rects k=%+v a=%+v e=%+v)", hoveredByLabel, keymap, appearance, editor)
+	}
+	if hoveredByLabel["Appearance"] || hoveredByLabel["Editor"] {
+		t.Fatalf("sibling category headers should NOT be hovered when only Keymap is hovered: %+v", hoveredByLabel)
+	}
+	if scopeByLabel["Keymap"] == scopeByLabel["Appearance"] || scopeByLabel["Keymap"] == scopeByLabel["Editor"] {
+		t.Fatalf("expected isolated ScopeIDs per settings category card, got %+v", scopeByLabel)
+	}
+
+	// Sample pixels inside Keymap vs Appearance & Editor header backgrounds to confirm no visual bleed.
+	img := tester.Image()
+	kCol := img.At(int(keymap.X+keymap.W-4), int(keymap.Y+keymap.H/2))
+	aCol := img.At(int(appearance.X+appearance.W-4), int(appearance.Y+appearance.H/2))
+	eCol := img.At(int(editor.X+editor.W-4), int(editor.Y+editor.H/2))
+	if kCol == aCol || kCol == eCol {
+		t.Fatalf("hovered Keymap header fill (%v) matches unhovered sibling header (Appearance=%v, Editor=%v)", kCol, aCol, eCol)
+	}
+
+	for _, w := range tester.tv.DevWarnings() {
+		if w.Kind == "duplicate_use_key" || w.Kind == "duplicate_motion_key" || w.Kind == "duplicate_presence_key" || w.Kind == "duplicate_key" {
+			t.Fatalf("unexpected duplicate key/slot warning in settings view: %+v", w)
+		}
+	}
+}
+
+func TestSettingsFieldScrollUpdatesImmediatelyWithoutClick(t *testing.T) {
+	t.Parallel()
+	state, settings, tester := settingsState(t)
+	settings.tall = 2400
+	if err := tester.Click("Show settings"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tester)
+	if err := tester.Click("Keymap"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tester)
+
+	beforeScroll := state.field.scroll
+	beforeBox, ok := tester.Find("Keymap")
+	if !ok {
+		t.Fatal("missing Keymap header before scroll")
+	}
+
+	// Single wheel scroll on idle settings field must immediately markDirty and move on next frame without needing a click.
+	tester.Scroll(600, 600, 0, 120)
+	tester.Frame()
+	if state.field.scroll == beforeScroll {
+		t.Fatalf("expected immediate scroll update after wheel without click, stayed at %v", state.field.scroll)
+	}
+	tester.Advance(64 * time.Millisecond)
+	tester.Frame()
+	afterBox, ok := tester.Find("Keymap")
+	if !ok {
+		t.Fatal("missing Keymap header after scroll")
+	}
+	if afterBox.Y >= beforeBox.Y {
+		t.Fatalf("expected Keymap card to visually scroll upward without click: beforeY=%v afterY=%v (scroll=%v)", beforeBox.Y, afterBox.Y, state.field.scroll)
+	}
 }

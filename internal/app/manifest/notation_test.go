@@ -87,6 +87,7 @@ func (p *page) head() doc.Caret {
 }
 
 func TestClosingARunLeavesTheCaretAfterItsGhost(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a **bold**")
 	p.wantShown("a [**]bold[**]|")
@@ -98,6 +99,7 @@ func TestClosingARunLeavesTheCaretAfterItsGhost(t *testing.T) {
 // Notation looks the same wherever the caret is; hiding it hides mark
 // notation only, never a block's marker.
 func TestNotationDoesNotDependOnTheCaret(t *testing.T) {
+	t.Parallel()
 	ghosts := func(reveal string) (spelled string) {
 		p := revealed(t, reveal)
 		p.typeText("# a *em*")
@@ -120,6 +122,7 @@ func TestNotationDoesNotDependOnTheCaret(t *testing.T) {
 }
 
 func TestStopsStepThroughGhostGlyphs(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a **b**")
 	left := vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
@@ -138,6 +141,7 @@ func TestStopsStepThroughGhostGlyphs(t *testing.T) {
 }
 
 func TestAStopDecidesTheMarksTypedThere(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("**b**")
 	left := vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
@@ -160,6 +164,7 @@ func TestAStopDecidesTheMarksTypedThere(t *testing.T) {
 // the sign it steps the mark down, both signs at once. With nothing held
 // whole, the mark is not shown first.
 func TestBackspaceCrossesASignAndStepsItInside(t *testing.T) {
+	t.Parallel()
 	p := openWith(t, policy.Values{policy.EnabledKey("deletion"): false})
 	p.typeText("a **b**")
 	back := vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
@@ -178,6 +183,7 @@ func TestBackspaceCrossesASignAndStepsItInside(t *testing.T) {
 // Deleting next to a sign keeps the caret on its side of it: the text
 // after a mark is after its closing sign, the text inside before it.
 func TestDeletingKeepsTheCaretsSideOfASign(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a *bc* d")
 	back := vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
@@ -191,6 +197,7 @@ func TestDeletingKeepsTheCaretsSideOfASign(t *testing.T) {
 }
 
 func TestBackspaceInsideAGhostStepsIt(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("**b** c")
 	left := vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
@@ -205,6 +212,7 @@ func TestBackspaceInsideAGhostStepsIt(t *testing.T) {
 }
 
 func TestHeadingMarkerSteps(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("## ")
 	p.wantShown("[## ]|")
@@ -248,6 +256,7 @@ func TestHeadingMarkerSteps(t *testing.T) {
 // among its glyphs is one level deeper, and deleting a glyph from either
 // side one level shallower. Its separator is a gap before the text.
 func TestEveryMarkerPlaceEditsTheMarker(t *testing.T) {
+	t.Parallel()
 	typed := vocab.Type{Text: "#"}
 	back := vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
 	fwd := vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Forward}
@@ -297,6 +306,7 @@ func TestEveryMarkerPlaceEditsTheMarker(t *testing.T) {
 // same page, with the caret at the same place, whether signs are shown or
 // hidden and whichever spelling they are drawn in.
 func TestNotationEditsAlikeHoweverDrawn(t *testing.T) {
+	t.Parallel()
 	left := vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
 	back := vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
 	scripts := map[string]func(p *page){
@@ -343,6 +353,7 @@ func TestNotationEditsAlikeHoweverDrawn(t *testing.T) {
 }
 
 func TestFormatAtAGhostStandsUntilTyped(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("**b**")
 	p.wantShown("[**]b[**]|")
@@ -374,6 +385,7 @@ func hasMark(p *page, k doc.MarkKind) bool {
 // closing sign ahead, its character typed at the closing sign steps over
 // it, and typed after the opening sign spells it up, both signs at once.
 func TestMarksPairAsTyped(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a *s")
 	p.wantShown("a [*]s|[*]")
@@ -403,6 +415,7 @@ func TestMarksPairAsTyped(t *testing.T) {
 // next to it: deleting the character between the caret and a sign keeps
 // the caret on its side of the sign.
 func TestDeletingBesideASignKeepsTheCaretsSide(t *testing.T) {
+	t.Parallel()
 	left := vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
 	back := vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
 	fwd := vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Forward}
@@ -433,6 +446,7 @@ func TestDeletingBesideASignKeepsTheCaretsSide(t *testing.T) {
 // marker's glyphs do: Delete steps the mark down as Backspace does, the
 // caret keeping its place, and a letter typed there lands past the sign.
 func TestASignsGlyphsEditAlikeAtBothEnds(t *testing.T) {
+	t.Parallel()
 	fwd := vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Forward}
 	for _, tc := range []struct {
 		at        string
@@ -462,6 +476,7 @@ func TestASignsGlyphsEditAlikeAtBothEnds(t *testing.T) {
 }
 
 func TestSteppingMarkEdgesFromEitherSide(t *testing.T) {
+	t.Parallel()
 	left := vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
 	back := vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
 

@@ -1,12 +1,14 @@
 package shell
 
 import (
+	"sync/atomic"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/page"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // Command is one of the app's commands: what it is called, the group it
@@ -63,11 +65,8 @@ type ToolbarBindings struct {
 }
 
 type State struct {
-	// root is the shell's outermost element, for where the focus is.
-	root ui.Handle
-	// dockHandle is the writing actions, which float over the window
-	// outside root (components.Floating).
-	dockHandle ui.Handle
+	// rootRef is the shell's outermost element ref, for where the focus is.
+	rootRef *ui.Ref
 
 	Appearance settings.PresentationState
 	Settings   theme.Settings
@@ -94,11 +93,11 @@ type State struct {
 	Toolbar       ToolbarState
 
 	// Sheet draws an open column's page, as frame sets it.
-	Sheet func(c *ui.Context, page Page, frame SheetFrame)
+	Sheet func(c *ui.Ctx, page Page, frame SheetFrame)
 	// Thumbnail is the small picture a card shows of a sheet's first
 	// figure, by its media id, as far as it has come: nil while it is
 	// read, and false where it cannot show. Nil shows each one's place.
-	Thumbnail func(media string, now time.Time) (*ui.Bitmap, bool)
+	Thumbnail func(media string, now time.Time) (*page.DecodedImage, bool)
 	// SelectColumn brings a column in front, CloseColumnID closes one,
 	// and SplitColumnID opens its sheet again beside it.
 	SelectColumn  func(column string)
@@ -147,6 +146,35 @@ type State struct {
 	onDesk      bool
 	view        float32
 	textFocused bool
+	clockEpoch  time.Time
+	rev         atomic.Pointer[ui.State[uint64]]
+}
+
+func (s *State) revState() *ui.State[uint64] {
+	if s == nil {
+		return nil
+	}
+	if st := s.rev.Load(); st != nil {
+		return st
+	}
+	st := ui.NewState(uint64(0))
+	if s.rev.CompareAndSwap(nil, st) {
+		return st
+	}
+	return s.rev.Load()
+}
+
+func (s *State) markDirty() {
+	if st := s.revState(); st != nil {
+		st.Touch()
+	}
+}
+
+func (s *State) markRelayout() {
+	if s != nil {
+		s.field.relayoutDirty = true
+	}
+	s.markDirty()
 }
 
 func New() *State {
@@ -159,6 +187,6 @@ func New() *State {
 	}
 }
 
-func (s *State) animate(c *ui.Context) bool {
+func (s *State) animate(c *ui.Ctx) bool {
 	return s != nil && components.MotionEnabled(c, s.Appearance.Motion)
 }

@@ -5,6 +5,7 @@ import "testing"
 // A notch of the wheel reaches its distance in short frames, none of them
 // much of the notch, and comes to rest softly at its destination.
 func TestWheelNotchGlides(t *testing.T) {
+	t.Parallel()
 	var wheel Wheel
 	wheel.Turn(120, at(0))
 	first, moving := wheel.Step(at(1), true)
@@ -33,6 +34,7 @@ func TestWheelNotchGlides(t *testing.T) {
 // Notches add to one another, and a notch turned back stops the travel
 // still to come the other way, from rest, so the wheel answers at once.
 func TestWheelNotchesAddAndTurnBack(t *testing.T) {
+	t.Parallel()
 	var wheel Wheel
 	wheel.Turn(100, at(0))
 	first, _ := wheel.Step(at(1), true)
@@ -58,6 +60,7 @@ func TestWheelNotchesAddAndTurnBack(t *testing.T) {
 // yet handed over: retargeting at the event's time must not drop what the
 // content was about to receive.
 func TestWheelTurnBetweenFramesKeepsTheTravel(t *testing.T) {
+	t.Parallel()
 	var wheel Wheel
 	wheel.Turn(100, at(0))
 	first, _ := wheel.Step(at(1), true)
@@ -78,6 +81,7 @@ func TestWheelTurnBetweenFramesKeepsTheTravel(t *testing.T) {
 // A notch arriving while the last still moves takes over its speed rather
 // than stopping and starting again at each notch.
 func TestWheelKeepsItsSpeedBetweenNotches(t *testing.T) {
+	t.Parallel()
 	var wheel Wheel
 	wheel.Turn(100, at(0))
 	var last float32
@@ -93,6 +97,7 @@ func TestWheelKeepsItsSpeedBetweenNotches(t *testing.T) {
 
 // With motion off, a notch lands at once, as it did before it glided.
 func TestWheelWithoutMotionLandsAtOnce(t *testing.T) {
+	t.Parallel()
 	var wheel Wheel
 	wheel.Turn(80, at(0))
 	delta, moving := wheel.Step(at(1), false)
@@ -107,6 +112,7 @@ func TestWheelWithoutMotionLandsAtOnce(t *testing.T) {
 // Cancelled, as by a reveal taking the view, the wheel lets the rest of
 // its travel go.
 func TestWheelCancelledLetsTheRestGo(t *testing.T) {
+	t.Parallel()
 	var wheel Wheel
 	wheel.Turn(100, at(0))
 	first, _ := wheel.Step(at(1), true)
@@ -121,5 +127,15 @@ func TestWheelCancelledLetsTheRestGo(t *testing.T) {
 	}
 	if total >= 100 {
 		t.Fatalf("a cancelled wheel still handed over the whole notch: %v", total)
+	}
+}
+
+func TestWheelImmediateOnsetGlide(t *testing.T) {
+	t.Parallel()
+	var wheel Wheel
+	wheel.Turn(120, at(0))
+	first, moving := wheel.Step(at(1), true)
+	if !moving || first < 14 {
+		t.Fatalf("first frame = %v (moving=%v), want >= 14 DIPs for immediate-onset 100ms glide", first, moving)
 	}
 }

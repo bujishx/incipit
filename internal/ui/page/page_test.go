@@ -7,14 +7,17 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/app/manifest"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/engine"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/sys/transfer"
+	"ekesti.dev/etch/ui"
 )
 
 func newElement(t *testing.T) *Element {
@@ -32,6 +35,7 @@ func newElementWith(t *testing.T, opts engine.Options) *Element {
 		t.Fatal(err)
 	}
 	ed := NewEditor(engine.New(snap, prog, opts), 1)
+	fakeClipboard(ed)
 	el := NewElement(ed)
 	el.Theme = theme.DefaultSettings().Semantic()
 	el.Prose = theme.DefaultSettings().Prose()
@@ -50,9 +54,11 @@ func typeText(el *Element, s string) {
 		el.Editor.Do(in, time.Unix(int64(r), 0))
 	}
 	el.relayout()
+	el.wake()
 }
 
 func TestCaretFollowsTyping(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	pl := el.Editor.layout
 	r0, ok := pl.caretBox(el.Editor.Selection().Head, el.Editor.metrics)
@@ -69,6 +75,7 @@ func TestCaretFollowsTyping(t *testing.T) {
 // A restored offset waits for the viewport it was saved at, then stays
 // put when the page opens instead of revealing the caret.
 func TestHitPlacesCaret(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "hello world")
 	pl := el.Editor.layout
@@ -85,13 +92,14 @@ func TestHitPlacesCaret(t *testing.T) {
 // A click on a formula selects it, as a click on any object's drawing
 // does, and its card opens; a drag extends from the half it is on.
 func TestClickingAFormulaSelectsIt(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "f $x+1\t$ g")
 	el.Editor.Do(vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Forward}, time.Unix(400, 0))
 	pl := el.relayout()
 	s := pl.units[0].surfaces[0]
 	var box *seg
-	var r ui.Rect
+	var r text.Rect
 	for i := range s.segs {
 		if s.segs[i].kind == segBox {
 			box = &s.segs[i]
@@ -122,6 +130,7 @@ func TestClickingAFormulaSelectsIt(t *testing.T) {
 // Ghosts take room, and each of their stops has a caret place of
 // its own, in stop order.
 func TestGhostStopsHaveTheirOwnPlaces(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "## a **b** `c`")
 	s := el.Editor.layout.units[0].surfaces[0]
@@ -143,6 +152,7 @@ func TestGhostStopsHaveTheirOwnPlaces(t *testing.T) {
 // A heading's caret at its start stands past its marker's separator,
 // where its text begins, whether or not it has text yet.
 func TestAHeadingsStartIsPastItsMarker(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	for _, in := range []string{"## ", "a"} {
 		typeText(el, in)
@@ -158,6 +168,7 @@ func TestAHeadingsStartIsPastItsMarker(t *testing.T) {
 
 // The caret glides to its place; with reduced motion it is there at once.
 func TestTheCaretGlides(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	t0 := time.Unix(1000, 0)
 	pl := el.relayout()
@@ -167,16 +178,16 @@ func TestTheCaretGlides(t *testing.T) {
 	if !el.stepCaret(pl, t0.Add(16*time.Millisecond), true) {
 		t.Fatal("the caret jumped")
 	}
-	mid := el.caret.Value().X
+	mid := float32(el.caret.Value().X)
 	later := t0.Add(2 * time.Second)
 	if el.stepCaret(pl, later, true) {
 		t.Fatal("the caret still moves")
 	}
 	r, _ := pl.caretBox(el.Editor.Selection().Head, el.Editor.metrics)
-	if el.caret.Value().X != r.X || mid >= r.X {
-		t.Fatalf("caret at %v (midway %v), want %v", el.caret.Value().X, mid, r.X)
+	if got := textRect(el.caret.Value()); got.X != r.X || mid >= r.X {
+		t.Fatalf("caret at %v (midway %v), want %v", got.X, mid, r.X)
 	}
-	if got := el.caret.Value(); got.W != 2 || got.H != el.Prose.CaretHeight() {
+	if got := textRect(el.caret.Value()); got.W != 2 || got.H != el.Prose.CaretHeight() {
 		t.Fatalf("caret %v; it is 2 wide and the prose's caret tall", got)
 	}
 	typeText(el, "c")
@@ -187,6 +198,7 @@ func TestTheCaretGlides(t *testing.T) {
 }
 
 func TestBreakStacksUnits(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "one")
 	el.Editor.Do(vocab.Break{}, time.Unix(100, 0))
@@ -199,8 +211,8 @@ func TestBreakStacksUnits(t *testing.T) {
 		t.Fatalf("second unit overlaps the first: %v %v", pl.units[0].y, pl.units[1].y)
 	}
 	// Up from the second line goes to the first.
-	up, _ := el.keyIntent(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyUp})
-	el.run(up, ui.Services{}, time.Unix(200, 0))
+	up, _ := el.keyIntent(&ui.InputEvent{Kind: ui.EventKeyDown, Key: input.KeyUp})
+	el.run(up, time.Unix(200, 0))
 	el.relayout()
 	head := el.Editor.Selection().Head
 	if head.Pos.Node != pl.units[0].pres.Unit {
@@ -209,6 +221,7 @@ func TestBreakStacksUnits(t *testing.T) {
 }
 
 func TestCompositionIsMarked(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "ab")
 	el.Editor.Do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}, time.Unix(300, 0))
@@ -235,6 +248,7 @@ func TestCompositionIsMarked(t *testing.T) {
 // where its text goes, inside the closing spelling, and a commit ends the
 // composition whichever rule answers its typing.
 func TestCompositionAfterAnEmphasisSpelling(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "放 ")
 	shown := func() string {
@@ -271,6 +285,7 @@ func TestCompositionAfterAnEmphasisSpelling(t *testing.T) {
 // as a rewrite takes a spelling out from before it, never inside a
 // character.
 func TestACompositionFollowsTheTextUnderIt(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "放 *")
 	el.Editor.Do(vocab.Compose{Preedit: "nei", Selected: [2]int{3, 3}}, time.Unix(500, 0))
@@ -288,6 +303,7 @@ func TestACompositionFollowsTheTextUnderIt(t *testing.T) {
 }
 
 func TestCopyPasteKeepsText(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "copy me")
 	el.Editor.Do(vocab.SelectScope{}, time.Unix(400, 0))
@@ -305,24 +321,25 @@ func TestCopyPasteKeepsText(t *testing.T) {
 // Escape outside every scope dismisses a selection; past the first line,
 // Up goes to the page's start.
 func TestEscapeDismissesAndUpReachesThePageStart(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "one two")
 	el.Editor.Do(vocab.SelectScope{}, time.Unix(500, 0))
-	esc, _ := el.keyIntent(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEscape})
-	el.run(esc, ui.Services{}, time.Unix(501, 0))
+	esc, _ := el.keyIntent(&ui.InputEvent{Kind: ui.EventKeyDown, Key: input.KeyEscape})
+	el.run(esc, time.Unix(501, 0))
 	if !el.Editor.Selection().IsCollapsed() {
 		t.Fatal("Escape kept the selection")
 	}
 	el.relayout()
-	up, _ := el.keyIntent(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyUp, Mods: ui.Shift})
-	el.run(up, ui.Services{}, time.Unix(502, 0))
+	up, _ := el.keyIntent(&ui.InputEvent{Kind: ui.EventKeyDown, Key: input.KeyUp, Mods: input.ModShift})
+	el.run(up, time.Unix(502, 0))
 	if sel := el.Editor.Selection(); sel.Head.Pos.Offset != 0 || sel.IsCollapsed() {
 		t.Fatalf("shift-up from the first line selected to %v", sel.Head)
 	}
 }
 
-func rng(a, b int) ui.TextInputRange { return ui.TextInputRange{Start: a, End: b} }
-func ui16(n int) ui.TextInputRange   { return rng(n, n) }
+func rng(a, b int) input.TextRange { return input.TextRange{Start: a, End: b} }
+func ui16(n int) input.TextRange   { return rng(n, n) }
 
 func pageText(el *Element) string {
 	var out string
@@ -345,6 +362,7 @@ func pageText(el *Element) string {
 
 // Typewriter mode glides the caret's line to the viewport's center, with
 func TestDoubleClickSelectsTheWordUnderThePointer(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		typed string
 		left  bool
@@ -376,6 +394,7 @@ func TestDoubleClickSelectsTheWordUnderThePointer(t *testing.T) {
 // A soft line break in a paragraph is drawn as a new line of the same
 // block, and the caret after it stands on that line.
 func TestASoftBreakInAParagraphIsANewLine(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "x")
 	el.Editor.Do(vocab.SoftBreak{}, time.Unix(700, 0))
@@ -398,9 +417,10 @@ func TestASoftBreakInAParagraphIsANewLine(t *testing.T) {
 // what the page asks of its objects: scrolling and pointing build none,
 // and a keystroke builds one.
 func TestOnlyWhatTheLayoutReadsLaysItOutAgain(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	el.Editor.Do(vocab.Paste{Text: strings.Repeat("Some **marked** text, a #tag and `code`.\n\n", 80)}, time.Unix(100, 0))
-	tt := ui.NewTester(el.View, 900, 600)
+	tt := newTester(t, el.View, 900, 600)
 	tt.Frame()
 	tt.Advance(time.Second)
 	built := el.Editor.relayouts
@@ -422,6 +442,7 @@ func TestOnlyWhatTheLayoutReadsLaysItOutAgain(t *testing.T) {
 // A host can move and clip a page independently of its wrapping viewport.
 // Its caret, IME bounds and hit tests use the same moving text inset.
 func TestLayoutConstraintsAreIndependentOfPresentationBounds(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	el.Editor.Do(vocab.Paste{Text: strings.Repeat("Some **marked** text with 中文 and a #tag. ", 20)}, time.Unix(100, 0))
 	el.Editor.Do(vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Backward}, time.Unix(101, 0))
@@ -437,11 +458,11 @@ func TestLayoutConstraintsAreIndependentOfPresentationBounds(t *testing.T) {
 		if el.column != el.Inset {
 			t.Fatalf("The page's coordinate origin should follow its inset, but %v differs from %v.", el.column, el.Inset)
 		}
-		caret, _, ok := el.client.BoundsForRange(ui.TextInputRange{})
+		caret, _, ok := el.client.BoundsForRange(input.TextRange{})
 		if !ok {
 			t.Fatal("The input method should have the caret's bounds.")
 		}
-		at, ok := el.client.IndexForPoint(ui.Point{X: caret.X + caret.W/2, Y: caret.Y + caret.H/2})
+		at, ok := el.client.IndexForPoint(caret.X+caret.W/2, caret.Y+caret.H/2)
 		if !ok || at != 0 {
 			t.Fatalf("The caret's bounds should hit its first stop, but hit %v (%v).", at, ok)
 		}
@@ -485,7 +506,7 @@ func TestAnIdlePaintCostsWhatIsInView(t *testing.T) {
 		el := newElement(t)
 		el.Editor.Do(vocab.Paste{Text: strings.Repeat("Some **marked** text, a #tag and `code`.\n\n", paragraphs)}, time.Unix(100, 0))
 		el.Editor.Do(vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Backward}, time.Unix(101, 0))
-		tt := ui.NewTester(el.View, 900, 600)
+		tt := newTester(t, el.View, 900, 600)
 		tt.Frame()
 		tt.Advance(2 * time.Second)
 		var a, b runtime.MemStats
@@ -504,6 +525,7 @@ func TestAnIdlePaintCostsWhatIsInView(t *testing.T) {
 // A unit coming into view shows its decorations as far in as they would
 // have faded out of view: long laid out, they stand there; a tag just
 func TestADoubleClickOnTheSelectedWordSelectsItAgain(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "alpha beta gamma")
 	pl := el.Editor.layout
@@ -523,6 +545,7 @@ func TestADoubleClickOnTheSelectedWordSelectsItAgain(t *testing.T) {
 }
 
 func TestThemeTransitionDoesNotRelayout(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	el.Editor.Do(vocab.Paste{Text: "# Title\n\nPlain *emph* **strong** `code` #tag and $x+1$.\n"}, time.Unix(100, 0))
 	starfield := theme.DefaultSettings()
@@ -530,7 +553,7 @@ func TestThemeTransitionDoesNotRelayout(t *testing.T) {
 	daybreak.Appearance = theme.Daybreak
 
 	el.Theme = starfield.Semantic()
-	tt := ui.NewTester(el.View, 900, 600)
+	tt := newTester(t, el.View, 900, 600)
 	tt.Frame()
 	imgLight := tt.Image()
 	relayouts := el.Editor.relayouts
@@ -544,7 +567,7 @@ func TestThemeTransitionDoesNotRelayout(t *testing.T) {
 	diff := 0
 	for y := 0; y < imgDark.Bounds().Dy(); y += 4 {
 		for x := 0; x < imgDark.Bounds().Dx(); x += 4 {
-			if imgLight.RGBAAt(x, y) != imgDark.RGBAAt(x, y) {
+			if imgLight.NRGBAAt(x, y) != imgDark.NRGBAAt(x, y) {
 				diff++
 			}
 		}
@@ -557,14 +580,15 @@ func TestThemeTransitionDoesNotRelayout(t *testing.T) {
 // Home, End, Ctrl+Home, Ctrl+End (with and without Shift), word motion, and
 // Shift+Backspace act through the platform keymap on the page.
 func TestHomeEndAndPlatformNavigationKeys(t *testing.T) {
+	t.Parallel()
 	el := newElement(t)
 	typeText(el, "Home")
 	el.Editor.Do(vocab.Break{}, time.Unix(100, 0))
 	typeText(el, "End words")
 
-	press := func(mods ui.Modifiers, key ui.Key) {
+	press := func(mods input.Modifiers, key input.Key) {
 		t.Helper()
-		if !el.handle(ui.InputEvent{Kind: ui.InputKeyDown, Mods: mods, Key: key, Time: time.Unix(200, 0)}, ui.Services{}) {
+		if !sendKey(el, mods, key, time.Unix(200, 0)) {
 			t.Fatalf("key (%v, %v) was not handled", mods, key)
 		}
 		el.relayout()
@@ -573,39 +597,143 @@ func TestHomeEndAndPlatformNavigationKeys(t *testing.T) {
 	secondID := el.Editor.Engine.Snapshot().Root().Slot(0).Child(1).ID()
 
 	// Caret starts at end of second line ("End words|"). Home goes to start of second line.
-	press(0, ui.KeyHome)
+	press(0, input.KeyHome)
 	if h := el.Editor.Selection().Head; h.Pos.Node != secondID || h.Pos.Offset != 0 {
 		t.Fatalf("Home landed at %v, want start of second line", h)
 	}
 	// End goes to end of second line.
-	press(0, ui.KeyEnd)
+	press(0, input.KeyEnd)
 	if h := el.Editor.Selection().Head; h.Pos.Node != secondID || h.Pos.Offset != len("End words") {
 		t.Fatalf("End landed at %v, want end of second line", h)
 	}
 	// Shift+Home selects the whole second line.
-	press(ui.Shift, ui.KeyHome)
+	press(input.ModShift, input.KeyHome)
 	if sel := el.Editor.Selection(); sel.IsCollapsed() || sel.Head.Pos.Offset != 0 || sel.Anchor.Pos.Offset != len("End words") {
 		t.Fatalf("Shift+Home gave selection %+v", sel)
 	}
 	// Ctrl+Home moves to start of page (first line, offset 0).
-	press(ui.Ctrl, ui.KeyHome)
+	press(input.ModCtrl, input.KeyHome)
 	if sel := el.Editor.Selection(); !sel.IsCollapsed() || sel.Head.Pos.Node != firstID || sel.Head.Pos.Offset != 0 {
 		t.Fatalf("Ctrl+Home gave selection %+v", sel)
 	}
 	// Ctrl+Shift+End selects to end of page.
-	press(ui.Ctrl|ui.Shift, ui.KeyEnd)
+	press(input.ModCtrl|input.ModShift, input.KeyEnd)
 	if sel := el.Editor.Selection(); sel.Anchor.Pos.Node != firstID || sel.Head.Pos.Node != secondID || sel.Head.Pos.Offset != len("End words") {
 		t.Fatalf("Ctrl+Shift+End gave selection %+v", sel)
 	}
 	// Ctrl+End collapses to end of page, then Shift+Backspace deletes 's'.
-	press(ui.Ctrl, ui.KeyEnd)
-	press(ui.Shift, ui.KeyBackspace)
+	press(input.ModCtrl, input.KeyEnd)
+	press(input.ModShift, input.KeyBackspace)
 	if got := pageText(el); got != "HomeEnd word" {
 		t.Fatalf("Shift+Backspace left %q, want %q", got, "HomeEnd word")
 	}
 	// Word-left (Ctrl+Left on Linux/Windows, Alt+Left on macOS) moves to start of "word".
-	press(ui.DefaultKeyStyle.WordModifier(), ui.KeyLeft)
+	press(wordModifier(), input.KeyLeft)
 	if h := el.Editor.Selection().Head; h.Pos.Node != secondID || h.Pos.Offset != len("End ") {
 		t.Fatalf("word-left landed at %v, want offset %d", h, len("End "))
+	}
+}
+
+func TestPlatformRedoKeyIntents(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	for _, tc := range []struct {
+		name     string
+		platform keymap.Platform
+		mods     input.Modifiers
+		key      input.Key
+		want     vocab.Intent
+	}{
+		{"win_ctrl_shift_z", keymap.PlatformOther, input.ModCtrl | input.ModShift, input.KeyZ, vocab.Redo{}},
+		{"win_ctrl_y", keymap.PlatformOther, input.ModCtrl, input.KeyY, vocab.Redo{}},
+		{"win_ctrl_z", keymap.PlatformOther, input.ModCtrl, input.KeyZ, vocab.Undo{}},
+		{"mac_cmd_shift_z", keymap.PlatformDarwin, input.ModSuper | input.ModShift, input.KeyZ, vocab.Redo{}},
+		{"mac_cmd_y_unused", keymap.PlatformDarwin, input.ModSuper, input.KeyY, nil},
+	} {
+		in, ok := el.keyIntentFor(&ui.InputEvent{Kind: ui.EventKeyDown, Mods: tc.mods, Key: tc.key}, tc.platform)
+		if (tc.want == nil) == ok || (tc.want != nil && in != tc.want) {
+			t.Errorf("%s: got (%T, %v), want %T", tc.name, in, ok, tc.want)
+		}
+	}
+}
+
+func TestSystemKeyCommand(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		platform keymap.Platform
+		mods     input.Modifiers
+		key      input.Key
+		want     string
+	}{
+		{"linux_ctrl_c", keymap.PlatformOther, input.ModCtrl, input.KeyC, "copy"},
+		{"linux_ctrl_x", keymap.PlatformOther, input.ModCtrl, input.KeyX, "cut"},
+		{"linux_ctrl_v", keymap.PlatformOther, input.ModCtrl, input.KeyV, "paste"},
+		{"linux_ctrl_shift_v", keymap.PlatformOther, input.ModCtrl | input.ModShift, input.KeyV, "pasteAndMatchStyle"},
+		{"mac_cmd_c", keymap.PlatformDarwin, input.ModSuper, input.KeyC, "copy"},
+		{"mac_cmd_x", keymap.PlatformDarwin, input.ModSuper, input.KeyX, "cut"},
+		{"mac_cmd_v", keymap.PlatformDarwin, input.ModSuper, input.KeyV, "paste"},
+		{"mac_cmd_shift_v", keymap.PlatformDarwin, input.ModSuper | input.ModShift, input.KeyV, "pasteAndMatchStyle"},
+		{"linux_ctrl_alt_v_ignored", keymap.PlatformOther, input.ModCtrl | input.ModAlt, input.KeyV, ""},
+		{"plain_c_ignored", keymap.PlatformOther, 0, input.KeyC, ""},
+	} {
+		got, ok := systemKeyCommand(&ui.InputEvent{Kind: ui.EventKeyDown, Mods: tc.mods, Key: tc.key}, tc.platform)
+		if (tc.want == "") == ok || got != tc.want {
+			t.Errorf("%s: got (%q, %v), want (%q, %v)", tc.name, got, ok, tc.want, tc.want != "")
+		}
+	}
+}
+
+func TestElementReduceMotionCallback(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	if el.reduceMotionActive() {
+		t.Fatal("default reduceMotionActive() = true, want false")
+	}
+	reduced := true
+	el.ReduceMotion = func() bool { return reduced }
+	if !el.reduceMotionActive() {
+		t.Fatal("reduceMotionActive() = false with ReduceMotion()=true, want true")
+	}
+	reduced = false
+	if el.reduceMotionActive() {
+		t.Fatal("reduceMotionActive() = true with ReduceMotion()=false, want false")
+	}
+	el.reduceMotion = true
+	if !el.reduceMotionActive() {
+		t.Fatal("reduceMotionActive() = false with OS reduceMotion=true, want true")
+	}
+}
+
+func TestMacOSEmacsBindingsAndShiftExtensions(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	prog := el.Editor.Engine.Program()
+	el.Keys = keymap.Default(keymap.DeclaredFor(prog.Catalog(), keymap.PlatformDarwin))
+	for _, tc := range []struct {
+		name string
+		mods input.Modifiers
+		key  input.Key
+		want vocab.Intent
+	}{
+		{"ctrl_b", input.ModCtrl, input.KeyB, vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}},
+		{"ctrl_shift_b", input.ModCtrl | input.ModShift, input.KeyB, vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward, Extend: true}},
+		{"ctrl_f", input.ModCtrl, input.KeyF, vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Forward}},
+		{"ctrl_shift_f", input.ModCtrl | input.ModShift, input.KeyF, vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Forward, Extend: true}},
+		{"ctrl_p", input.ModCtrl, input.KeyP, vocab.VisualMove{Dir: vocab.Up}},
+		{"ctrl_shift_p", input.ModCtrl | input.ModShift, input.KeyP, vocab.VisualMove{Dir: vocab.Up, Extend: true}},
+		{"ctrl_n", input.ModCtrl, input.KeyN, vocab.VisualMove{Dir: vocab.Down}},
+		{"ctrl_shift_n", input.ModCtrl | input.ModShift, input.KeyN, vocab.VisualMove{Dir: vocab.Down, Extend: true}},
+		{"ctrl_h", input.ModCtrl, input.KeyH, vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward}},
+		{"ctrl_d", input.ModCtrl, input.KeyD, vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Forward}},
+		{"opt_pageup", input.ModAlt, input.KeyPageUp, vocab.VisualMove{Dir: vocab.PageUp}},
+		{"opt_shift_pageup", input.ModAlt | input.ModShift, input.KeyPageUp, vocab.VisualMove{Dir: vocab.PageUp, Extend: true}},
+		{"opt_pagedown", input.ModAlt, input.KeyPageDown, vocab.VisualMove{Dir: vocab.PageDown}},
+		{"opt_shift_pagedown", input.ModAlt | input.ModShift, input.KeyPageDown, vocab.VisualMove{Dir: vocab.PageDown, Extend: true}},
+	} {
+		in, ok := el.keyIntentFor(&ui.InputEvent{Kind: ui.EventKeyDown, Mods: tc.mods, Key: tc.key}, keymap.PlatformDarwin)
+		if !ok || in != tc.want {
+			t.Errorf("%s: got (%#v, %v), want (%#v, true)", tc.name, in, ok, tc.want)
+		}
 	}
 }

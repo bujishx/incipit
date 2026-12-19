@@ -3,6 +3,7 @@ package fonts
 import "testing"
 
 func TestCatalogLatinAndLanguages(t *testing.T) {
+	t.Parallel()
 	langs := Languages()
 	if len(langs) != 4 {
 		t.Fatalf("Languages() = %d faces, want 4", len(langs))
@@ -27,6 +28,7 @@ func TestCatalogLatinAndLanguages(t *testing.T) {
 }
 
 func TestResolveFamily(t *testing.T) {
+	t.Parallel()
 	sc, _ := Find(Serif, "sc")
 	cases := []struct {
 		base, primary string

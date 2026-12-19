@@ -3,48 +3,44 @@ package components
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // SettingRow is one labeled control inside a SettingGroup. Rows other than
-// the last draw a hairline inset to the label column, so a group reads as
-// one card rather than a run of separated strips.
+// the last draw a hairline inset to the label column.
 type SettingRow struct {
-	Label       string
-	Description string
-	Last        bool
-	// Indent moves the row, and its divider, in under a parent row, as a
-	// policy's options sit under its switch.
-	Indent    float32
-	Control   func()
-	Reset     func()
-	ResetIcon *ui.SVG
-	// LabelText and DescriptionText draw the label and description in place
-	// of the plain strings, for text with live parts; Label still names the
-	// row. Footer draws under the row, above its divider.
+	Label           string
+	Description     string
+	Last            bool
+	Indent          float32
+	Control         func()
+	Reset           func()
+	ResetIcon       *svg.Doc
 	LabelText       func()
 	DescriptionText func()
 	Footer          func()
 }
 
-func (r SettingRow) View(c *ui.Context, semantic theme.Theme) ui.Element {
+func (r SettingRow) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	scale := UIFontSize(c)
 	inset := theme.Space16.DIPs(scale)
 	lead := inset + r.Indent
-	return ui.Column(c).Shrink(0).WidthPercent(100).MinWidth(0).Children(func() {
-		ui.Row(c).WidthPercent(100).MinWidth(0).
-			MinHeight(theme.DefaultControls.Scaled(scale).Row+theme.Space12.DIPs(scale)).
-			AlignItems(ui.Center).Wrap().Justify(ui.SpaceBetween).
+	minTextW := 180 * scale / theme.DefaultUIFontSize
+	return ui.Col(c).Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0)).Body(func() {
+		ui.Wrap(c).W(ui.Pct(1)).MinW(ui.Px(0)).
+			MinH(ui.Px(theme.DefaultControls.Scaled(scale).Row+theme.Space12.DIPs(scale))).
+			Align(ui.AlignSpaceBetween, ui.AlignCenter).
 			Gap(theme.Space16.DIPs(scale)).
-			Padding(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), lead).
-			Children(func() {
-				ui.Column(c).Grow(1).MinWidth(180 * scale / theme.DefaultUIFontSize).
-					MaxWidthPercent(100).Gap(theme.Space02.DIPs(scale)).Children(func() {
-					ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).Gap(theme.Space04.DIPs(scale)).Children(func() {
+			Pad(ui.PadTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), lead)).
+			Body(func() {
+				ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(minTextW)).MaxW(ui.Pct(1)).Gap(theme.Space02.DIPs(scale)).Body(func() {
+					ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space04.DIPs(scale)).Body(func() {
 						if r.LabelText != nil {
 							r.LabelText()
 						} else {
-							Label(c, r.Label, theme.TextDefault, semantic.Text.Default).MinWidth(0)
+							Label(c, r.Label, theme.TextDefault, semantic.Text.Default).MinW(ui.Px(0))
 						}
 						if r.Reset != nil {
 							IconButton{
@@ -57,18 +53,18 @@ func (r SettingRow) View(c *ui.Context, semantic theme.Theme) ui.Element {
 					case r.DescriptionText != nil:
 						r.DescriptionText()
 					case r.Description != "":
-						Label(c, r.Description, theme.TextSmall, semantic.Text.Muted).WidthPercent(100).MinWidth(0)
+						Label(c, r.Description, theme.TextSmall, semantic.Text.Muted).W(ui.Pct(1)).MinW(ui.Px(0))
 					}
 				})
 				if r.Control != nil {
-					ui.Box(c).MinWidth(0).MaxWidthPercent(100).Children(r.Control)
+					ui.Box(c).MinW(ui.Px(0)).MaxW(ui.Pct(1)).Body(r.Control)
 				}
 			})
 		if r.Footer != nil {
 			r.Footer()
 		}
 		if !r.Last {
-			ui.Row(c).WidthPercent(100).PaddingStart(lead).Children(func() {
+			ui.Row(c).W(ui.Pct(1)).PadStart(lead).Body(func() {
 				HorizontalDivider(c, semantic, VariantDivider)
 			})
 		}
@@ -82,31 +78,41 @@ type SettingGroup struct {
 	Children func()
 }
 
-func (g SettingGroup) View(c *ui.Context, semantic theme.Theme) ui.Element {
+func (g SettingGroup) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	scale := UIFontSize(c)
-	return ui.Column(c).Key(g.Key).Role(ui.RoleGroup).Label(g.Label).
-		Shrink(0).WidthPercent(100).MinWidth(0).
-		Radius(theme.DefaultControls.Scaled(scale).PanelRadius).
-		Border(1, semantic.Border.Variant).
-		Background(semantic.Surface.Page).Clip().
-		Children(g.Children)
+	var out ui.Handle
+	ui.Key(c, g.Key, func() {
+		out = ui.Col(c).
+			Access(ui.Access{Role: input.RoleGroup, Label: g.Label}).
+			Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0)).
+			Radius(theme.DefaultControls.Scaled(scale).PanelRadius).
+			Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
+			Bg(semantic.Surface.Page).Clip(ui.ClipRounded).
+			Body(g.Children)
+	})
+	return out
 }
 
-// SectionHeader titles a SettingGroup. The title is the section's anchor in
-// the settings navigation; the description explains the group as a whole.
+// SectionHeader titles a SettingGroup.
 type SectionHeader struct {
 	Label       string
 	Description string
 }
 
-func (s SectionHeader) View(c *ui.Context, semantic theme.Theme) ui.Element {
+func (s SectionHeader) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	scale := UIFontSize(c)
-	return ui.Column(c).Shrink(0).WidthPercent(100).MinWidth(0).
-		PaddingX(theme.Space04.DIPs(scale)).Gap(theme.Space02.DIPs(scale)).
-		Role(ui.RoleHeading).Label(s.Label).Children(func() {
-		Label(c, s.Label, theme.TextDefault, semantic.Text.Heading).FontWeight(600).WidthPercent(100).MinWidth(0)
+	return ui.Col(c).Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0)).
+		PadXY(theme.Space04.DIPs(scale), 0).Gap(theme.Space02.DIPs(scale)).
+		Access(ui.Access{Role: input.RoleHeading, Label: s.Label}).Body(func() {
+		pt := theme.TextDefault.Size(scale)
+		ui.Text(c, s.Label, ui.TextStyle{
+			Family:     theme.UIFontFamily,
+			Size:       pt,
+			LineHeight: theme.TextDefault.LineHeight(scale) / max(pt, 1),
+			Weight:     600,
+		}).Fg(semantic.Text.Heading).W(ui.Pct(1)).MinW(ui.Px(0))
 		if s.Description != "" {
-			Label(c, s.Description, theme.TextSmall, semantic.Text.Muted).WidthPercent(100).MinWidth(0)
+			Label(c, s.Description, theme.TextSmall, semantic.Text.Muted).W(ui.Pct(1)).MinW(ui.Px(0))
 		}
 	})
 }

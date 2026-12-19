@@ -4,14 +4,14 @@ import (
 	"maps"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/page/table"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
 )
 
 // The page's objects are worked by the pointer through controls: places
@@ -53,8 +53,8 @@ type part string
 // control is a place an object offers the pointer, in the page.
 type control struct {
 	key    controlKey
-	rect   ui.Rect
-	cursor ui.Cursor
+	rect   text.Rect
+	cursor input.Cursor
 	// press starts the drag a primary press on it holds, nil when it takes
 	// no press.
 	press func(x, y float32, clicks int, extend bool, at time.Time) drag
@@ -72,7 +72,7 @@ type drag interface {
 	// finish ends it, sending its one intent unless canceled.
 	finish(canceled bool, at time.Time)
 	// cursor is the pointer's cursor while it holds, 0 for the page's.
-	cursor() ui.Cursor
+	cursor() input.Cursor
 }
 
 // asker is a drag that previews in its object's layout as it goes, by
@@ -224,7 +224,7 @@ func (el *Element) hot() controlKey {
 
 // cursorAt is the cursor the drag held or the control at a page point
 // asks for.
-func (el *Element) cursorAt(x, y float32) (ui.Cursor, bool) {
+func (el *Element) cursorAt(x, y float32) (input.Cursor, bool) {
 	if el.drag != nil {
 		c := el.drag.cursor()
 		return c, c != 0
@@ -233,7 +233,7 @@ func (el *Element) cursorAt(x, y float32) (ui.Cursor, bool) {
 		return c.cursor, true
 	}
 	if _, ok := el.correctedAt(x, y); ok {
-		return ui.CursorPointer, true
+		return input.CursorPointer, true
 	}
 	return 0, false
 }
@@ -306,31 +306,30 @@ func (el *Element) menuGroups() [][]vocab.CommandID {
 // contextMenu is the page's menu: its groups (menuGroups), each item
 // with its icon (toolIcon) and its key as the keymap has it, as the
 // field's menus are; then the text's editing items.
-func (el *Element) contextMenu(m *ui.Menu, services ui.Services) {
+func (el *Element) contextMenu(m *components.Menu, canLookUp bool) {
 	labels := el.commandLabels()
-	if el.guessItems(m, services) {
+	if el.guessItems(m) {
 		m.Separator()
 	}
 	for _, group := range el.menuGroups() {
 		for _, id := range group {
-			if id == profile.LookUpCommand && !services.CanShowDefinition() {
+			id := id
+			if id == profile.LookUpCommand && !canLookUp {
 				continue
 			}
-			it := components.MenuItem(m.Item(labels[id]), toolIcon(id))
-			if el.Keys != nil {
-				if chord, ok := el.Keys.ChordFor(keymap.CommandID(id)); ok {
-					if mods, key, ok := keymap.Native(chord, keymap.PlatformCurrent); ok {
-						it.Shortcut(mods, key)
-					}
-				}
-			}
-			if it.Chosen() {
-				el.run(vocab.Command{ID: id}, services, time.Now())
+			it := m.Item(labels[id], func() {
+				el.run(vocab.Command{ID: id}, el.eventTime())
+			})
+			components.AssignMenuIcon(it, toolIcon(id))
+			if s := el.binding(id); s != "" {
+				it.Accelerator(s)
 			}
 		}
 		m.Separator()
 	}
-	m.EditItems()
+	m.EditItems(el.commandEnabled, func(cmd string) {
+		el.command(cmd, el.eventTime())
+	})
 }
 
 // step moves every unit's motion on to the paint's time, each by its kind,
@@ -435,11 +434,15 @@ func (el *Element) controlGutter() float32 {
 	return controlReach*el.chromeScale() + el.controlMetrics().Height
 }
 
-func contains(r ui.Rect, x, y float32) bool {
+func (el *Element) paintChipOf(p components.VectorPainter, label string, place func(text.Rect) (text.Rect, bool)) {
+	el.paintChip(p, label, place)
+}
+
+func contains(r text.Rect, x, y float32) bool {
 	return r.W > 0 && r.H > 0 && x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H
 }
 
-func grown(r ui.Rect, dx, dy float32) ui.Rect { return outset(r, dx, dy) }
+func grown(r text.Rect, dx, dy float32) text.Rect { return outset(r, dx, dy) }
 
 func abs32(v float32) float32 {
 	if v < 0 {

@@ -1,6 +1,9 @@
 package shell
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"ekesti.dev/etch/ui"
+)
 
 // One column on the desk is in front, and every column shows whether it
 // is alike, by how far what it holds shows (columnShows), the rest
@@ -22,24 +25,43 @@ import "github.com/egoist/mygo/ui"
 
 // followPointer notes whether the pointer moved over the desk since the
 // last frame (pointed), which only it does.
-func (s *State) followPointer(desk ui.Element) {
-	x, y, over := desk.PointerPosition()
-	at := ui.Point{X: x, Y: y}
-	s.desk.pointed = over && at != s.desk.pointer
-	s.desk.pointer = at
+func (s *State) followPointer(c *ui.Ctx, desk ui.Handle) {
+	s.desk.pointed = s.desk.pointerOver && s.desk.nextPointer != s.desk.pointer
+	s.desk.pointer = s.desk.nextPointer
+	desk.Input(ui.Input{
+		PassThrough: true,
+		OnCapture: func(ev *ui.InputEvent) {
+			if ev.Kind == ui.EventPointerMove {
+				at := components.PtF{X: ev.WindowX, Y: ev.WindowY}
+				if at != s.desk.nextPointer {
+					s.desk.nextPointer = at
+					s.desk.pointerOver = true
+					if len(s.Open) > 1 {
+						s.markDirty()
+					}
+				}
+			}
+		},
+		OnPointerHover: func(entered bool, _ *ui.InputEvent) {
+			s.desk.pointerOver = entered
+			if !entered {
+				s.desk.pointed = false
+			}
+		},
+	})
 }
 
 // inFront reports whether col, the column of, is in front, notes whether
 // the keyboard is in it, and brings it in front as the pointer moves onto
 // it.
-func (s *State) inFront(col ui.Element, of deskColumn) bool {
+func (s *State) inFront(colRef *ui.Ref, hovered bool, of deskColumn) bool {
 	key := of.key()
-	if col.FocusWithin() {
+	if colRef.FocusWithin() {
 		s.desk.holding = key
 	}
 	// The switcher open holds the keyboard: the pointer passing over the
 	// columns brings none in front.
-	if s.desk.pointed && key != s.desk.at && col.Hovered() && !s.desk.switcher.open {
+	if s.desk.pointed && key != s.desk.at && hovered && !s.desk.switcher.open {
 		s.pointAt(of)
 	}
 	return key == s.desk.at

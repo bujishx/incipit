@@ -11,7 +11,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
 )
 
 const (
@@ -35,9 +35,9 @@ type guideShown struct {
 	// at is the place it marks, and align, for an opening, where its keys
 	// stand at it.
 	at    doc.Caret
-	align ui.Align
+	align text.Align
 	// to is where it goes, and head, for a range, its first row's height.
-	to   ui.Rect
+	to   text.Rect
 	head float32
 	// offered is whether the engine offers it this paint; fading whether
 	// it was let go and fades out.
@@ -81,15 +81,15 @@ func (el *Element) stepGuides(pl *pageLayout, show bool) {
 		if !ok || claimed[chord] {
 			continue
 		}
-		to, kind, head, from := ui.Rect{}, spotRange, float32(0), ui.Rect{}
-		align := ui.Start
+		to, kind, head, from := text.Rect{}, spotRange, float32(0), text.Rect{}
+		align := text.Start
 		if g.Label != "" {
 			// Along the text it makes something of, its glyphs' height.
-			var run, glyphs ui.Rect
+			var run, glyphs text.Rect
 			if run, _, ok = pl.span(g.Covers); ok {
 				glyphs, _, _, ok = el.guideSpot(pl, g.At)
 			}
-			to = ui.Rect{X: run.X, Y: glyphs.Y, W: run.W, H: glyphs.H}
+			to = text.Rect{X: run.X, Y: glyphs.Y, W: run.W, H: glyphs.H}
 			kind, from = spotMaking, to
 		} else if len(g.Covers) > 0 {
 			to, head, ok = pl.span(g.Covers)
@@ -105,16 +105,16 @@ func (el *Element) stepGuides(pl *pageLayout, show bool) {
 			var pc place
 			pc, ok = pl.lookup(g.At)
 			if ok {
-				var r ui.Rect
+				var r text.Rect
 				r, _, _, ok = el.guideSpot(pl, g.At)
 				if ok {
 					cur := pc.unit.pres.Context.Indent
 					next := max(cur+g.Shift, 0)
 					dx := listIndent(next, el.Editor.metrics) - listIndent(cur, el.Editor.metrics)
-					to = ui.Rect{X: pc.unit.x + min(dx, 0), Y: r.Y, W: r.W, H: r.H}
+					to = text.Rect{X: pc.unit.x + min(dx, 0), Y: r.Y, W: r.W, H: r.H}
 					kind, from = spotText, to
 					if dx < 0 {
-						align = ui.End
+						align = text.End
 					}
 				}
 			}
@@ -122,7 +122,7 @@ func (el *Element) stepGuides(pl *pageLayout, show bool) {
 			to, kind, align, ok = el.guideSpot(pl, g.At)
 			if !ok && g.After != 0 {
 				if u := pl.unitOf(g.After); u != nil {
-					to = ui.Rect{X: u.x + u.box.X, Y: u.bottom() + gapBarRoom - 1, W: u.box.W, H: 2}
+					to = text.Rect{X: u.x + u.box.X, Y: u.bottom() + gapBarRoom - 1, W: u.box.W, H: 2}
 					kind, ok = spotGapAfter, true
 				}
 			}
@@ -176,10 +176,10 @@ func (el *Element) stepGuides(pl *pageLayout, show bool) {
 // guideSpot is where a guide marks a place in its own shape: a caret in
 // text as the caret stands there; a figure's closed caption where its line
 // opens, which the caret entering opens; else as the place is.
-func (el *Element) guideSpot(pl *pageLayout, at doc.Caret) (ui.Rect, spotKind, ui.Align, bool) {
+func (el *Element) guideSpot(pl *pageLayout, at doc.Caret) (text.Rect, spotKind, text.Align, bool) {
 	cm, ok := pl.spotMetrics(at)
 	if !ok {
-		return ui.Rect{}, 0, ui.Start, false
+		return text.Rect{}, 0, text.Start, false
 	}
 	if cm.kind == spotObject {
 		if pc, ok := pl.lookup(at); ok && pc.unit.figure != nil && pc.surface != nil {
@@ -187,7 +187,7 @@ func (el *Element) guideSpot(pl *pageLayout, at doc.Caret) (ui.Rect, spotKind, u
 			return r, spotOpening, align, true
 		}
 	}
-	return el.caretShape(cm), cm.kind, ui.Start, true
+	return el.caretShape(cm), cm.kind, text.Start, true
 }
 
 // systemChord is the platform's key for a command the platform runs, which
@@ -235,7 +235,7 @@ func selectionCovers(paints []present.Paint) []present.Cover {
 //     the view ends.
 //
 // Every mark is in the hint's ink.
-func (el *Element) paintGuides(p *ui.Painter, view ui.Rect, ox, oy float32) {
+func (el *Element) paintGuides(p components.VectorPainter, view text.Rect, ox, oy float32) {
 	shown := el.shownGuides()
 	if len(shown) == 0 {
 		return
@@ -244,7 +244,7 @@ func (el *Element) paintGuides(p *ui.Painter, view ui.Rect, ox, oy float32) {
 	if scale <= 0 {
 		scale = theme.DefaultUIFontSize
 	}
-	style := components.KeycapStyle(el.Theme, scale, true)
+	style := components.KeycapStyle(el.Theme, scale, true).WithTextSystem(el.textSys())
 	ink := el.Theme.Text.Muted
 	style.Ink = ink
 	ids := make([]vocab.CommandID, 0, len(shown))
@@ -259,7 +259,7 @@ func (el *Element) paintGuides(p *ui.Painter, view ui.Rect, ox, oy float32) {
 			continue
 		}
 		place := func(name string) float32 { return el.springs.value(guideKey(id, name, placeValue)) }
-		r := ui.Rect{X: ox + place("x"), Y: oy + place("y"), W: max(place("w"), 0), H: place("h")}
+		r := text.Rect{X: ox + place("x"), Y: oy + place("y"), W: max(place("w"), 0), H: place("h")}
 		if r.Y+r.H < view.Y || r.Y > view.Y+view.H {
 			continue
 		}
@@ -267,12 +267,12 @@ func (el *Element) paintGuides(p *ui.Painter, view ui.Rect, ox, oy float32) {
 			el.paintBracket(p, style, t.keys, view, r, place("head"), ox, oy, alpha)
 			continue
 		}
-		mark := ink.Alpha(0.6 * alpha)
+		mark := ink.WithAlpha(0.6 * alpha)
 		_, width := style.Widths(t.keys)
 		var left, top float32
 		switch t.kind {
 		case spotMaking:
-			p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H, W: r.W, H: 1}, mark, 0)
+			fillRect(p, text.Rect{X: r.X, Y: r.Y + r.H, W: r.W, H: 1}, mark, 0)
 			width = style.CaptionedWidth(t.keys, t.label)
 			left, top = r.X, r.Y+r.H+3
 			if top+style.Height > view.Y+view.H {
@@ -282,7 +282,7 @@ func (el *Element) paintGuides(p *ui.Painter, view ui.Rect, ox, oy float32) {
 			style.PaintCaptioned(p, t.keys, t.label, left, max(top, view.Y), alpha)
 			continue
 		case spotObject:
-			components.PaintRing(p, r, outlineRadius(el.Editor.metrics, r), 0, mark)
+			components.PaintRing(p, el.scaleFactor(), rectF(r), outlineRadius(el.Editor.metrics, r), 0, mark)
 			left, top = r.X+r.W/2-width/2, r.Y-style.Height-2
 			if top < view.Y {
 				top = r.Y + r.H + 2
@@ -290,21 +290,21 @@ func (el *Element) paintGuides(p *ui.Painter, view ui.Rect, ox, oy float32) {
 		case spotOpening:
 			left, top = r.X, r.Y+(r.H-style.Height)/2
 			switch t.align {
-			case ui.Center:
+			case text.Center:
 				left -= width / 2
-			case ui.End:
+			case text.End:
 				left -= width
 			}
 		case spotGapBefore, spotGapAfter:
-			p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H/2, W: r.W, H: 1}, mark, 0)
+			fillRect(p, text.Rect{X: r.X, Y: r.Y + r.H/2, W: r.W, H: 1}, mark, 0)
 			left, top = r.X, r.Y-style.Height-2
 			if t.kind == spotGapAfter {
 				top = r.Y + r.H + 2
 			}
 		default:
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 1, H: r.H}, mark, 0)
+			fillRect(p, text.Rect{X: r.X, Y: r.Y, W: 1, H: r.H}, mark, 0)
 			left, top = r.X+style.Height*0.3, r.Y-style.Height+2
-			if t.align == ui.End {
+			if t.align == text.End {
 				// Keys ending at the mark, away from what it moves.
 				left = r.X - width - style.Height*0.3
 			}
@@ -323,7 +323,7 @@ func (el *Element) paintGuides(p *ui.Painter, view ui.Rect, ox, oy float32) {
 // out with it. Where the margin is too narrow for the keys side by side,
 // they stack along the bracket; while the range scrolls past, its keys
 // stay in view along it.
-func (el *Element) paintBracket(p *ui.Painter, style components.Keycap, keys []string, view, r ui.Rect, head, ox, oy, alpha float32) {
+func (el *Element) paintBracket(p components.VectorPainter, style components.Keycap, keys []string, view, r text.Rect, head, ox, oy, alpha float32) {
 	scale := el.chromeScale()
 	weight := bracketWeight * scale
 	gap := style.Gap * 3
@@ -337,11 +337,11 @@ func (el *Element) paintBracket(p *ui.Painter, style components.Keycap, keys []s
 		}
 	}
 	x := max(edge, left-(controlLane+bracketGap)*scale-weight)
-	ink := el.Theme.Text.Muted.Alpha(0.55 * alpha)
+	ink := el.Theme.Text.Muted.WithAlpha(0.55 * alpha)
 	tick := el.Editor.metrics.Body * 0.3
-	p.Fill(ui.Rect{X: x, Y: r.Y, W: weight, H: r.H}, ink, weight/2)
-	p.Fill(ui.Rect{X: x, Y: r.Y, W: tick, H: weight}, ink, weight/2)
-	p.Fill(ui.Rect{X: x, Y: r.Y + r.H - weight, W: tick, H: weight}, ink, weight/2)
+	fillRect(p, text.Rect{X: x, Y: r.Y, W: weight, H: r.H}, ink, weight/2)
+	fillRect(p, text.Rect{X: x, Y: r.Y, W: tick, H: weight}, ink, weight/2)
+	fillRect(p, text.Rect{X: x, Y: r.Y + r.H - weight, W: tick, H: weight}, ink, weight/2)
 	if len(keys) == 0 {
 		return
 	}

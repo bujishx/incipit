@@ -8,8 +8,45 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
+
+func rectF(r text.Rect) geom.RectF {
+	return geom.RectF{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)}
+}
+
+func fillRect(p components.VectorPainter, r text.Rect, col ui.Color, radius float32) {
+	if radius > 0 {
+		p.FillRoundedRect(rectF(r), [4]float32{radius, radius, radius, radius}, col)
+		return
+	}
+	p.FillRect(rectF(r), col)
+}
+
+func strokeRect(p components.VectorPainter, r text.Rect, col ui.Color, radius, width float32) {
+	p.Border(rectF(r), [4]float32{radius, radius, radius, radius}, width, col)
+}
+
+func clipRect(p components.VectorPainter, r text.Rect, radius float32, fn func()) {
+	if radius > 0 {
+		p.PushRoundedClip(rectF(r), [4]float32{radius, radius, radius, radius})
+	} else {
+		p.PushClip(rectF(r))
+	}
+	fn()
+	p.PopClip()
+}
+
+func paintIcon(p components.VectorPainter, doc *svg.Doc, r text.Rect, tint ui.Color) {
+	if doc == nil {
+		return
+	}
+	c := tint.Premul()
+	p.DrawSVG(doc, rectF(r), svg.DrawOptions{CurrentColor: c, HasOverride: true, OverrideColor: c})
+}
 
 // How a table's controls look: as the app's own controls do, sized by
 // theme.DefaultControls and its spacing at the UI size.
@@ -33,7 +70,7 @@ import (
 
 // chrome draws a table's controls over the page. It reports whether any
 // still moves besides their springs.
-func (Kind) Chrome(h Host, p *ui.Painter, u *Unit, ox, oy float32) bool {
+func (Kind) Chrome(h Host, p components.VectorPainter, u *Unit, ox, oy float32) bool {
 	if u.Table == nil {
 		return false
 	}
@@ -50,7 +87,7 @@ func (Kind) Chrome(h Host, p *ui.Painter, u *Unit, ox, oy float32) bool {
 }
 
 // paintArea draws an area.
-func paintArea(h Host, p *ui.Painter, u *Unit, a tableArea, ox, oy float32) {
+func paintArea(h Host, p components.VectorPainter, u *Unit, a tableArea, ox, oy float32) {
 	th := h.Theme()
 	size, scale := h.ChromeSize(), h.ChromeScale()
 	metrics := h.ControlMetrics()
@@ -65,29 +102,41 @@ func paintArea(h Host, p *ui.Painter, u *Unit, a tableArea, ox, oy float32) {
 	}
 	alpha := a.alpha
 	draw := func() {
-		p.Fill(box, components.Blend(ui.Transparent, th.Accent.Tint, hover).Alpha(alpha), metrics.Radius)
-		components.DashedOutline(p, box, metrics.Radius, 1, components.Blend(th.Border.Default, th.Accent.Foreground, hover).Alpha(alpha))
+		fillRect(p, box, components.Blend(ui.Transparent(), th.Accent.Tint, hover).WithAlpha(alpha), metrics.Radius)
+		components.DashedOutline(p, rectF(box), metrics.Radius, 1, components.Blend(th.Border.Default, th.Accent.Foreground, hover).WithAlpha(alpha))
 		ink := components.Blend(th.Text.Muted, th.Accent.Foreground, hover)
 		icon := 16 * scale
-		label := ui.Span{Text: locales.TableRow(), Font: theme.UIFontFamily, Size: theme.TextSmall.Size(size), Color: ink.Alpha(alpha * a.label)}
+		labelText := locales.TableRow()
 		if a.Part == partColumnArea || a.Part == partBeside {
-			label.Text = locales.TableColumn()
+			labelText = locales.TableColumn()
 		}
-		iconBox := ui.Rect{X: box.X + (box.W-icon)/2, Y: box.Y + (box.H-icon)/2, W: icon, H: icon}
+		iconBox := text.Rect{X: box.X + (box.W-icon)/2, Y: box.Y + (box.H-icon)/2, W: icon, H: icon}
 		if !a.compact {
 			iconBox.X = box.X + theme.Space08.DIPs(size)
 		}
-		p.Clip(box, metrics.Radius, func() {
-			p.Icon(components.IconPlus.SVG(), iconBox, ink.Alpha(alpha*a.icon))
+		clipRect(p, box, metrics.Radius, func() {
+			paintIcon(p, components.IconPlus.SVG(), iconBox, ink.WithAlpha(alpha*a.icon))
 			if !a.compact {
-				_, h := p.MeasureText(0, label)
-				p.RichText(iconBox.X+icon+theme.Space06.DIPs(size), box.Y+(box.H-h)/2, 0, label)
+				if sys := h.TextSystem(); sys != nil {
+					laid := sys.Shape(text.Params{
+						Text:  labelText,
+						Style: text.Style{Family: theme.UIFontFamily, Size: theme.TextSmall.Size(size), Weight: 400},
+					})
+					p.DrawText(iconBox.X+icon+theme.Space06.DIPs(size), box.Y+(box.H-laid.Height)/2, laid, ink.WithAlpha(alpha*a.label))
+				}
 			}
 		})
 	}
 	if press > 0.001 {
 		k := 1 - 0.02*press
-		p.Transform(ui.Scaling(k, k), box.X+box.W/2, box.Y+box.H/2, draw)
+		cx, cy := box.X+box.W/2, box.Y+box.H/2
+		p.PushTranslate(cx, cy)
+		p.PushScale(k, k)
+		p.PushTranslate(-cx, -cy)
+		draw()
+		p.PopTransform()
+		p.PopTransform()
+		p.PopTransform()
 		return
 	}
 	draw()
@@ -95,7 +144,7 @@ func paintArea(h Host, p *ui.Painter, u *Unit, a tableArea, ox, oy float32) {
 
 // paintMade shows a line an area made as the area it was, its tint and
 // dashed outline fading into the cells.
-func paintMade(h Host, p *ui.Painter, u *Unit, ox, oy float32, now time.Time) bool {
+func paintMade(h Host, p components.VectorPainter, u *Unit, ox, oy float32, now time.Time) bool {
 	ts := h.State(u.Pres.Unit, false)
 	if ts == nil || ts.made == nil {
 		return false
@@ -113,8 +162,8 @@ func paintMade(h Host, p *ui.Painter, u *Unit, ox, oy float32, now time.Time) bo
 	r.Y += oy + u.Y
 	f := components.Smoothstep(1 - float32(now.Sub(m.at))/float32(madeFade))
 	radius := h.ObjectRadius(h.Metrics())
-	p.Fill(r, h.Theme().Accent.Tint.Alpha(f), radius)
-	components.DashedOutline(p, r, radius, 1, h.Theme().Accent.Foreground.Alpha(f))
+	fillRect(p, r, h.Theme().Accent.Tint.WithAlpha(f), radius)
+	components.DashedOutline(p, rectF(r), radius, 1, h.Theme().Accent.Foreground.WithAlpha(f))
 	return true
 }
 
@@ -122,7 +171,7 @@ func paintMade(h Host, p *ui.Painter, u *Unit, ox, oy float32, now time.Time) bo
 // line veiled in its place, and its copy where the pointer carries it; or,
 // as lines glide to new places, the one going furthest over the others,
 // so their text never crosses.
-func paintCarry(h Host, p *ui.Painter, u *Unit, ox, oy float32) {
+func paintCarry(h Host, p components.VectorPainter, u *Unit, ox, oy float32) {
 	ts := h.State(u.Pres.Unit, false)
 	if ts == nil {
 		return
@@ -130,9 +179,9 @@ func paintCarry(h Host, p *ui.Painter, u *Unit, ox, oy float32) {
 	t := u.Table
 	id := u.Pres.Unit
 	radius := h.ObjectRadius(h.Metrics())
-	if axis, index, ok := t.furthest(); ok {
+	if axis, index, ok := t.Furthest(); ok {
 		place := t.line(u, axis == 0, index)
-		paintCarried(h, p, u, axis == 0, index, ui.Point{X: place.X, Y: place.Y}, 1, ox, oy)
+		paintCarried(h, p, u, axis == 0, index, components.PtF{X: place.X, Y: place.Y}, 1, ox, oy)
 	}
 	d, ok := h.ActiveDrag().(*lineDrag)
 	if !ok || !d.moved || d.table != id {
@@ -153,7 +202,7 @@ func paintCarry(h Host, p *ui.Painter, u *Unit, ox, oy float32) {
 		}
 		frame.X += ox + u.X
 		frame.Y += oy + u.Y
-		components.DropFrame(p, frame, radius, min(1, in.room/max(1, d.size)), h.Theme())
+		components.DropFrame(p, rectF(frame), radius, min(1, in.room/max(1, d.size)), h.Theme())
 	}
 	paintCarried(h, p, u, d.rows, d.tablePress.at, d.corner(), carryVeil, ox, oy)
 }
@@ -171,7 +220,7 @@ func (ts *State) framed(rows bool, at int) bool {
 // paintCarried veils a line in its place and draws its copy with its
 // corner at, in the unit: the lines between its cells, its edge, and its
 // cells' text.
-func paintCarried(h Host, p *ui.Painter, u *Unit, rows bool, index int, at ui.Point, veil, ox, oy float32) {
+func paintCarried(h Host, p components.VectorPainter, u *Unit, rows bool, index int, at components.PtF, veil, ox, oy float32) {
 	t := u.Table
 	n := len(t.columns)
 	if rows {
@@ -184,12 +233,12 @@ func paintCarried(h Host, p *ui.Painter, u *Unit, rows bool, index int, at ui.Po
 	place := t.line(u, rows, index)
 	place.X += ux
 	place.Y += uy
-	p.Fill(place, h.Theme().Surface.Page.Alpha(veil), 0)
+	fillRect(p, place, h.Theme().Surface.Page.WithAlpha(veil), 0)
 	dx, dy := at.X+ux-place.X, at.Y+uy-place.Y
 	copied := place
 	copied.X += dx
 	copied.Y += dy
-	p.Clip(grown(copied, 1, 1), 0, func() {
+	clipRect(p, grown(copied, 1, 1), 0, func() {
 		t.paintGrid(h, p, copied, 0, ux+dx, uy+dy, !rows, rows)
 		for i, s := range u.Surfaces {
 			cc := t.cells[i]
@@ -201,7 +250,7 @@ func paintCarried(h Host, p *ui.Painter, u *Unit, rows bool, index int, at ui.Po
 }
 
 // paintBorder lights the column border the pointer is on or a Drag holds.
-func paintBorder(h Host, p *ui.Painter, u *Unit, ox, oy float32) {
+func paintBorder(h Host, p components.VectorPainter, u *Unit, ox, oy float32) {
 	t := u.Table
 	ts := h.State(u.Pres.Unit, false)
 	lit := h.SpringValue(springKey(u.Pres.Unit, "border", ShareValue))
@@ -211,16 +260,16 @@ func paintBorder(h Host, p *ui.Painter, u *Unit, ox, oy float32) {
 	b := tableBox(u)
 	b.X += ox
 	b.Y += oy
-	c := t.cell(doc.CellCoord{Column: ts.borderAt})
+	c := t.CellRect(doc.CellCoord{Column: ts.borderAt})
 	x := ox + u.X + c.X + c.W
-	p.Clip(b, u.Frame, func() {
-		p.Fill(ui.Rect{X: x - borderRing/2, Y: b.Y, W: borderRing, H: b.H}, h.Theme().Accent.Foreground.Alpha(0.85*lit), 0)
+	clipRect(p, b, u.Frame, func() {
+		fillRect(p, text.Rect{X: x - borderRing/2, Y: b.Y, W: borderRing, H: b.H}, h.Theme().Accent.Foreground.WithAlpha(0.85*lit), 0)
 	})
 }
 
 // paintGrips draws the grips of the row and the column under the pointer
 // and the table's corner, as far as they have come in.
-func paintGrips(h Host, p *ui.Painter, u *Unit, ox, oy float32) {
+func paintGrips(h Host, p components.VectorPainter, u *Unit, ox, oy float32) {
 	id := u.Pres.Unit
 	shown := h.SpringValue(springKey(id, "grips", ShareValue))
 	if shown < 0.01 {
@@ -235,7 +284,7 @@ func paintGrips(h Host, p *ui.Painter, u *Unit, ox, oy float32) {
 		carrying = d.moved
 	}
 	for k, g := range []struct {
-		rect ui.Rect
+		rect text.Rect
 		Part Part
 		at   int
 	}{{rr, partRowGrip, row}, {cr, partColumnGrip, column}, {corner, partCorner, 0}} {
@@ -256,28 +305,28 @@ func paintGrips(h Host, p *ui.Painter, u *Unit, ox, oy float32) {
 		hover := h.Lit(key)
 		if g.Part == partCorner {
 			radius := min(r.W, r.H) / 2
-			p.Shadow(r, radius, 0, 1, 4, 0, ui.Color{A: 255}.Alpha(0.2*shown))
-			p.Fill(r, components.Blend(th.Surface.Elevated, th.Accent.Foreground, hover).Alpha(shown), radius)
-			p.Stroke(r, components.Blend(th.Border.Default, th.Accent.Foreground, hover).Alpha(shown), radius, 1)
+			p.Shadow(rectF(r), [4]float32{radius, radius, radius, radius}, ui.Shadow{Blur: 4, OffsetY: 1, Color: ui.RGBA(0, 0, 0, 0.2*shown)})
+			fillRect(p, r, components.Blend(th.Surface.Elevated, th.Accent.Foreground, hover).WithAlpha(shown), radius)
+			strokeRect(p, r, components.Blend(th.Border.Default, th.Accent.Foreground, hover).WithAlpha(shown), radius, 1)
 			continue
 		}
 		icon := components.IconGrip
 		if g.Part == partColumnGrip {
 			icon = components.IconGripAcross
 		}
-		p.Fill(r, th.GhostElement.Hover.Alpha(hover*shown), metrics.Radius)
+		fillRect(p, r, th.GhostElement.Hover.WithAlpha(hover*shown), metrics.Radius)
 		ink := components.Blend(th.Icon.Muted, th.Icon.Default, hover)
 		if h.Holding() == key || carrying {
 			ink = th.Accent.Foreground
 		}
 		size := gripIcon * h.ChromeScale()
-		p.Icon(icon.SVG(), ui.Rect{X: r.X + (r.W-size)/2, Y: r.Y + (r.H-size)/2, W: size, H: size}, ink.Alpha(shown))
+		paintIcon(p, icon.SVG(), text.Rect{X: r.X + (r.W-size)/2, Y: r.Y + (r.H-size)/2, W: size, H: size}, ink.WithAlpha(shown))
 	}
 }
 
 // paintResize shows the size a corner's Drag would make the table,
 // outlined and named under its far corner.
-func paintResize(h Host, p *ui.Painter, u *Unit, ox, oy float32) {
+func paintResize(h Host, p components.VectorPainter, u *Unit, ox, oy float32) {
 	d, ok := h.ActiveDrag().(*cornerDrag)
 	if !ok || d.table != u.Pres.Unit || !d.moved {
 		return
@@ -288,11 +337,11 @@ func paintResize(h Host, p *ui.Painter, u *Unit, ox, oy float32) {
 	b.X += ox
 	b.Y += oy
 	rows, columns := len(t.rows), len(t.columns)
-	r := ui.Rect{X: b.X, Y: b.Y,
+	r := text.Rect{X: b.X, Y: b.Y,
 		W: max(b.W/float32(columns), b.W*float32(d.columns)/float32(columns)),
 		H: max(b.H/float32(rows), b.H*float32(d.rows)/float32(rows))}
-	components.DashedOutline(p, r, h.ObjectRadius(h.Metrics()), 1.5, h.Theme().Accent.Foreground)
-	h.PaintChip(p, fmt.Sprintf("%d × %d", d.rows, d.columns), func(chip ui.Rect) (ui.Rect, bool) {
+	components.DashedOutline(p, rectF(r), h.ObjectRadius(h.Metrics()), 1.5, h.Theme().Accent.Foreground)
+	h.PaintChip(p, fmt.Sprintf("%d × %d", d.rows, d.columns), func(chip text.Rect) (text.Rect, bool) {
 		// The view's right edge, in the paint's frame.
 		right := ox - h.Column() + h.Viewport().W - 8*scale
 		chip.X, chip.Y = min(r.X+r.W, right)-chip.W, r.Y+r.H+4*scale

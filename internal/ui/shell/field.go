@@ -148,8 +148,11 @@ type fieldState struct {
 	stuckFoot    bool
 	backdrop     float32
 	backdropSpan float32
-	// room is the room the field was last laid out in.
-	room fieldRoom
+	// room is the room the field was last laid out in; relayoutDirty and
+	// resizing latch resize state across all same-frame relayout passes.
+	room          fieldRoom
+	relayoutDirty bool
+	resizing      bool
 	// ribbonHold is what the ribbons about the pill hold to while it
 	// stands as it is (pill.go).
 	ribbonHold ribbonHold
@@ -178,9 +181,9 @@ type fieldState struct {
 	// gathering keeps what moves done together would undo, while they are
 	// (notice.go).
 	gathering *[]undoEntry
-	// drag is what was dragged as the last frame drew, dragNext what is as
-	// this one does, and spring the group it is held over (drop.go).
-	drag, dragNext shellDrag
+	// drag is what is currently dragged, and spring the group it is held
+	// over (drop.go).
+	drag           shellDrag
 	spring         springing
 	// ranked is the rows the field shows in its rank, order the same as
 	// they are read on the screen, and chosen the one the keys are on;
@@ -189,14 +192,11 @@ type fieldState struct {
 	ranked      []string
 	order       []string
 	chosen      string
-	rowRects    map[string]stageRect
-	drawing     cardPlace
-	shownChosen string
+	rowRects     map[string]stageRect
+	drawingPlace *cardPlace
+	shownChosen  string
 	// shownRows is order as a set, kept to be filled again each frame.
 	shownRows map[string]bool
-	// wordsBefore is the pill's words as the last frame left them, for
-	// Space on a row to be taken back from them.
-	wordsBefore string
 	// renaming is the group whose name is being written on its head.
 	renaming, renameName string
 	renameFocus          bool
@@ -215,6 +215,7 @@ type fieldState struct {
 	// swapFrom is where the field's origin stood as the views began to
 	// swap: what goes out stays there while the pill moves on.
 	swapFrom stagePoint
+	swapAt   time.Time
 	// changeT is how far the change the field is making has gone, on its
 	// one clock, below 0 while it makes none; swapT is the same of a swap
 	// alone; changeFrom is how far it had gone when it was last turned

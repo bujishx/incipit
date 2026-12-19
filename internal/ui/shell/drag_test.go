@@ -8,6 +8,7 @@ import (
 
 // A sheet dropped on the lane's trash goes to the trash, to be undone.
 func TestTheTrashTakesWhatIsDroppedOnIt(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	settle(tester)
 	row, _ := tester.Find("Chapter")
@@ -24,6 +25,7 @@ func TestTheTrashTakesWhatIsDroppedOnIt(t *testing.T) {
 // While something is dragged, the field's place changes to a group held
 // over long enough, and the drag goes on there.
 func TestAGroupHeldOverIsGoneInto(t *testing.T) {
+	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	settle(tester)
 	row, _ := tester.Find("Draft")
@@ -57,6 +59,7 @@ func TestAGroupHeldOverIsGoneInto(t *testing.T) {
 // A sheet dragged while selected with others carries them all, counted on
 // it, and the trash takes every one.
 func TestADraggedSelectionGoesTogether(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	settle(tester)
 	state.field.picked = []string{"sheet:7", "sheet:8"}
@@ -81,6 +84,7 @@ func TestADraggedSelectionGoesTogether(t *testing.T) {
 // A drag finds the lane's trash and the tray from about them, not on them
 // alone: let go just past their edges, they take what is dropped.
 func TestSmallTargetsAreFoundFromAround(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	settle(tester)
 	row, _ := tester.Find("Chapter")

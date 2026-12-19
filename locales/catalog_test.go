@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// TestEveryLanguageSaysEveryMessage has each catalog hold the source's
-// messages, no more, each one read whole: a message dropped at load reads
-// as its key.
+// TestEveryLanguageSaysEveryMessage verifies every locale file holds the exact
+// set of source keys and is compiled into the zero-alloc lookup tables.
 func TestEveryLanguageSaysEveryMessage(t *testing.T) {
+	t.Parallel()
 	keys := func(lang string) []string {
 		data, err := os.ReadFile(lang + ".json")
 		if err != nil {
@@ -31,13 +31,20 @@ func TestEveryLanguageSaysEveryMessage(t *testing.T) {
 		return out
 	}
 	source := keys("en")
-	for _, lang := range Catalog.Languages() {
+	langs := Languages()
+	if len(langs) < 4 {
+		t.Fatalf("expected all 4 languages in compiled catalog, got %v", langs)
+	}
+	for _, lang := range langs {
 		if got := keys(lang); !slices.Equal(got, source) {
 			t.Errorf("%s holds other messages than en", lang)
 		}
 		for _, key := range source {
-			if _, found, ok := Catalog.Message(lang, key); !ok || found != lang {
-				t.Errorf("%s: %s is not read", lang, key)
+			if !Has(key) {
+				t.Errorf("%s: missing key %q in compiled catalog", lang, key)
+			}
+			if _, ok := FormatWith(lang, key, nil); !ok {
+				t.Errorf("%s: FormatWith failed for %q", lang, key)
 			}
 		}
 	}

@@ -4,7 +4,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	rtmotion "ekesti.dev/etch/motion"
+	"ekesti.dev/etch/ui"
 )
 
 // The field's order is one the eye can read (field-and-desk.md §4.7.5): a
@@ -47,7 +48,7 @@ func (s *State) arrivalAt(id string, now time.Time) float32 {
 // reveal brings what arrives into view as the field first shows it, f's
 // cards at frames; and lets go of what has been marked its while, or was
 // never shown in it.
-func (s *State) reveal(c *ui.Context, frames []stageFrame, f found) {
+func (s *State) reveal(c *ui.Ctx, frames []stageFrame, f found) {
 	// The row the keys go to is brought into view as well.
 	if s.field.chosen != s.field.shownChosen {
 		if r, ok := s.field.rowRects[s.field.chosen]; ok {
@@ -56,10 +57,14 @@ func (s *State) reveal(c *ui.Context, frames []stageFrame, f found) {
 		s.field.shownChosen = s.field.chosen
 	}
 	if len(s.field.arrivals) == 0 {
+		ui.Key(c, "field-arrivals-tween", func() {
+			_ = ui.Tween(c, false, 0, 1, rtmotion.TweenSpec{Duration: arrivalFor}, 0)
+		})
 		return
 	}
-	now := c.Now()
-	c.AnimationFrame()
+	now := s.frameNow(c)
+	soonest := arrivalFor
+	var reset uint64
 	for id, a := range s.field.arrivals {
 		if a.looked.IsZero() {
 			a.looked = now
@@ -69,15 +74,29 @@ func (s *State) reveal(c *ui.Context, frames []stageFrame, f found) {
 			delete(s.field.arrivals, id)
 			continue
 		case !a.seen.IsZero():
+			if rem := arrivalFor - now.Sub(a.seen); rem < soonest {
+				soonest = rem
+			}
+			reset ^= shellFLIPKey(id) ^ uint64(a.seen.UnixNano())
 			continue
 		}
 		at := slices.IndexFunc(f.cards, func(cd card) bool { return cd.id == id || slices.Contains(cd.rows, id) })
 		if at >= 0 && at < len(frames) {
 			a.seen = now
 			s.inView(frames[at].Rect)
+			reset ^= shellFLIPKey(id) ^ uint64(now.UnixNano())
+		} else if rem := arrivalFor - now.Sub(a.looked); rem < soonest {
+			soonest = rem
 		}
 		s.field.arrivals[id] = a
 	}
+	hasMore := len(s.field.arrivals) > 0
+	if hasMore {
+		c.WakeAfter(max(time.Millisecond, soonest))
+	}
+	ui.Key(c, "field-arrivals-tween", func() {
+		_ = ui.Tween(c, hasMore, 0, 1, rtmotion.TweenSpec{Duration: arrivalFor}, reset)
+	})
 }
 
 // inView scrolls the field as far as brings r, in the field, clear into

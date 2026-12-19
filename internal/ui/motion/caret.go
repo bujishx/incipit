@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
 )
 
 // CaretSolid is how long the caret stays fully opaque after activity. It
@@ -44,8 +44,8 @@ type Rect struct {
 
 // Step glides toward target at frequency and returns where the rectangle
 // is now; from nothing shown, or unanimated, it stands at target.
-func (r *Rect) Step(target ui.Rect, now time.Time, frequency float32, animate bool) ui.Rect {
-	values := [4]float32{target.X, target.Y, target.W, target.H}
+func (r *Rect) Step(target geom.RectF, now time.Time, frequency float32, animate bool) geom.RectF {
+	values := [4]float32{float32(target.X), float32(target.Y), float32(target.W), float32(target.H)}
 	if !r.shown || !animate {
 		for i, v := range values {
 			r.axes[i] = NewSpring(v, now)
@@ -57,12 +57,17 @@ func (r *Rect) Step(target ui.Rect, now time.Time, frequency float32, animate bo
 	for i, v := range values {
 		out[i] = r.axes[i].Step(v, now, frequency)
 	}
-	return ui.Rect{X: out[0], Y: out[1], W: max(0, out[2]), H: max(0, out[3])}
+	return geom.RectF{X: float64(out[0]), Y: float64(out[1]), W: float64(max(0, out[2])), H: float64(max(0, out[3]))}
 }
 
 // Value is where the rectangle is drawn.
-func (r *Rect) Value() ui.Rect {
-	return ui.Rect{X: r.axes[0].Value(), Y: r.axes[1].Value(), W: max(0, r.axes[2].Value()), H: max(0, r.axes[3].Value())}
+func (r *Rect) Value() geom.RectF {
+	return geom.RectF{
+		X: float64(r.axes[0].Value()),
+		Y: float64(r.axes[1].Value()),
+		W: float64(max(0, r.axes[2].Value())),
+		H: float64(max(0, r.axes[3].Value())),
+	}
 }
 
 // Moving reports a rectangle still gliding.

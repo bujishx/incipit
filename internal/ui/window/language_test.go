@@ -3,20 +3,16 @@ package window
 import (
 	"testing"
 
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/i18n"
-
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/app/phrases"
+	"ekesti.dev/etch/sys/menu"
 )
 
-// A language chosen while the app runs names every command of the menu bar
-// in it, the commands the keymap declares as well as the field's verbs:
-// the keymap, made in the language the app started in, keeps no words.
+// TestTheMenuBarSpeaksALanguageChosenWhileRunning verifies that switching the
+// active locale updates all command labels in the rebuilt application menu bar.
 func TestTheMenuBarSpeaksALanguageChosenWhileRunning(t *testing.T) {
-	lang := "en"
-	i18n.SetLocaleFunc(func() string { return lang })
-	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
+	t.Setenv("ETCH_LOCALE", "en")
+
 	app, err := NewAppState()
 	if err != nil {
 		t.Fatal(err)
@@ -27,12 +23,12 @@ func TestTheMenuBarSpeaksALanguageChosenWhileRunning(t *testing.T) {
 		english[string(c.ID)] = c.Label()
 	}
 
-	lang = "ja"
-	menu := app.MainMenu()
+	t.Setenv("ETCH_LOCALE", "ja")
+	m := app.MainMenu()
 	app.syncMenu()
 	checked := 0
-	var walk func([]*mygo.MenuItem)
-	walk = func(items []*mygo.MenuItem) {
+	var walk func([]*menu.MenuItem)
+	walk = func(items []*menu.MenuItem) {
 		for _, it := range items {
 			walk(it.Submenu)
 			command, ok := app.Product.Keymap.Command(keymap.CommandID(it.ID))
@@ -41,12 +37,12 @@ func TestTheMenuBarSpeaksALanguageChosenWhileRunning(t *testing.T) {
 			}
 			checked++
 			want := app.commandState(command.ID, phrases.Text(command.Words)).Label
-			if it.Label != want && it.Label != want+"…" || it.Label == english[it.ID] {
+			if (it.Label != want && it.Label != want+"…") || it.Label == english[it.ID] {
 				t.Errorf("%s reads %q in Japanese, not %q", it.ID, it.Label, want)
 			}
 		}
 	}
-	walk(menu.Items())
+	walk(m.Items())
 	if checked < 20 {
 		t.Fatalf("only %d of the menu's items are commands", checked)
 	}

@@ -10,6 +10,7 @@ import (
 // No two things that light under the pointer touch: a card's head stands
 // clear of its first row, and its rows of each other.
 func TestACardsHeadAndRowsStandApart(t *testing.T) {
+	t.Parallel()
 	_, library, tester := onField(t, 1260, 850)
 	library.extraSheets = 2
 	library.rev++
@@ -41,6 +42,7 @@ func TestACardsHeadAndRowsStandApart(t *testing.T) {
 // material and toward open space: never the system's tooltip, which
 // carried instructions and warnings no one saw.
 func TestTheShellUsesHintsNotTooltips(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

@@ -9,15 +9,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/i18n"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/i18n"
+	syslocale "ekesti.dev/etch/sys/locale"
+	sysupdater "ekesti.dev/etch/sys/updater"
 )
 
 const (
 	// ChannelRelease tracks full releases.
-	ChannelRelease = "release"
+	ChannelRelease = sysupdater.DefaultChannel
 	// ChannelPrerelease tracks prerelease builds.
-	ChannelPrerelease = "prerelease"
+	ChannelPrerelease = sysupdater.PrereleaseChannel
 
 	// DefaultInitialDelay waits briefly after launch before the first periodic check.
 	DefaultInitialDelay = 15 * time.Second
@@ -91,51 +93,66 @@ func (r *Release) LocalizedNotes(locale string) string {
 	return r.Notes
 }
 
-// Backend abstracts mygo.Updater and application lifecycle calls for testing.
+// Backend abstracts Etch's sys/updater client and application lifecycle calls for testing.
 type Backend interface {
-	Availability() mygo.UpdateAvailability
+	Availability() sysupdater.Availability
 	Target() string
 	CurrentVersion() string
 	Channel() string
 	DefaultChannel() string
 	SetChannel(channel string)
 	Locale() string
-	CheckWith(ctx context.Context, opts mygo.CheckOptions) (*Release, error)
+	CheckWith(ctx context.Context, opts sysupdater.CheckOptions) (*Release, error)
 	Relaunch()
 }
 
-// MyGoBackend adapts the singleton mygo.Updater and mygo.App.
-type MyGoBackend struct{}
+// EtchBackend adapts the default sys/updater.Client and etch.App.
+type EtchBackend struct{}
 
-// Availability returns mygo.Updater.Availability().
-func (MyGoBackend) Availability() mygo.UpdateAvailability { return mygo.Updater.Availability() }
+// Availability returns sys/updater.Default().Availability().
+func (EtchBackend) Availability() sysupdater.Availability {
+	return sysupdater.Default().Availability()
+}
 
-// Target returns mygo.Updater.Target().
-func (MyGoBackend) Target() string { return mygo.Updater.Target() }
+// Target returns sys/updater.Default().Target().
+func (EtchBackend) Target() string {
+	return sysupdater.Default().Target()
+}
 
-// CurrentVersion returns mygo.App.Version().
-func (MyGoBackend) CurrentVersion() string { return mygo.App.Version() }
+// CurrentVersion returns the running app version from sys/updater or etch.App.
+func (EtchBackend) CurrentVersion() string {
+	if v := sysupdater.Default().CurrentVersion(); v != "" {
+		return v
+	}
+	return etch.App.Version()
+}
 
-// Channel returns mygo.Updater.Channel().
-func (MyGoBackend) Channel() string { return mygo.Updater.Channel() }
+// Channel returns sys/updater.Default().Channel().
+func (EtchBackend) Channel() string {
+	return sysupdater.Default().Channel()
+}
 
-// DefaultChannel returns mygo.Updater.DefaultChannel().
-func (MyGoBackend) DefaultChannel() string { return mygo.Updater.DefaultChannel() }
+// DefaultChannel returns sys/updater.Default().DefaultChannel().
+func (EtchBackend) DefaultChannel() string {
+	return sysupdater.Default().DefaultChannel()
+}
 
-// SetChannel sets mygo.Updater's active channel.
-func (MyGoBackend) SetChannel(channel string) { mygo.Updater.SetChannel(channel) }
+// SetChannel sets sys/updater.Default()'s active channel.
+func (EtchBackend) SetChannel(channel string) {
+	sysupdater.Default().SetChannel(channel)
+}
 
 // Locale returns the active locale tag for release notes selection.
-func (MyGoBackend) Locale() string {
+func (EtchBackend) Locale() string {
 	if loc := i18n.Locale(); loc != "" {
 		return loc
 	}
-	return mygo.App.Locale()
+	return syslocale.Locale()
 }
 
-// CheckWith checks the configured feed using mygo.Updater.CheckWith.
-func (MyGoBackend) CheckWith(ctx context.Context, opts mygo.CheckOptions) (*Release, error) {
-	u, err := mygo.Updater.CheckWith(ctx, opts)
+// CheckWith checks the configured feed using sys/updater.Default().Check.
+func (EtchBackend) CheckWith(ctx context.Context, opts sysupdater.CheckOptions) (*Release, error) {
+	u, err := sysupdater.Default().Check(ctx, opts)
 	if err != nil || u == nil {
 		return nil, err
 	}
@@ -156,8 +173,8 @@ func (MyGoBackend) CheckWith(ctx context.Context, opts mygo.CheckOptions) (*Rele
 }
 
 // Relaunch restarts into the newly installed version.
-func (MyGoBackend) Relaunch() {
-	mygo.App.Relaunch()
+func (EtchBackend) Relaunch() {
+	etch.App.Relaunch()
 }
 
 // Config configures a Service.
@@ -176,7 +193,7 @@ type Config struct {
 // Snapshot is an immutable point-in-time view of updater state for UI and menus.
 type Snapshot struct {
 	Status             Status
-	Availability       mygo.UpdateAvailability
+	Availability       sysupdater.Availability
 	Target             string
 	CurrentVersion     string
 	Channel            string
@@ -213,7 +230,7 @@ type Service struct {
 	mu                  sync.Mutex
 	settings            Settings
 	status              Status
-	avail               mygo.UpdateAvailability
+	avail               sysupdater.Availability
 	available           *Release
 	downloaded          int64
 	total               int64
@@ -238,7 +255,7 @@ type Service struct {
 func New(cfg Config) *Service {
 	backend := cfg.Backend
 	if backend == nil {
-		backend = MyGoBackend{}
+		backend = EtchBackend{}
 	}
 	now := cfg.Now
 	if now == nil {
@@ -267,7 +284,7 @@ func New(cfg Config) *Service {
 	}
 	avail := backend.Availability()
 	initialStatus := StatusIdle
-	if avail != mygo.UpdateAvailable {
+	if avail != sysupdater.Available {
 		initialStatus = StatusUnavailable
 	}
 
@@ -347,7 +364,7 @@ func (s *Service) snapshotLocked() Snapshot {
 	} else if s.total > 0 {
 		progress = min(1.0, max(0.0, float64(s.downloaded)/float64(s.total)))
 	}
-	canCheck := s.avail == mygo.UpdateAvailable &&
+	canCheck := s.avail == sysupdater.Available &&
 		s.status != StatusChecking &&
 		s.status != StatusDownloading &&
 		s.status != StatusInstalling &&
@@ -420,7 +437,7 @@ func (s *Service) check(interactive bool) <-chan Snapshot {
 	}
 
 	s.avail = s.backend.Availability()
-	if s.avail != mygo.UpdateAvailable {
+	if s.avail != sysupdater.Available {
 		s.status = StatusUnavailable
 		s.lastErr = ErrUnavailable
 		snap := s.snapshotLocked()
@@ -456,7 +473,7 @@ func (s *Service) check(interactive bool) <-chan Snapshot {
 
 func (s *Service) runCheck(ctx context.Context, gen uint64, channel, locale string) {
 	defer s.wg.Done()
-	rel, err := s.backend.CheckWith(ctx, mygo.CheckOptions{
+	rel, err := s.backend.CheckWith(ctx, sysupdater.CheckOptions{
 		Channel: channel,
 		Locale:  locale,
 	})
@@ -475,15 +492,29 @@ func (s *Service) runCheck(ctx context.Context, gen uint64, channel, locale stri
 	s.interactive = false
 	waiters := s.checkWait
 	s.checkWait = nil
+	if s.closed {
+		snap := s.snapshotLocked()
+		s.mu.Unlock()
+		for _, w := range waiters {
+			w <- snap
+		}
+		return
+	}
 
-	var notice NoticeKind
-	autoDownload := false
+	var (
+		notice       NoticeKind
+		autoDownload bool
+		availSnap    Snapshot
+		installCtx   context.Context
+		installRel   *Release
+		installSnap  Snapshot
+	)
 
 	switch {
 	case err != nil && errors.Is(err, context.Canceled):
 		if s.available != nil {
 			s.status = StatusAvailable
-		} else if s.avail != mygo.UpdateAvailable {
+		} else if s.avail != sysupdater.Available {
 			s.status = StatusUnavailable
 		} else {
 			s.status = StatusIdle
@@ -525,8 +556,9 @@ func (s *Service) runCheck(ctx context.Context, gen uint64, channel, locale stri
 			s.total = 0
 			s.lastErr = nil
 			s.status = StatusAvailable
-			if s.settings.AutomaticDownloads && !rel.RequiresManualUpdate {
-				autoDownload = true
+			if s.settings.AutomaticDownloads && !rel.RequiresManualUpdate && rel.Install != nil {
+				availSnap = s.snapshotLocked()
+				installCtx, installRel, installSnap, autoDownload = s.startInstallLocked(nil)
 			} else {
 				notice = NoticeAvailable
 			}
@@ -536,6 +568,15 @@ func (s *Service) runCheck(ctx context.Context, gen uint64, channel, locale stri
 	snap := s.snapshotLocked()
 	s.mu.Unlock()
 
+	if autoDownload {
+		s.emitChange(availSnap)
+		s.emitChange(installSnap)
+		for _, w := range waiters {
+			w <- installSnap
+		}
+		go s.runInstall(installCtx, installRel)
+		return
+	}
 	s.emitChange(snap)
 	if notice != 0 {
 		s.emitNotice(notice, snap)
@@ -543,11 +584,7 @@ func (s *Service) runCheck(ctx context.Context, gen uint64, channel, locale stri
 	for _, w := range waiters {
 		w <- snap
 	}
-	if autoDownload {
-		s.DownloadAndInstall()
-	} else {
-		s.wakeScheduler()
-	}
+	s.wakeScheduler()
 }
 
 // DownloadAndInstall begins downloading, verifying and staging the pending
@@ -587,6 +624,27 @@ func (s *Service) DownloadAndInstall() <-chan Snapshot {
 		ch <- snap
 		return ch
 	}
+	ctx, rel, snap, ok := s.startInstallLocked(ch)
+	s.mu.Unlock()
+	if !ok {
+		ch <- snap
+		return ch
+	}
+
+	s.emitChange(snap)
+	go s.runInstall(ctx, rel)
+	return ch
+}
+
+// startInstallLocked transitions into StatusDownloading for s.available and
+// prepares runInstall to be launched after the caller releases s.mu.
+func (s *Service) startInstallLocked(waiter chan Snapshot) (context.Context, *Release, Snapshot, bool) {
+	if s.closed || s.status == StatusDownloading || s.status == StatusInstalling || s.status == StatusReady {
+		return nil, nil, s.snapshotLocked(), false
+	}
+	if s.available == nil || s.available.Install == nil || s.available.RequiresManualUpdate {
+		return nil, nil, s.snapshotLocked(), false
+	}
 	if s.settings.SkippedVersion == s.available.Version {
 		s.settings.SkippedVersion = ""
 		_ = saveSettings(s.dir, s.settings)
@@ -600,21 +658,35 @@ func (s *Service) DownloadAndInstall() <-chan Snapshot {
 	s.lastNotify = time.Time{}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancelOp = cancel
-	s.installWait = append(s.installWait, ch)
+	if waiter != nil {
+		s.installWait = append(s.installWait, waiter)
+	}
 	snap := s.snapshotLocked()
 	s.wg.Add(1)
-	s.mu.Unlock()
-
-	s.emitChange(snap)
-	go s.runInstall(ctx, rel)
-	return ch
+	return ctx, rel, snap, true
 }
 
 func (s *Service) runInstall(ctx context.Context, rel *Release) {
 	defer s.wg.Done()
+	s.mu.Lock()
+	if s.closed {
+		if s.cancelOp != nil {
+			s.cancelOp()
+			s.cancelOp = nil
+		}
+		waiters := s.installWait
+		s.installWait = nil
+		snap := s.snapshotLocked()
+		s.mu.Unlock()
+		for _, w := range waiters {
+			w <- snap
+		}
+		return
+	}
+	s.mu.Unlock()
 	err := rel.Install(ctx, func(downloaded, total int64) {
 		s.mu.Lock()
-		if s.status != StatusDownloading && s.status != StatusInstalling {
+		if s.closed || (s.status != StatusDownloading && s.status != StatusInstalling) {
 			s.mu.Unlock()
 			return
 		}
@@ -650,6 +722,14 @@ func (s *Service) runInstall(ctx context.Context, rel *Release) {
 	}
 	waiters := s.installWait
 	s.installWait = nil
+	if s.closed {
+		snap := s.snapshotLocked()
+		s.mu.Unlock()
+		for _, w := range waiters {
+			w <- snap
+		}
+		return
+	}
 
 	var notice NoticeKind
 	switch {
@@ -713,7 +793,7 @@ func (s *Service) SkipAvailable() error {
 	s.downloaded = 0
 	s.total = 0
 	s.lastErr = nil
-	if s.avail != mygo.UpdateAvailable {
+	if s.avail != sysupdater.Available {
 		s.status = StatusUnavailable
 	} else {
 		s.status = StatusIdle
@@ -751,13 +831,26 @@ func (s *Service) SetAutomaticDownloads(on bool) error {
 	}
 	s.settings.AutomaticDownloads = on
 	err := saveSettings(s.dir, s.settings)
-	triggerDownload := on && s.status == StatusAvailable && s.available != nil && !s.available.RequiresManualUpdate
+	var (
+		installCtx   context.Context
+		installRel   *Release
+		installSnap  Snapshot
+		startAuto    bool
+		prefSnap     Snapshot
+	)
+	if on && s.status == StatusAvailable && s.available != nil && !s.available.RequiresManualUpdate && s.available.Install != nil {
+		prefSnap = s.snapshotLocked()
+		installCtx, installRel, installSnap, startAuto = s.startInstallLocked(nil)
+	}
 	snap := s.snapshotLocked()
 	s.mu.Unlock()
-	s.emitChange(snap)
-	if triggerDownload {
-		s.DownloadAndInstall()
+	if startAuto {
+		s.emitChange(prefSnap)
+		s.emitChange(installSnap)
+		go s.runInstall(installCtx, installRel)
+		return err
 	}
+	s.emitChange(snap)
 	return err
 }
 
@@ -793,7 +886,7 @@ func (s *Service) SetChannel(channel string) error {
 		s.downloaded = 0
 		s.total = 0
 		s.lastErr = nil
-		if s.avail != mygo.UpdateAvailable {
+		if s.avail != sysupdater.Available {
 			s.status = StatusUnavailable
 		} else {
 			s.status = StatusIdle
@@ -873,7 +966,7 @@ func (s *Service) nextCheckDelayLocked() (time.Duration, bool) {
 	if !s.settings.AutomaticChecks {
 		return 0, false
 	}
-	if s.backend.Availability() != mygo.UpdateAvailable {
+	if s.backend.Availability() != sysupdater.Available {
 		return 0, false
 	}
 	if !s.nextRetryAt.IsZero() {

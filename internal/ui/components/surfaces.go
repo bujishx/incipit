@@ -2,13 +2,14 @@ package components
 
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/ui"
 )
 
 // Rim is the hairline a framed box is drawn in. It is laid out inside the
-// box and takes room from what the box holds, and an absolute child is
-// placed from inside it: sized from the box's outer edge, its children
-// would stand the rim's width off-centre and press into it on one side.
+// box and takes room from flow children, whereas Float children (Pos/Inset*)
+// are positioned relative to the parent's outer border-box and must add Rim
+// when aligning with flow children inside the rim.
 const Rim = float32(1)
 
 // Within is the room inside a box outer across, framed in a Rim and pad
@@ -29,60 +30,59 @@ const (
 )
 
 // ElevatedSurface gives an element the shared flat raised material—crisp
-// border and elevated surface fill without drop shadows—while leaving its
-// contents, interaction, and transition to its owner.
-func ElevatedSurface(element ui.Element, semantic theme.Theme, scale float32, _ Elevation) ui.Element {
+// border and elevated surface fill—while leaving its contents, interaction,
+// and transition to its owner.
+func ElevatedSurface(element ui.Handle, semantic theme.Theme, scale float32, _ Elevation) ui.Handle {
 	return element.Radius(theme.DefaultControls.Scaled(scale).PanelRadius).
-		Border(Rim, semantic.Border.Default).
-		Background(semantic.Surface.Elevated)
+		Border(ui.Border{Width: Rim, Color: semantic.Border.Default}).
+		Bg(semantic.Surface.Elevated)
 }
 
-// OutlinedSurface is the raised material without a shadow, set apart by
-// its border alone: a popover that opens over the text it serves, as the
-// page's tag picker, and should read as part of the page.
-func OutlinedSurface(element ui.Element, semantic theme.Theme, scale float32) ui.Element {
+// OutlinedSurface is the raised material set apart by its border alone.
+func OutlinedSurface(element ui.Handle, semantic theme.Theme, scale float32) ui.Handle {
 	return element.Radius(theme.DefaultControls.Scaled(scale).PanelRadius).
-		Border(Rim, semantic.Border.Default).
-		Background(semantic.Surface.Elevated)
+		Border(ui.Border{Width: Rim, Color: semantic.Border.Default}).
+		Bg(semantic.Surface.Elevated)
 }
 
-// EdgeFade caches the top and bottom eased fade gradients for a background
-// color so scrolled content softens at the view's edges without rebuilding
-// gradient stops on every frame.
+// EdgeFade caches the top and bottom eased fade gradient brushes for a background
+// color so scrolled content softens at the view's edges cleanly.
 type EdgeFade struct {
-	ink         ui.Color
-	top, bottom ui.LinearGradient
+	ink    ui.Color
+	top    ui.Brush
+	bottom ui.Brush
 }
 
 // Paint draws the top and bottom edge fades of height top and bottom over
 // view in ink.
-func (f *EdgeFade) Paint(p *ui.Painter, view ui.Rect, ink ui.Color, top, bottom float32) {
-	if view.H <= 0 || top+bottom <= 0 || top+bottom >= view.H {
+func (f *EdgeFade) Paint(cv VectorPainter, view geom.RectF, ink ui.Color, top, bottom float32) {
+	if cv == nil || view.H <= 0 || top+bottom <= 0 || top+bottom >= float32(view.H) {
 		return
 	}
-	if f.ink != ink || len(f.top.Stops) == 0 {
+	if f.ink != ink || !f.top.Active() {
 		f.ink = ink
-		f.top = edgeGradient(ink, true)
-		f.bottom = edgeGradient(ink, false)
+		f.top = ui.LinearGradientPoints(0, 0, 0, 1, edgeStops(ink, true)...)
+		f.bottom = ui.LinearGradientPoints(0, 0, 0, 1, edgeStops(ink, false)...)
 	}
 	if top > 0 {
-		p.FillGradient(ui.Rect{X: view.X, Y: view.Y, W: view.W, H: top}, f.top, 0)
+		cv.FillBrush(geom.RectF{X: view.X, Y: view.Y, W: view.W, H: float64(top)}, [4]float32{}, f.top)
 	}
 	if bottom > 0 {
-		p.FillGradient(ui.Rect{X: view.X, Y: view.Y + view.H - bottom, W: view.W, H: bottom}, f.bottom, 0)
+		y0 := view.Y + view.H - float64(bottom)
+		cv.FillBrush(geom.RectF{X: view.X, Y: y0, W: view.W, H: float64(bottom)}, [4]float32{}, f.bottom)
 	}
 }
 
-func edgeGradient(ink ui.Color, top bool) ui.LinearGradient {
+func edgeStops(ink ui.Color, top bool) []ui.GradientStop {
 	ease := [...]float32{0, 0.156, 0.5, 0.844, 1}
 	stops := make([]ui.GradientStop, len(ease))
 	for index, alpha := range ease {
 		if top {
 			alpha = 1 - alpha
 		}
-		stops[index] = ui.GradientStop{Color: ink.Alpha(alpha), At: float32(index) / 4}
+		stops[index] = ui.ColorStop(float32(index)/4, ink.ScaleAlpha(alpha))
 	}
-	return ui.LinearGradient{Angle: 180, Stops: stops}
+	return stops
 }
 
 type DividerWeight uint8
@@ -98,25 +98,25 @@ func DividerColor(semantic theme.Theme, weight DividerWeight) ui.Color {
 	case VariantDivider:
 		return semantic.Border.Variant
 	case FadedDivider:
-		return semantic.Border.Default.Alpha(0.6)
+		return semantic.Border.Default.ScaleAlpha(0.6)
 	default:
 		return semantic.Border.Default
 	}
 }
 
 func HorizontalDivider(
-	c *ui.Context,
+	c *ui.Ctx,
 	semantic theme.Theme,
 	weight DividerWeight,
-) ui.Element {
-	return ui.Box(c).WidthPercent(100).Height(1).Shrink(0).
-		Background(DividerColor(semantic, weight))
+) ui.Handle {
+	return ui.Box(c).W(ui.Pct(1)).H(ui.Px(1)).Shrink(0).
+		Bg(DividerColor(semantic, weight))
 }
 
 func VerticalDivider(
-	c *ui.Context,
+	c *ui.Ctx,
 	semantic theme.Theme,
-) ui.Element {
-	return ui.Box(c).Width(1).Height(16 * UIFontSize(c) / theme.DefaultUIFontSize).
-		Shrink(0).Background(DividerColor(semantic, DefaultDivider))
+) ui.Handle {
+	return ui.Box(c).W(ui.Px(1)).H(ui.Px(16 * UIFontSize(c) / theme.DefaultUIFontSize)).
+		Shrink(0).Bg(DividerColor(semantic, DefaultDivider))
 }

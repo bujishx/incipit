@@ -27,6 +27,7 @@ func (l *Library) recount(id GroupID) Tasks {
 // restored and deleted, whatever the order: always what counting them
 // afresh finds.
 func TestAGroupsTasksFollowEveryChange(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewPCG(1, 2))
 	l := New()
 	groups := []GroupID{Inbox}
@@ -80,6 +81,7 @@ func TestAGroupsTasksFollowEveryChange(t *testing.T) {
 
 // A sheet counted before it is filed counts in its group once filed.
 func TestASheetCountedBeforeItIsFiledCountsOnceFiled(t *testing.T) {
+	t.Parallel()
 	l := New()
 	l.SetTasks(7, Tasks{Open: 2, Done: 1})
 	if got := l.GroupTasks(Inbox); got != (Tasks{}) {

@@ -8,7 +8,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/page/table"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
 )
 
 // chromePage is a table page shown in a tester, as the window shows it.
@@ -16,13 +17,13 @@ type chromePage struct {
 	t     *testing.T
 	el    *Element
 	table func() *unitLayout
-	tt    *ui.Tester
+	tt    *pageTester
 }
 
 func newChromePage(t *testing.T, rows, columns int, cells ...string) *chromePage {
 	t.Helper()
 	el, table := tablePage(t, rows, columns, cells...)
-	tt := ui.NewTester(el.View, 900, 600)
+	tt := newTester(t, el.View, 900, 600)
 	tt.Frame()
 	tt.Advance(time.Second)
 	return &chromePage{t: t, el: el, table: table, tt: tt}
@@ -62,7 +63,7 @@ func (c *chromePage) drag(x0, y0, x1, y1 float32) {
 }
 
 // center is a rectangle's middle.
-func center(r ui.Rect) (float32, float32) { return r.X + r.W/2, r.Y + r.H/2 }
+func center(r text.Rect) (float32, float32) { return r.X + r.W/2, r.Y + r.H/2 }
 
 // cellPoint is the middle of a cell, in the page.
 func (c *chromePage) cellPoint(cc doc.CellCoord) (float32, float32) {
@@ -95,6 +96,7 @@ func (c *chromePage) texts() [][]string {
 // A click on a row's grip picks its cells whole, and with Shift on the
 // next one stretches the pick.
 func TestARowsGripPicksItsCells(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 3, 2, "a", "b", "c", "d", "e", "f")
 	c.move(c.cellPoint(doc.CellCoord{Row: 1}))
 	if row, _ := table.GripLines(c.el.tableHost(), c.el.tableUnit(c.table())); c.el.near != c.table().pres.Unit || row != 1 {
@@ -115,6 +117,7 @@ func TestARowsGripPicksItsCells(t *testing.T) {
 // parts there for it, and letting go moves it there in one edit, the copy
 // landing as the room it left closes.
 func TestARowsGripCarriesIt(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 3, 2, "a", "b", "c", "d", "e", "f")
 	c.move(c.cellPoint(doc.CellCoord{Row: 0}))
 	rr, _, _ := table.GripRects(c.el.tableHost(), c.el.tableUnit(c.table()), 0, -1)
@@ -162,6 +165,7 @@ func TestARowsGripCarriesIt(t *testing.T) {
 
 // Let go by its own place, a carried row stays, and so does the grid.
 func TestARowLetGoInItsPlaceStays(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 3, 2, "a", "b", "c", "d", "e", "f")
 	c.move(c.cellPoint(doc.CellCoord{Row: 1}))
 	rr, _, _ := table.GripRects(c.el.tableHost(), c.el.tableUnit(c.table()), 1, -1)
@@ -181,6 +185,7 @@ func TestARowLetGoInItsPlaceStays(t *testing.T) {
 // The corner's drag grows the table by whole rows and columns as it lets
 // go; Escape drops it.
 func TestTheCornerResizesTheTable(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 2, 2, "a", "b", "c", "d")
 	c.move(c.cellPoint(doc.CellCoord{Row: 1, Column: 1}))
 	_, _, corner := table.GripRects(c.el.tableHost(), c.el.tableUnit(c.table()), -1, -1)
@@ -190,7 +195,7 @@ func TestTheCornerResizesTheTable(t *testing.T) {
 	c.press(x, y)
 	c.move(x+w, y+h)
 	wx, wy := c.at(x+w, y+h)
-	c.tt.Key(0, ui.KeyEscape)
+	c.tt.Key(0, input.KeyEscape)
 	c.tt.Release(wx, wy)
 	c.tt.Advance(time.Second)
 	if r, cols := c.grid().Size(); r != 2 || cols != 2 {
@@ -206,12 +211,13 @@ func TestTheCornerResizesTheTable(t *testing.T) {
 // A column's border drags its width, and a double click on it fits the
 // column to its text.
 func TestAColumnsBorderSetsItsWidth(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 2, 2, "a", "b", "c", "d")
 	u := c.table()
 	r := u.table.CellRect(doc.CellCoord{Column: 0})
 	x, y := u.x+r.X+r.W, u.y+r.Y+r.H/2
 	c.move(x, y)
-	if cursor, ok := c.el.cursorAt(x, y); !ok || cursor != ui.CursorResizeEW {
+	if cursor, ok := c.el.cursorAt(x, y); !ok || cursor != input.CursorResizeEW {
 		t.Fatal("a column's border does not show it resizes")
 	}
 	c.drag(x, y, x-60, y)
@@ -235,6 +241,7 @@ func TestAColumnsBorderSetsItsWidth(t *testing.T) {
 // Resting by the table's foot opens an area there, the page making room
 // for it; a click on it makes a row where it stood.
 func TestAnAreaByTheFootMakesARow(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 2, 2, "a", "b", "c", "d")
 	u := c.table()
 	b := table.Box(c.el.tableUnit(u))
@@ -281,6 +288,7 @@ func TestAnAreaByTheFootMakesARow(t *testing.T) {
 // them, the rows parting around it; one above a border between columns
 // opens between them.
 func TestAreasOpenBetweenLines(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 3, 3, "a", "b", "c", "d", "e", "f", "g", "h", "i")
 	u := c.table()
 	b := table.Box(c.el.tableUnit(u))
@@ -314,6 +322,7 @@ func TestAreasOpenBetweenLines(t *testing.T) {
 // The grips come in as the pointer comes by the table and go as it
 // leaves.
 func TestGripsComeAndGo(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 2, 2, "a", "b", "c", "d")
 	id := c.table().pres.Unit
 	c.move(c.cellPoint(doc.CellCoord{}))
@@ -333,6 +342,7 @@ func TestGripsComeAndGo(t *testing.T) {
 // with it; one it loses, as that is undone, closes, drawn as it was, the
 // page after it gliding up with it.
 func TestANewRowComesIn(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 2, 2, "a", "b", "c", "d")
 	h0 := c.table().h
 	c.el.Editor.Do(vocab.Command{ID: "table.row-below"}, time.Unix(7000, 0))
@@ -367,6 +377,7 @@ func TestANewRowComesIn(t *testing.T) {
 // An area's room eases open, the page below gliding with it, and the area
 // comes in as it does.
 func TestAnAreasRoomEasesOpen(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 2, 2, "a", "b", "c", "d")
 	b := table.Box(c.el.tableUnit(c.table()))
 	_, _, step, _ := table.AreaRooms(c.el.tableHost())
@@ -396,6 +407,7 @@ func TestAnAreasRoomEasesOpen(t *testing.T) {
 // A secondary click on a cell puts the caret there and opens the table's
 // commands, as they would act, then the text's editing items.
 func TestACellsMenuHasTheTablesCommands(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 2, 2, "a", "b", "c", "d")
 	wx, wy := c.at(c.cellPoint(doc.CellCoord{Row: 0, Column: 1}))
 	c.tt.RightClickAt(wx, wy)
@@ -425,6 +437,7 @@ func TestACellsMenuHasTheTablesCommands(t *testing.T) {
 // A secondary click on a column's grip picks the column and offers what
 // acts on a column alone; on a row's, a row's.
 func TestALinesGripMenuIsItsLines(t *testing.T) {
+	t.Parallel()
 	c := newChromePage(t, 2, 3, "a", "b", "c", "d", "e", "f")
 	c.move(c.cellPoint(doc.CellCoord{Row: 1, Column: 1}))
 	_, cr, _ := table.GripRects(c.el.tableHost(), c.el.tableUnit(c.table()), -1, 1)

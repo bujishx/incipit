@@ -9,6 +9,7 @@ import (
 // Every app command names its label by a message the catalog holds, read
 // in the language shown each time it is asked.
 func TestAppCommandsHaveWords(t *testing.T) {
+	t.Parallel()
 	for _, c := range appCommands() {
 		if !phrases.Has(c.Words) {
 			t.Errorf("%s: no words for %q", c.ID, c.Words)

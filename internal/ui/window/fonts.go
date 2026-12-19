@@ -4,13 +4,15 @@ import (
 	"context"
 	"errors"
 	"log"
+	"sync"
+	"sync/atomic"
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/settings"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/gfx/text"
 )
 
 // fontState is the faces for Chinese and Japanese (internal/app/fonts): which are
@@ -29,8 +31,13 @@ type fontState struct {
 	// wanted is the face chosen while it was not kept: it is the choice
 	// once its download is, unless another was chosen meanwhile. It lasts
 	// the run, as the download does.
-	wanted      string
-	systemFonts []ui.FontFamily
+	wanted       string
+	mu           sync.Mutex
+	systemFonts  []settings.FontFamily
+	fontsLoaded  bool
+	fontsLoading bool
+	fontsSeq     uint64
+	listFonts    func() []text.FontFamily
 }
 
 // fontFailure is why a download did not finish, said in the language the
@@ -59,6 +66,27 @@ func (f fontFailure) String() string {
 type fontDownload struct {
 	done, total int64
 	cancel      context.CancelFunc
+	remove      atomic.Bool
+}
+
+// cancelFontDownloads cancels every active font download so Close() never
+// blocks waiting on network I/O.
+func (a *AppState) cancelFontDownloads() {
+	if a == nil || a.fonts == nil {
+		return
+	}
+	fs := a.fonts
+	fs.mu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(fs.coming))
+	for _, d := range fs.coming {
+		if d != nil && d.cancel != nil {
+			cancels = append(cancels, d.cancel)
+		}
+	}
+	fs.mu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
 }
 
 // openFonts registers the faces kept in dir, after letting go of what it
@@ -94,26 +122,85 @@ func (fs *fontState) register(f fonts.Face, data [][]byte) error {
 	}
 	var errs []error
 	for _, d := range data {
-		errs = append(errs, ui.RegisterFont(d, f.Family))
+		errs = append(errs, text.RegisterAppFont(d, f.Family))
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
 	fs.registered[f.ID] = true
+	fs.mu.Lock()
 	fs.systemFonts = nil
+	fs.fontsLoaded = false
+	fs.fontsSeq++
+	fs.mu.Unlock()
 	return nil
 }
 
-// families lists all usable font families (app-registered first, then
-// system-installed), cached until another font is registered.
-func (fs *fontState) families() []ui.FontFamily {
+// cachedFamilies returns the already-enumerated system font families without
+// blocking on synchronous font enumeration.
+func (fs *fontState) cachedFamilies() []settings.FontFamily {
 	if fs == nil {
 		return nil
 	}
-	if fs.systemFonts == nil {
-		fs.systemFonts = ui.FontFamilies()
+	fs.mu.Lock()
+	out := fs.systemFonts
+	fs.mu.Unlock()
+	return out
+}
+
+// syncSystemFontsToSettings copies the cached system font families into
+// Settings on the UI/caller thread.
+func (a *AppState) syncSystemFontsToSettings() {
+	if a == nil {
+		return
 	}
-	return fs.systemFonts
+	a.Settings.SystemFonts = a.fonts.cachedFamilies()
+	a.Settings.Bump()
+}
+
+// refreshFontsAsync enumerates system font families off the UI thread so
+// startup and opening Settings never stall on platform font enumeration.
+func (a *AppState) refreshFontsAsync() {
+	if a == nil || a.fonts == nil || a.closing.Load() {
+		return
+	}
+	fs := a.fonts
+	fs.mu.Lock()
+	if fs.fontsLoaded || fs.fontsLoading {
+		fs.mu.Unlock()
+		return
+	}
+	fs.fontsLoading = true
+	seq := fs.fontsSeq
+	list := fs.listFonts
+	fs.mu.Unlock()
+	if list == nil {
+		list = func() []text.FontFamily { return text.Shared().FontFamilies() }
+	}
+	a.fontsWg.Add(1)
+	go func() {
+		defer a.fontsWg.Done()
+		raw := list()
+		out := make([]settings.FontFamily, len(raw))
+		for i, f := range raw {
+			out[i] = settings.FontFamily{
+				Name:       f.Name,
+				Monospaced: f.Monospaced,
+				Registered: f.Registered,
+			}
+		}
+		fs.mu.Lock()
+		changed := fs.fontsSeq == seq
+		if changed {
+			fs.systemFonts = out
+			fs.fontsLoaded = true
+		}
+		fs.fontsLoading = false
+		fs.mu.Unlock()
+		if changed && a.uiReady.Load() {
+			a.onUI(func() { a.syncSystemFontsToSettings() })
+		}
+	}()
 }
 
 // family builds the prose family list: user-chosen proseFont (or the
@@ -143,9 +230,11 @@ func (fs *fontState) rows() []settings.FontRow {
 		if !row.Kept && fs.store != nil {
 			row.Partial = fs.store.Partial(f)
 		}
+		fs.mu.Lock()
 		if d := fs.coming[f.ID]; d != nil {
 			row.Coming, row.Done, row.Total = true, d.done, d.total
 		}
+		fs.mu.Unlock()
 		rows = append(rows, row)
 	}
 	return rows
@@ -195,49 +284,75 @@ func (a *AppState) fontAct(id string, act settings.FontAct) {
 		}
 	case act == settings.FontChoose:
 		fs.wanted = id
-		if fs.coming[id] == nil {
+		fs.mu.Lock()
+		downloading := fs.coming[id] != nil
+		fs.mu.Unlock()
+		if !downloading {
 			a.downloadFont(f)
 		}
 	case act == settings.FontCancel:
 		if fs.wanted == id {
 			fs.wanted = ""
 		}
-		if d := fs.coming[id]; d != nil {
+		fs.mu.Lock()
+		d := fs.coming[id]
+		fs.mu.Unlock()
+		if d != nil {
 			d.cancel()
 		}
 	case act == settings.FontRemove:
-		if d := fs.coming[id]; d != nil {
-			d.cancel()
-		}
 		if fs.wanted == id {
 			fs.wanted = ""
 		}
+		fs.mu.Lock()
+		active := fs.coming[id]
+		fs.mu.Unlock()
+		if active != nil {
+			// Defer file removal to the download goroutine after Install exits
+			// so we never race with an open .part file handle on Windows or a
+			// trailing rename into the final path.
+			active.remove.Store(true)
+			active.cancel()
+			break
+		}
 		if err := fs.store.Remove(f); err != nil {
 			a.fail(locales.CouldntRemoveFont(), err)
+			break
 		}
-		fs.kept[id] = false
-		if f.IsLatin() {
-			if a.Product.Appearance.ProseFont == f.Family {
-				a.chooseProseFont("")
-			}
-		} else if values := a.Product.Appearance; values.Typeface == f.Style && values.CJKForms == f.Forms {
-			a.chooseForms("")
-		}
-		a.applyAppearance()
+		a.clearRemovedFont(f)
 	}
 	a.refreshSettingsData()
+}
+
+func (a *AppState) clearRemovedFont(f fonts.Face) {
+	a.fonts.kept[f.ID] = false
+	if f.IsLatin() {
+		if a.Product.Appearance.ProseFont == f.Family {
+			a.chooseProseFont("")
+		}
+	} else if values := a.Product.Appearance; values.Typeface == f.Style && values.CJKForms == f.Forms {
+		a.chooseForms("")
+	}
+	a.applyAppearance()
 }
 
 // downloadFont downloads f off the UI thread, telling the settings how far
 // it has come, and registers it once it is kept, the choice then if it is
 // still the one wanted.
 func (a *AppState) downloadFont(f fonts.Face) {
+	if a == nil || a.fonts == nil || a.closing.Load() {
+		return
+	}
 	fs := a.fonts
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &fontDownload{done: fs.store.Partial(f), total: f.Size(), cancel: cancel}
+	fs.mu.Lock()
 	fs.coming[f.ID] = d
+	fs.mu.Unlock()
 	delete(fs.failed, f.ID)
+	a.fontsWg.Add(1)
 	go func() {
+		defer a.fontsWg.Done()
 		defer cancel()
 		// Progress is told at most once a percent, not for every read.
 		step := max(f.Size()/100, 1)
@@ -248,17 +363,41 @@ func (a *AppState) downloadFont(f fonts.Face) {
 			}
 			told = done
 			a.onUI(func() {
+				fs.mu.Lock()
 				d.done, d.total = done, total
+				fs.mu.Unlock()
 				a.refreshSettingsData()
 			})
 		})
+		removed := d.remove.Load()
+		var removeErr error
 		var data [][]byte
-		if err == nil {
+		if removed {
+			removeErr = fs.store.Remove(f)
+		} else if err == nil && ctx.Err() == nil {
 			data, err = fs.store.Read(f)
+		} else if err == nil {
+			err = ctx.Err()
 		}
 		a.onUI(func() {
-			delete(fs.coming, f.ID)
+			fs.mu.Lock()
+			if fs.coming[f.ID] == d {
+				delete(fs.coming, f.ID)
+			}
+			fs.mu.Unlock()
 			switch {
+			case removed:
+				if removeErr != nil {
+					a.fail(locales.CouldntRemoveFont(), removeErr)
+				} else {
+					a.clearRemovedFont(f)
+				}
+			case d.remove.Load():
+				if err := fs.store.Remove(f); err != nil {
+					a.fail(locales.CouldntRemoveFont(), err)
+				} else {
+					a.clearRemovedFont(f)
+				}
 			case errors.Is(err, context.Canceled):
 			case errors.Is(err, fonts.ErrMismatch):
 				fs.failed[f.ID] = fontMismatch
@@ -284,6 +423,9 @@ func (a *AppState) downloadFont(f fonts.Face) {
 				fs.wanted = ""
 			}
 			a.refreshSettingsData()
+			if a.settingsShown {
+				a.refreshFontsAsync()
+			}
 		})
 	}()
 }

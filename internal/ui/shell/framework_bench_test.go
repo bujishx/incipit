@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/ui"
 )
 
 func BenchmarkShellFrames(b *testing.B) {
@@ -15,7 +15,7 @@ func BenchmarkShellFrames(b *testing.B) {
 			library.extraSheets = 30
 			inFront(state, "7")
 			state.ToggleField()
-			tester := ui.NewTester(state.View, 1260, 850)
+			tester := newShellTester(b, state.View, 1260, 850)
 			settle(tester)
 			first, _ := tester.Find("Inbox")
 			second, _ := tester.Find("Novel")
@@ -46,12 +46,12 @@ func BenchmarkShellFrames(b *testing.B) {
 // a 30-sheet Field and an 8-sheet Desk, exercising leanDesk CacheScaled and
 // Field card Cache layer lifecycle transitions.
 func BenchmarkShellTransitions(b *testing.B) {
-	setup := func(onDesk bool) (*State, *ui.Tester) {
+	setup := func(onDesk bool) (*State, *shellTester) {
 		state, library := libraryState()
 		library.extraSheets = 30
 		library.desk = state
-		state.Sheet = func(c *ui.Context, page Page, _ SheetFrame) {
-			ui.Text(c, "Body of "+page.Title)
+		state.Sheet = func(c *ui.Ctx, page Page, _ SheetFrame) {
+			ui.Text(c, "Body of "+page.Title, ui.TextStyle{})
 		}
 		state.Open = nil
 		for i := 1; i <= 8; i++ {
@@ -64,7 +64,7 @@ func BenchmarkShellTransitions(b *testing.B) {
 		} else {
 			state.ShowField()
 		}
-		tester := ui.NewTester(state.View, 1260, 850)
+		tester := newShellTester(b, state.View, 1260, 850)
 		settle(tester)
 		return state, tester
 	}

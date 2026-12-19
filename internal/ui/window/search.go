@@ -167,7 +167,6 @@ func (a *AppState) openFinder(store *storage.Store) error {
 			(*wake)()
 		}
 	}
-	f.lines = newLines(changed)
 	var writeFailed atomic.Bool
 	indexed := func() {
 		if writeFailed.Swap(false) && a.Notices != nil {
@@ -242,6 +241,7 @@ func (a *AppState) openFinder(store *storage.Store) error {
 			Description: locales.SearchIndexRebuiltDescription(),
 		})
 	}
+	f.lines = newLines(changed)
 	f.index = x
 	a.finder = f
 	a.reindex()
@@ -415,10 +415,10 @@ func boolInt(b bool) int64 {
 	return 0
 }
 
-// searchSheets runs a query over the index: the sheets it finds, best
+// Search runs a query over the index: the sheets it finds, best
 // first, with where their titles match and the lines of their texts that
 // do, as they are read.
-func (a *AppState) searchSheets(text string) shell.Found {
+func (a *AppState) Search(text string) shell.Found {
 	f := a.finder
 	if f == nil {
 		return shell.Found{}

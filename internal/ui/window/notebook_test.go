@@ -5,12 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/caelyreth/incipit/internal/app/library"
 	"github.com/caelyreth/incipit/internal/app/storage"
 	"github.com/caelyreth/incipit/internal/app/workspace"
 	"github.com/caelyreth/incipit/internal/ui/shell"
+	"ekesti.dev/etch/sys/input"
 )
 
 func openNotebookApp(t *testing.T, root string) *AppState {
@@ -56,6 +55,7 @@ func nameActivePage(t *testing.T, app *AppState, title string) {
 // The pages, their titles and the tabs they stand in are there again
 // after a quit.
 func TestTheNotebookReopensAsItWasLeft(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
 	nameActivePage(t, app, "Chapter one")
@@ -105,6 +105,7 @@ func TestTheNotebookReopensAsItWasLeft(t *testing.T) {
 }
 
 func TestANewNotebookOpensOnOneSavedPage(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
 	if _, ok := app.Workspace.Active(); len(app.Workspace.Pages()) != 1 || !ok {
@@ -123,6 +124,7 @@ func TestANewNotebookOpensOnOneSavedPage(t *testing.T) {
 // Groups, the sheets filed in them and the trash come back with the
 // notebook; deleting for good takes a sheet off the disk.
 func TestTheLibraryIsKeptAndItsTrashEmptied(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
 	novel := app.NewGroup("", shell.Last)
@@ -166,6 +168,7 @@ func TestTheLibraryIsKeptAndItsTrashEmptied(t *testing.T) {
 }
 
 func TestUnchangedFramesDoNotEnqueueAnotherLayout(t *testing.T) {
+	t.Parallel()
 	app := openNotebookApp(t, t.TempDir())
 	defer app.Close()
 	app.Workspace.SetScroll(frontColumn(t, app), workspace.ScrollPosition{Y: 12})
@@ -185,6 +188,7 @@ func TestUnchangedFramesDoNotEnqueueAnotherLayout(t *testing.T) {
 // Opening a sheet, its caret put back where it was and moved, is not
 // editing it, in the library or on disk; writing in it is.
 func TestMovingTheCaretIsNotEditing(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := openNotebookApp(t, root)
 	typeIntoActivePage(t, app, "some words")
@@ -205,7 +209,7 @@ func TestMovingTheCaretIsNotEditing(t *testing.T) {
 	}
 	was := updated()
 	app.Shell.ShowDesk()
-	tester := ui.NewTester(app.View, 1260, 850)
+	tester := newWindowTester(t, app.View, 1260, 850)
 	frames := func() {
 		for range 20 {
 			tester.Advance(50 * time.Millisecond)
@@ -213,7 +217,7 @@ func TestMovingTheCaretIsNotEditing(t *testing.T) {
 		}
 	}
 	frames()
-	tester.Key(0, ui.KeyLeft)
+	tester.Key(0, input.KeyLeft)
 	frames()
 	if err := app.notebook.saver.Flush(); err != nil {
 		t.Fatal(err)

@@ -33,6 +33,7 @@ func testSlice(t *testing.T) vocab.Slice {
 }
 
 func TestSliceRoundTripPreservesStructure(t *testing.T) {
+	t.Parallel()
 	in := testSlice(t)
 	encoded, err := Encode(in)
 	if err != nil {
@@ -70,6 +71,7 @@ func TestSliceRoundTripPreservesStructure(t *testing.T) {
 }
 
 func TestBadSliceRecordsAreRejected(t *testing.T) {
+	t.Parallel()
 	for _, data := range [][]byte{
 		nil,
 		[]byte(`{"version":2}`),

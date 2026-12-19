@@ -90,6 +90,7 @@ func (p *page) armed() int {
 }
 
 func TestDeletingASelectedObjectRemovesItAtOnce(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("---")
 	p.do(vocab.Break{})
@@ -107,6 +108,7 @@ func TestDeletingASelectedObjectRemovesItAtOnce(t *testing.T) {
 // A range over a formula's source deletes the source, as a range does;
 // selected again, the formula is selected whole, and the delete removes it.
 func TestDeletingASelectedFormulaRemovesTheInlineStructure(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("a $x\t")
 	p.do(vocab.SelectScope{})
@@ -146,6 +148,7 @@ func (p *page) endOfFirst() {
 // first block, whose text a delete forward joins up, as a delete back from
 // below joins into its last block's.
 func TestDeletingForwardIntoAContainerJoinsItsFirstBlock(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		kind    doc.Kind
@@ -184,6 +187,7 @@ func TestDeletingForwardIntoAContainerJoinsItsFirstBlock(t *testing.T) {
 // the list, which joins the item into the block before it, as before a
 // heading's.
 func TestDeletingBackBeforeTheFirstMarkerJoinsTheBlockAbove(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("above")
 	p.do(vocab.Break{})

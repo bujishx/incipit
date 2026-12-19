@@ -5,12 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch/sys/input"
 )
 
 // What moves a sheet says so in the stats' place, with Undo: pressed, the
 // sheet goes back where it was, and the notice goes.
 func TestAMoveSaysSoAndIsUndone(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	state.trashSheets([]string{"7"})
 	settle(tester)
@@ -29,12 +30,13 @@ func TestAMoveSaysSoAndIsUndone(t *testing.T) {
 // ⌘Z undoes it as Undo does, while the field, not the pill's words, has
 // the keys; the query changing lets the notice go.
 func TestCommandZUndoesAndTheQueryEndsTheNotice(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	state.moveSheets([]string{"7"}, "1")
 	settle(tester)
-	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, input.KeyEscape)
 	settle(tester)
-	tester.Key(ui.Cmd, ui.KeyZ)
+	tester.Key(primaryMod(), input.KeyZ)
 	settle(tester)
 	if n := len(library.calls); n == 0 || !strings.HasPrefix(library.calls[n-1], "move 7 to ") || state.field.notice != nil {
 		t.Fatalf("⌘Z should move the sheet back: %v.", library.calls)
@@ -50,6 +52,7 @@ func TestCommandZUndoesAndTheQueryEndsTheNotice(t *testing.T) {
 
 // The keys go along the open actions: an arrow onto one, Return to do it.
 func TestTheKeysGoAlongTheActions(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	state.Search()
 	settle(tester)
@@ -57,8 +60,8 @@ func TestTheKeysGoAlongTheActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	settle(tester)
-	tester.Key(0, ui.KeyDown)
-	tester.Key(0, ui.KeyEnter)
+	tester.Key(0, input.KeyDown)
+	tester.Key(0, input.KeyEnter)
 	settle(tester)
 	if !slices.ContainsFunc(library.calls, func(c string) bool { return strings.HasPrefix(c, "new sheet") }) || state.field.acting {
 		t.Fatalf("Down and Return should make a new sheet and close the actions: %v.", library.calls)
@@ -68,6 +71,7 @@ func TestTheKeysGoAlongTheActions(t *testing.T) {
 // The `>` commands list what the place can have done, first; what asks
 // again opens the actions with it turned.
 func TestTheCommandsListThePlacesActions(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	if err := tester.Click("Show Trash"); err != nil {
 		t.Fatal(err)
@@ -92,6 +96,7 @@ func TestTheCommandsListThePlacesActions(t *testing.T) {
 // Undo outlives its notice: a change is taken back after the field has
 // looked elsewhere, and Redo does it again; a new change ends the redo.
 func TestUndoOutlivesTheNoticeAndRedoes(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	state.trashSheets([]string{"7"})
 	settle(tester)
@@ -118,6 +123,7 @@ func TestUndoOutlivesTheNoticeAndRedoes(t *testing.T) {
 // A sheet open on the desk, trashed and taken back, comes back to its
 // place in the field and stays closed: the window stays on the field.
 func TestATrashedSheetTakenBackStaysClosed(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	state.Open = []Page{{ID: "7", Column: "7", Title: "Chapter"}}
 	inFront(state, "7")
@@ -145,6 +151,7 @@ func TestATrashedSheetTakenBackStaysClosed(t *testing.T) {
 }
 
 func TestFailedLibraryMutationsDoNotPushUndoAndRespectFocusedTextField(t *testing.T) {
+	t.Parallel()
 	state, library, tester := onField(t, 1260, 850)
 	library.fail = map[string]bool{
 		"move 7":   true,
@@ -170,7 +177,7 @@ func TestFailedLibraryMutationsDoNotPushUndoAndRespectFocusedTextField(t *testin
 	}
 
 	// Pressing Escape moves focus from the search pill to the library field.
-	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, input.KeyEscape)
 	settle(tester)
 	if !state.FieldUndoes() {
 		t.Fatal("FieldUndoes should be true on the library field after Escape")
@@ -184,7 +191,7 @@ func TestFailedLibraryMutationsDoNotPushUndoAndRespectFocusedTextField(t *testin
 	}
 	state.ShowSettings()
 	settle(tester)
-	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, input.KeyEscape)
 	settle(tester)
 
 	// Focusing the search pill puts textFocused=true so FieldUndoes is false.
@@ -192,5 +199,29 @@ func TestFailedLibraryMutationsDoNotPushUndoAndRespectFocusedTextField(t *testin
 	settle(tester)
 	if state.FieldUndoes() {
 		t.Fatal("FieldUndoes must be false while the search field has text focus")
+	}
+}
+
+func TestNoticeKeepsLastTextWhileFadingOut(t *testing.T) {
+	t.Parallel()
+	state, _, tester := onField(t, 1260, 850)
+	state.trashSheets([]string{"7"})
+	settle(tester)
+	const msg = "Moved “Chapter” to the Trash"
+	if _, ok := tester.Find(msg); !ok {
+		t.Fatalf("expected notice %q", msg)
+	}
+	state.field.notice = nil
+	state.markDirty()
+	tester.Frame()
+	if state.field.told <= 0.001 {
+		t.Fatalf("expected notice opacity > 0.001 on first fade-out frame, got %v", state.field.told)
+	}
+	if _, ok := tester.Find(msg); !ok {
+		t.Fatalf("expected last notice text %q to remain mounted while fading out (told=%v)", msg, state.field.told)
+	}
+	settle(tester)
+	if state.field.told > 0.001 {
+		t.Fatalf("expected notice opacity to settle near 0, got %v", state.field.told)
 	}
 }

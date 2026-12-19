@@ -32,6 +32,7 @@ func (p *page) selectPage() {
 // selection from before a block's marker holds the block's structure.
 
 func TestSelectAllDeletesAHeadingWhole(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("## Head")
 	p.do(vocab.SelectScope{})
@@ -41,6 +42,7 @@ func TestSelectAllDeletesAHeadingWhole(t *testing.T) {
 }
 
 func TestTypingOverAllLeavesOneParagraph(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("# Title")
 	p.do(vocab.Break{})
@@ -51,6 +53,7 @@ func TestTypingOverAllLeavesOneParagraph(t *testing.T) {
 }
 
 func TestASelectionAfterTheMarkerKeepsTheBlock(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("# Head")
 	for range 4 {
@@ -63,6 +66,7 @@ func TestASelectionAfterTheMarkerKeepsTheBlock(t *testing.T) {
 }
 
 func TestARangeFromBeforeAMarkerUnmarksWhereItEnds(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("# a")
 	p.do(vocab.Break{})
@@ -77,6 +81,7 @@ func TestARangeFromBeforeAMarkerUnmarksWhereItEnds(t *testing.T) {
 }
 
 func TestEnterAtAHeadingsStartOpensAParagraphBeforeIt(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("# Head")
 	for range 4 {
@@ -89,6 +94,7 @@ func TestEnterAtAHeadingsStartOpensAParagraphBeforeIt(t *testing.T) {
 }
 
 func TestBackspaceBeforeAMarkerJoinsTheBlockBefore(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("p")
 	p.do(vocab.Break{})
@@ -102,6 +108,7 @@ func TestBackspaceBeforeAMarkerJoinsTheBlockBefore(t *testing.T) {
 }
 
 func TestDeleteBeforeAMarkerStepsItDown(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("## Head")
 	for range 7 {
@@ -115,6 +122,7 @@ func TestDeleteBeforeAMarkerStepsItDown(t *testing.T) {
 }
 
 func TestBackspaceAtAHiddenHeadingsStartStepsItDown(t *testing.T) {
+	t.Parallel()
 	p := revealed(t, notation.RevealHidden)
 	p.typeText("## Head")
 	for range 4 {
@@ -129,6 +137,7 @@ func TestBackspaceAtAHiddenHeadingsStartStepsItDown(t *testing.T) {
 // The engine publishes what the selection covers: the renderer paints
 // only that.
 func TestSelectAllCoversTheHeadingWhole(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("## Head")
 	p.do(vocab.SelectScope{})
@@ -139,6 +148,7 @@ func TestSelectAllCoversTheHeadingWhole(t *testing.T) {
 }
 
 func TestASelectionAfterTheMarkerCoversOnlyText(t *testing.T) {
+	t.Parallel()
 	p := open(t)
 	p.typeText("# Head")
 	for range 4 {
@@ -158,6 +168,7 @@ func TestASelectionAfterTheMarkerCoversOnlyText(t *testing.T) {
 // a paragraph where that list went whole, the caret after it (seeds 52
 // and 280 of TestRandomShapesKeepTheInvariants, rejected before).
 func TestTypingOverARangeFromBeforeAMarkerKeepsItsLists(t *testing.T) {
+	t.Parallel()
 	item := func(text string, body ...*doc.Node) *doc.Node {
 		return doc.NewNode(profile.Item, doc.Attrs{}, doc.InlineSlot(doc.TextItem(text, nil)), doc.BlockSlot(body...))
 	}

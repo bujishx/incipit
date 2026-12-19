@@ -3,13 +3,17 @@ package window
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/sys/spelling"
+	"ekesti.dev/etch/ui"
 )
 
 // ErrUnknownCommand reports a command the window does not answer.
@@ -114,15 +118,16 @@ func (a *AppState) commandState(id keymap.CommandID, label string) shell.VerbSta
 		state.Checked = a.Product.Presentation.Motion
 	case id == keymap.CheckSpelling:
 		state.Checked = a.optionOn(checkSpellingKey)
+		state.Enabled = spelling.Available()
 	case id == keymap.CheckGrammar:
 		state.Checked = a.optionOn(checkGrammarKey)
-		state.Enabled = a.optionOn(checkSpellingKey)
+		state.Enabled = spelling.Available() && a.optionOn(checkSpellingKey)
 	case id == keymap.CorrectSpelling:
 		state.Checked = a.optionOn(correctSpellingKey)
-		state.Enabled = a.optionOn(checkSpellingKey)
+		state.Enabled = spelling.Available() && a.optionOn(checkSpellingKey)
 	case id == keymap.PredictSpelling:
 		state.Checked = a.optionOn(predictSpellingKey)
-		state.Enabled = a.optionOn(checkSpellingKey)
+		state.Enabled = spelling.Available() && a.optionOn(checkSpellingKey)
 	}
 	// A sheet's information shown, its own command alone puts it away.
 	if a.exportWindow != nil || sh.InfoShown() && id != keymap.SheetInfo {
@@ -145,31 +150,54 @@ func (a *AppState) routeCommand(command keymap.CommandID) error {
 }
 
 type globalShortcut struct {
-	modifiers ui.Modifiers
-	key       ui.Key
+	modifiers input.Modifiers
+	key       input.Key
 	command   keymap.CommandID
 }
 
+func keymapPlatformFor(goos string) keymap.Platform {
+	if goos == "darwin" {
+		return keymap.PlatformDarwin
+	}
+	return keymap.PlatformOther
+}
+
 func (a *AppState) windowShortcuts() []globalShortcut {
+	return a.windowShortcutsFor(runtime.GOOS)
+}
+
+func (a *AppState) windowShortcutsFor(goos string) []globalShortcut {
+	if a.recording {
+		return nil
+	}
 	km := a.Product.Keymap
-	if km != nil && km == a.shortcutMap {
+	desk := a.Shell != nil && a.Shell.OnDesk() && a.exportWindow == nil
+	vis := a.menuVisibilitySig(goos)
+	if km != nil && km == a.shortcutMap && goos == a.shortcutOS &&
+		a.menu == a.shortcutMenu && desk == a.shortcutDesk && !a.shortcutRecording && vis == a.shortcutVis {
 		return a.shortcuts
 	}
 	a.shortcutMap = km
+	a.shortcutOS = goos
+	a.shortcutMenu = a.menu
+	a.shortcutDesk = desk
+	a.shortcutRecording = a.recording
+	a.shortcutVis = vis
 	a.shortcuts = a.shortcuts[:0]
 	if km == nil {
 		return nil
 	}
+	platform := keymapPlatformFor(goos)
 	for _, chord := range km.Chords() {
 		for _, command := range km.CommandsFor(chord) {
 			declared, _ := km.Command(command)
 			if declared.Scope == keymap.ScopeEditing {
 				continue
 			}
-			if primary, ok := km.ChordFor(command); a.menuItems[command] != nil && ok && chord == primary {
+			if primary, ok := km.ChordFor(command); a.menuHandlesPrimaryKey(goos, command) && ok && chord == primary {
 				continue
 			}
-			modifiers, key, ok := keymap.Native(chord, keymap.PlatformCurrent)
+			modifiers, key, ok := keymap.Native(chord, platform)
 			if ok {
 				a.shortcuts = append(a.shortcuts, globalShortcut{modifiers: modifiers, key: key, command: command})
 			}
@@ -178,19 +206,81 @@ func (a *AppState) windowShortcuts() []globalShortcut {
 	return a.shortcuts
 }
 
+// menuVisibilitySig captures which command items are currently handled by the
+// native menu bar on goos so windowShortcutsFor invalidates whenever any
+// menu item's visibility changes.
+func (a *AppState) menuVisibilitySig(goos string) uint64 {
+	if a == nil || a.menu == nil {
+		return 0
+	}
+	var sig uint64 = 1
+	for id := range a.menuItems {
+		if a.menuHandlesPrimaryKey(goos, id) {
+			// Order-independent FNV-1a hash XOR so map iteration order is irrelevant.
+			var h uint64 = 14695981039346656037
+			for i := 0; i < len(id); i++ {
+				h ^= uint64(id[i])
+				h *= 1099511628211
+			}
+			sig ^= h
+		}
+	}
+	return sig
+}
+
 // pressedCommands runs the commands whose keys were pressed in the main
-// window. A command a menu item carries takes its key through the menu, so
-// it is not heard twice; an editing command is the page's, which hears
-// its key itself.
-func (a *AppState) pressedCommands(c *ui.Context) {
-	for _, sc := range a.windowShortcuts() {
+// window. A command a visible native menu item carries takes its key through
+// the menu, so it is not heard twice; an editing command is the page's, which
+// hears its key itself.
+func (a *AppState) pressedCommands(c *ui.Ctx, ev *ui.InputEvent) bool {
+	return a.pressedCommandsFor(runtime.GOOS, c, ev)
+}
+
+func (a *AppState) pressedCommandsFor(goos string, c *ui.Ctx, ev *ui.InputEvent) bool {
+	if ev == nil || ev.Kind != ui.EventKeyDown || ev.Repeat || a.recording {
+		return false
+	}
+	mods := ev.Mods & (input.ModCtrl | input.ModAlt | input.ModShift | input.ModSuper)
+	// When the platform has no application menu bar (!menu.AppMenuSupported()),
+	// standard system-role window accelerators must be answered directly here.
+	if !appMenuSupportedFor(goos) {
+		if mods == input.ModCtrl && ev.Key == input.KeyQ {
+			if a.quitFn != nil {
+				a.quitFn()
+			} else {
+				etch.App.Quit()
+			}
+			return true
+		}
+		desk := a.Shell != nil && a.Shell.OnDesk() && a.exportWindow == nil
+		if !desk && a.exportWindow == nil && mods == input.ModCtrl && ev.Key == input.KeyW {
+			if a.closeWindowFn != nil {
+				a.closeWindowFn()
+			} else if a.mainWindow != nil && !a.mainWindow.IsDestroyed() {
+				a.mainWindow.Close()
+			}
+			return true
+		}
+		if mods == 0 && ev.Key == input.KeyF11 {
+			if a.toggleFullScreenFn != nil {
+				a.toggleFullScreenFn()
+			} else if a.mainWindow != nil && !a.mainWindow.IsDestroyed() {
+				a.mainWindow.ToggleFullScreen()
+			}
+			return true
+		}
+	}
+	for _, sc := range a.windowShortcutsFor(goos) {
 		if !a.commandState(sc.command, "").Enabled {
 			continue
 		}
-		if c.Shortcut(sc.modifiers, sc.key) {
+		if sc.key == ev.Key && sc.modifiers == mods {
 			if err := a.routeCommand(sc.command); err != nil {
 				a.fail(locales.CouldntRunCommand(), err)
 			}
+			a.bump()
+			return true
 		}
 	}
+	return false
 }
