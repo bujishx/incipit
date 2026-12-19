@@ -3,10 +3,10 @@ module github.com/caelyreth/incipit
 go 1.27.3
 
 require (
+	ekesti.dev/etch v0.0.0-20261219183533-cd0569c4413a
 	github.com/blevesearch/bleve/v2 v2.6.3
 	github.com/caelyreth/untie v0.5.1
 	github.com/clipperhouse/uax29/v2 v2.7.0
-	ekesti.dev/etch v0.0.0
 	github.com/ekesti/limn v0.5.0
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/image v0.47.0
@@ -64,12 +64,10 @@ require (
 )
 
 tool (
+	ekesti.dev/etch/cmd/etch
 	github.com/caelyreth/incipit/tools/dictionary
 	github.com/caelyreth/incipit/tools/fetch
 	github.com/caelyreth/incipit/tools/fonts
 	github.com/caelyreth/incipit/tools/icon
 	github.com/caelyreth/incipit/tools/release
-	ekesti.dev/etch/cmd/etch
 )
-
-replace ekesti.dev/etch => /Users/caelyreth/Craftbench/TideBook/etch
