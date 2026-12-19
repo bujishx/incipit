@@ -333,6 +333,7 @@ func (a *AppState) previewPages(c *ui.Ctx, semantic theme.Theme, m exportMetrics
 						i := i
 						ui.Key(c, i, func() {
 							visible := ui.Use(c, func() *bool { v := true; return &v })
+							res := c.Resources()
 							ui.Box(c).W(ui.Pct(1)).MaxW(ui.Px(exportPageWidth * m.k)).Aspect(paper.Width / paper.Height).Shrink(0).
 								Bg(ground).Radius(radius).
 								Shadow(ui.Shadow{OffsetY: 1 * m.k, Blur: 6 * m.k, Color: ui.RGBA(0, 0, 0, 0.16)}).
@@ -345,7 +346,7 @@ func (a *AppState) previewPages(c *ui.Ctx, semantic theme.Theme, m exportMetrics
 										return
 									}
 									if b := pages.page(i, int(float32(r.W)*p.Scale()+0.5)); b != nil {
-										if img, ok := b.handleFor(c); ok {
+										if img, ok := b.handleFor(res); ok {
 											p.DrawImage(r, img, geom.RectF{W: 1, H: 1}, ui.RGBA(1, 1, 1, 1), radius)
 										}
 									}

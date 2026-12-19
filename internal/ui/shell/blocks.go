@@ -462,7 +462,7 @@ func (s *State) thumbnail(c *ui.Ctx, semantic theme.Theme, media string, side fl
 	frame.Body(func() {
 		switch {
 		case bitmap != nil:
-			if img, ok := bitmap.HandleFor(c); ok {
+			if img, ok := bitmap.HandleFor(c.Resources()); ok {
 				inner := components.Within(side, 0)
 				ui.Image(c, img, ui.ImageOpts{Fit: ui.ImageFitCover, Width: inner, Height: inner})
 			}

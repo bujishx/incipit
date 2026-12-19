@@ -487,7 +487,7 @@ func previewPicture(c *ui.Ctx, semantic theme.Theme, m exportMetrics, job *expor
 			Align(ui.AlignCenter, ui.AlignCenter).Clip(ui.ClipRounded).Body(func() {
 			switch {
 			case bitmap != nil:
-				if img, ok := bitmap.HandleFor(c); ok {
+				if img, ok := bitmap.HandleFor(c.Resources()); ok {
 					ui.Image(c, img, ui.ImageOpts{Fit: ui.ImageFitContain}).Size(ui.Pct(1), ui.Pct(1))
 					break
 				}
