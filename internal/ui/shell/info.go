@@ -7,12 +7,12 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/i18n"
-	"github.com/ekesti/etch/kit/focus"
-	"github.com/ekesti/etch/kit/overlay"
-	rtmotion "github.com/ekesti/etch/motion"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/kit/focus"
+	"ekesti.dev/etch/kit/overlay"
+	rtmotion "ekesti.dev/etch/motion"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // A sheet's information is all that is known of it, shown over the window

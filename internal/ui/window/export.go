@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ekesti/etch"
-	"github.com/ekesti/etch/sys/dialog"
-	"github.com/ekesti/etch/sys/locale"
-	"github.com/ekesti/etch/sys/paths"
-	sysshell "github.com/ekesti/etch/sys/shell"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/dialog"
+	"ekesti.dev/etch/sys/locale"
+	"ekesti.dev/etch/sys/paths"
+	sysshell "ekesti.dev/etch/sys/shell"
+	"ekesti.dev/etch/ui"
 
 	"github.com/caelyreth/incipit/internal/app/export"
 	"github.com/caelyreth/incipit/internal/app/library"

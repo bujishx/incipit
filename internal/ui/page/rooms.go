@@ -5,7 +5,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/ekesti/etch/gfx/text"
+	"ekesti.dev/etch/gfx/text"
 )
 
 // The page's units are a flow (flows.go), down the page: an object

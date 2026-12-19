@@ -5,8 +5,8 @@ import (
 	"sync"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/gfx/text"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
 // UIFontSize returns the window's current rem size in DIPs.

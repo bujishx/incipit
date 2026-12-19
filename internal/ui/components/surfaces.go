@@ -2,8 +2,8 @@ package components
 
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/ui"
 )
 
 // Rim is the hairline a framed box is drawn in. It is laid out inside the

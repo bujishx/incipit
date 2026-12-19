@@ -3,8 +3,8 @@ package shell
 import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // chromeButton is one of the shell's icon buttons on the desk's column

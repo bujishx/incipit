@@ -3,7 +3,7 @@ package motion
 import (
 	"time"
 
-	"github.com/ekesti/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/geom"
 )
 
 // SelectionFade is how long a selection takes to appear from none.

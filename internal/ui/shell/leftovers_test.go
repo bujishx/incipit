@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // Duplicate is one change, undone as Finder undoes it: the copy goes to

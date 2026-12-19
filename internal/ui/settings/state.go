@@ -12,7 +12,7 @@ import (
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // FontFamily describes one installed or bundled font family available to pick.

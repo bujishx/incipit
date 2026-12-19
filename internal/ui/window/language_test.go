@@ -5,7 +5,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/app/phrases"
-	"github.com/ekesti/etch/sys/menu"
+	"ekesti.dev/etch/sys/menu"
 )
 
 // TestTheMenuBarSpeaksALanguageChosenWhileRunning verifies that switching the

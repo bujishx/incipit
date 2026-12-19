@@ -10,9 +10,9 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/ui/page"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/sys/clipboard"
-	"github.com/ekesti/etch/sys/dialog"
-	sysshell "github.com/ekesti/etch/sys/shell"
+	"ekesti.dev/etch/sys/clipboard"
+	"ekesti.dev/etch/sys/dialog"
+	sysshell "ekesti.dev/etch/sys/shell"
 )
 
 // Pages show the notebook's pictures, read from its Media folder by hash;

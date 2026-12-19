@@ -9,8 +9,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // The field never claims an exact order (field-and-desk.md §4.7.5): it

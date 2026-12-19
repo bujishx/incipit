@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ekesti/etch/i18n"
+	"ekesti.dev/etch/i18n"
 )
 
 var catalogLanguages = []string{"en", "ja", "zh-Hans", "zh-Hant"}

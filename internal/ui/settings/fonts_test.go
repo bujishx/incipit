@@ -6,7 +6,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 // typefaceState is the section's state with every face of the catalog,

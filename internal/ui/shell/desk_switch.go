@@ -11,10 +11,10 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/i18n"
-	"github.com/ekesti/etch/kit/pane"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/kit/pane"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // The desk's switcher (M3) is the scrubber grown open: Go to Sheet (⌘P)

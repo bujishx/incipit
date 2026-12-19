@@ -2,7 +2,7 @@ package page
 
 import (
 	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/ekesti/etch/gfx/text"
+	"ekesti.dev/etch/gfx/text"
 )
 
 // The page's text fades out at the top and bottom of its view, so a line

@@ -1,6 +1,6 @@
 package components
 
-import "github.com/ekesti/etch/ui"
+import "ekesti.dev/etch/ui"
 
 // MenuIcon identifies an SVG icon shown beside a menu item, either template
 // (tinted by item text color) or explicitly tinted.

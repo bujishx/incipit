@@ -4,8 +4,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/ui"
 )
 
 // titleLine is how tall the title line is from the window's top, in the

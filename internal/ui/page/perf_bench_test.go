@@ -14,8 +14,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/untie"
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/ui"
 )
 
 func newBenchElement(b *testing.B, content string) *Element {

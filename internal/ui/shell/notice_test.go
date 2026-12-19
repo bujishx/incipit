@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 // What moves a sheet says so in the stats' place, with Undo: pressed, the

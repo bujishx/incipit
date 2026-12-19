@@ -8,8 +8,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/engine"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch"
-	"github.com/ekesti/etch/sys/menu"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/menu"
 )
 
 // MainMenu builds the application menu from the keymap's commands: every

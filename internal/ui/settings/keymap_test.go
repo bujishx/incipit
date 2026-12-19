@@ -10,9 +10,9 @@ import (
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // primary is the platform's primary shortcut modifier as Etch reports it.

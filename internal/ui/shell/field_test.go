@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // The window opens on the field, the sheets open waiting on the desk past

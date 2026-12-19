@@ -3,8 +3,8 @@ package components
 import (
 	"math"
 
-	"github.com/ekesti/etch/gfx/svg"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/ui"
 )
 
 // trimPath flattens cmds to line segments and returns the prefix of total

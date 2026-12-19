@@ -6,8 +6,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/motion"
-	"github.com/ekesti/etch/gfx/text"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
 func (el *Element) wheelAcross(x, y float32, ev ui.InputEvent, dx float32, at time.Time) bool {

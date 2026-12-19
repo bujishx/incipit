@@ -16,9 +16,9 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/page/table"
 	"github.com/caelyreth/incipit/internal/ui/pdf"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/gfx/svg"
-	"github.com/ekesti/etch/gfx/text"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
 // A page prints as a document is read, not as it is written: the same

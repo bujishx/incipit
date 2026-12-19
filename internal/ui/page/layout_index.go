@@ -6,7 +6,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/present"
 	"github.com/clipperhouse/uax29/v2/graphemes"
-	"github.com/ekesti/etch/gfx/text"
+	"ekesti.dev/etch/gfx/text"
 )
 
 func (sl *surfaceLayout) u16Of(off, stop int) int {

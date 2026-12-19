@@ -5,11 +5,11 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/kit/control"
-	"github.com/ekesti/etch/kit/focus"
-	"github.com/ekesti/etch/kit/overlay"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/kit/control"
+	"ekesti.dev/etch/kit/focus"
+	"ekesti.dev/etch/kit/overlay"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 type ToolShape uint8

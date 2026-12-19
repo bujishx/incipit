@@ -1,10 +1,10 @@
 package components
 
 import (
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/gfx/svg"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // ProgressRing is a ring size across that fills clockwise from the top as

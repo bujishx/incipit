@@ -16,7 +16,7 @@ import (
 	"strings"
 
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/i18n"
+	"ekesti.dev/etch/i18n"
 )
 
 // Text is a key's words, or the key itself when it has none.

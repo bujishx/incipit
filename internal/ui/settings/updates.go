@@ -13,13 +13,13 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch"
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/i18n"
-	"github.com/ekesti/etch/kit/control"
-	"github.com/ekesti/etch/sys/input"
-	sysupdater "github.com/ekesti/etch/sys/updater"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/kit/control"
+	"ekesti.dev/etch/sys/input"
+	sysupdater "ekesti.dev/etch/sys/updater"
+	"ekesti.dev/etch/ui"
 )
 
 const (

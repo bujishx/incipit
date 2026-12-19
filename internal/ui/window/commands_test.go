@@ -9,7 +9,7 @@ import (
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/shell"
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 func catalogCommand(t *testing.T, commands []shell.Command, id keymap.CommandID) shell.Command {

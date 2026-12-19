@@ -12,9 +12,9 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
 	"github.com/caelyreth/untie"
-	"github.com/ekesti/etch/gfx/text"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // Formulas are drawn as math, set by internal/ui/formula, wherever they are:

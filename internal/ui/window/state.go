@@ -25,11 +25,11 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/sys/menu"
-	systheme "github.com/ekesti/etch/sys/theme"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/sys/menu"
+	systheme "ekesti.dev/etch/sys/theme"
+	"ekesti.dev/etch/ui"
 )
 
 // AppState owns one main-window notebook and its app-wide settings.

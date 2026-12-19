@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/caelyreth/incipit/internal/ui/shell"
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 // A task written in a sheet counts in its row and in its group's tree,

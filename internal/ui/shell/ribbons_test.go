@@ -8,9 +8,9 @@ import (
 
 	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
-	"github.com/ekesti/etch/ui/uitest"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
+	"ekesti.dev/etch/ui/uitest"
 )
 
 // pressKey opens the key name from its idle ribbon around the open pill.

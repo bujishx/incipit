@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ekesti/etch/gfx/svg"
-	"github.com/ekesti/etch/ui"
-	"github.com/ekesti/etch/ui/uitest"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/ui"
+	"ekesti.dev/etch/ui/uitest"
 )
 
 const (

@@ -9,7 +9,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/themes"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 type Appearance uint8

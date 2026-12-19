@@ -7,11 +7,11 @@ import (
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/kit/edit"
-	"github.com/ekesti/etch/kit/overlay"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/kit/edit"
+	"ekesti.dev/etch/kit/overlay"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // MenuPresentation selects between OS-native menus (macOS) and Incipit's

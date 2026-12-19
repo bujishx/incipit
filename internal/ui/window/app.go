@@ -13,14 +13,14 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/onboarding"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch"
-	"github.com/ekesti/etch/sys/dialog"
-	syslocale "github.com/ekesti/etch/sys/locale"
-	"github.com/ekesti/etch/sys/menu"
-	"github.com/ekesti/etch/sys/paths"
-	sysshell "github.com/ekesti/etch/sys/shell"
-	systheme "github.com/ekesti/etch/sys/theme"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/dialog"
+	syslocale "ekesti.dev/etch/sys/locale"
+	"ekesti.dev/etch/sys/menu"
+	"ekesti.dev/etch/sys/paths"
+	sysshell "ekesti.dev/etch/sys/shell"
+	systheme "ekesti.dev/etch/sys/theme"
+	"ekesti.dev/etch/ui"
 )
 
 func Run() error {

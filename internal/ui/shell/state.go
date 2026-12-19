@@ -8,7 +8,7 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/page"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // Command is one of the app's commands: what it is called, the group it

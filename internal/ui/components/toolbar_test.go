@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/ui"
-	"github.com/ekesti/etch/ui/uitest"
+	"ekesti.dev/etch/ui"
+	"ekesti.dev/etch/ui/uitest"
 )
 
 // A bar's groups hold while what they are offered for keeps changing, as

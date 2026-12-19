@@ -6,9 +6,9 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	rtmotion "github.com/ekesti/etch/motion"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	rtmotion "ekesti.dev/etch/motion"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // FindCount is what a sheet's find found: how many matches, and the one

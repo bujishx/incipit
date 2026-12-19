@@ -9,7 +9,7 @@ import (
 	"github.com/caelyreth/incipit/internal/app/storage"
 	"github.com/caelyreth/incipit/internal/app/workspace"
 	"github.com/caelyreth/incipit/internal/ui/shell"
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 func openNotebookApp(t *testing.T, root string) *AppState {

@@ -8,7 +8,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/engine"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/gfx/text"
+	"ekesti.dev/etch/gfx/text"
 )
 
 // wide is a paragraph of wide letters, which the estimate takes for

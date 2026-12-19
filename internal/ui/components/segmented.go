@@ -2,9 +2,9 @@ package components
 
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/kit/nav"
-	"github.com/ekesti/etch/motion"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/kit/nav"
+	"ekesti.dev/etch/motion"
+	"ekesti.dev/etch/ui"
 )
 
 type SegmentOption struct {

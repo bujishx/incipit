@@ -7,9 +7,9 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/sys/transfer"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/sys/transfer"
+	"ekesti.dev/etch/ui"
 )
 
 // springFor is how long something is held over a group before the field

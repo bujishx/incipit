@@ -12,9 +12,9 @@ import (
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/sys/input"
-	sysupdater "github.com/ekesti/etch/sys/updater"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/sys/input"
+	sysupdater "ekesti.dev/etch/sys/updater"
+	"ekesti.dev/etch/ui"
 )
 
 func TestUpdatesSectionStatesAndActions(t *testing.T) {

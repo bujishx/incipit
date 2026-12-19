@@ -9,10 +9,10 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/ekesti/etch/gfx/text"
-	"github.com/ekesti/etch/i18n"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // The page's tools (field-and-desk.md §4.2) are the commands the rules

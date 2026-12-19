@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/i18n"
+	"ekesti.dev/etch/i18n"
 )
 
 // Describe says a key's value in words, as a filter shows it: 7d as "in

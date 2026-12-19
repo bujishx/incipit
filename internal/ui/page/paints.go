@@ -3,8 +3,8 @@ package page
 import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/present"
-	"github.com/ekesti/etch/gfx/text"
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
 )
 
 // Every paint the engine publishes, the selection, what the next delete

@@ -9,14 +9,14 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/gfx/svg"
-	"github.com/ekesti/etch/kit/edit"
-	"github.com/ekesti/etch/kit/overlay"
-	sysinput "github.com/ekesti/etch/sys/input"
-	sysmenu "github.com/ekesti/etch/sys/menu"
-	"github.com/ekesti/etch/ui"
-	"github.com/ekesti/etch/ui/uitest"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/kit/edit"
+	"ekesti.dev/etch/kit/overlay"
+	sysinput "ekesti.dev/etch/sys/input"
+	sysmenu "ekesti.dev/etch/sys/menu"
+	"ekesti.dev/etch/ui"
+	"ekesti.dev/etch/ui/uitest"
 )
 
 func TestMenuSysMenuConversion(t *testing.T) {

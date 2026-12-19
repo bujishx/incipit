@@ -2,8 +2,8 @@ package components
 
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/kit/control"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/kit/control"
+	"ekesti.dev/etch/ui"
 )
 
 // Switch is Incipit's controlled settings switch using the source 34x20/14 geometry

@@ -2,8 +2,8 @@ package components
 
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/kit/overlay"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/kit/overlay"
+	"ekesti.dev/etch/ui"
 )
 
 // HintSide is where a hint stands by its control: toward the open space

@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/caelyreth/incipit/internal/app/storage"
-	"github.com/ekesti/etch"
-	"github.com/ekesti/etch/sys/paths"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/paths"
 )
 
 func TestNotebookBaseByPlatform(t *testing.T) {

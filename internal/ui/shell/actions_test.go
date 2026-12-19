@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 // The trash is emptied from Empty Trash, which stands labelled beside the

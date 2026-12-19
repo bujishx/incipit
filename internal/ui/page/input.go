@@ -7,8 +7,8 @@ import (
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/ekesti/etch/sys/transfer"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/sys/transfer"
+	"ekesti.dev/etch/ui"
 )
 
 // The page translates input into intents, sending each to the engine with

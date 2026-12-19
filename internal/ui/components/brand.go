@@ -10,10 +10,10 @@ import (
 	"sync"
 
 	"github.com/caelyreth/incipit/assets"
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/gfx/gpu"
-	"github.com/ekesti/etch/gfx/svg"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/gpu"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/ui"
 )
 
 // brandShape is one filled path of the mark: its data and its fill rule.

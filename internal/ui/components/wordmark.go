@@ -2,7 +2,7 @@ package components
 
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // Wordmark is Incipit's name as the app sets it wherever it names

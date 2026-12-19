@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 // Resized a little at a time, the field stands each frame as its new

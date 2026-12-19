@@ -3,8 +3,8 @@ package keymap
 import (
 	"testing"
 
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 func TestNormalizeModifiersUsesPlatformPrimary(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/ui/page"
 	"github.com/caelyreth/incipit/locales"
-	sysshell "github.com/ekesti/etch/sys/shell"
-	sysspelling "github.com/ekesti/etch/sys/spelling"
+	sysshell "ekesti.dev/etch/sys/shell"
+	sysspelling "ekesti.dev/etch/sys/spelling"
 )
 
 // pageRoot is the id of every page's root node; ids are per page.

@@ -13,7 +13,7 @@ import (
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	"github.com/caelyreth/incipit/internal/ui/settings"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/gfx/text"
+	"ekesti.dev/etch/gfx/text"
 )
 
 func TestFontStateFamilyResolution(t *testing.T) {

@@ -3,8 +3,8 @@ package window
 import (
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/locales"
-	sysshell "github.com/ekesti/etch/sys/shell"
-	sysupdater "github.com/ekesti/etch/sys/updater"
+	sysshell "ekesti.dev/etch/sys/shell"
+	sysupdater "ekesti.dev/etch/sys/updater"
 )
 
 const updateNoticeID = "app.updates"

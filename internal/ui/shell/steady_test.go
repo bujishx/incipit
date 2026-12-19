@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 // While a key's values are written, the room the ribbons take only grows:

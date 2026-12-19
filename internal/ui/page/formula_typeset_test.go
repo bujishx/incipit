@@ -6,8 +6,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/ui/components"
 
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/ui"
 )
 
 func TestFormulaMovesAsOneBoxAtFractionalOrigins(t *testing.T) {

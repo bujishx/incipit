@@ -7,7 +7,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/manifest"
 	"github.com/caelyreth/incipit/internal/ui/window"
-	"github.com/ekesti/etch"
+	"ekesti.dev/etch"
 )
 
 func isDevMode() bool {

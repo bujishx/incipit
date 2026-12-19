@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ekesti/etch/i18n"
+	"ekesti.dev/etch/i18n"
 )
 
 var (

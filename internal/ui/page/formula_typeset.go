@@ -16,9 +16,9 @@ import (
 	"github.com/caelyreth/untie"
 	"github.com/caelyreth/untie/render"
 	untiesource "github.com/caelyreth/untie/source"
-	"github.com/ekesti/etch/gfx/svg"
-	"github.com/ekesti/etch/gfx/text"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 )
 
 // kept bounds how many formulas stay set between layouts: more than a long

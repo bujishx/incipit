@@ -6,7 +6,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/motion"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 func TestBreathingRepaintsOnlyTheCaret(t *testing.T) {

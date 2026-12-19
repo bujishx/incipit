@@ -5,7 +5,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/ui/motion"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // OverscrollStyle is one surface's edge behavior. Its rubber band reaches

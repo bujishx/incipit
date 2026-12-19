@@ -3,8 +3,8 @@ package components
 import (
 	"time"
 
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/ui"
 )
 
 // Fold opens and closes content in place. Its height follows the content's

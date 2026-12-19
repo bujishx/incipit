@@ -11,8 +11,8 @@ import (
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/sys/menu"
-	sysupdater "github.com/ekesti/etch/sys/updater"
+	"ekesti.dev/etch/sys/menu"
+	sysupdater "ekesti.dev/etch/sys/updater"
 )
 
 type stubUpdaterBackend struct {

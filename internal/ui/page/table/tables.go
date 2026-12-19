@@ -2,7 +2,7 @@ package table
 
 import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
-	"github.com/ekesti/etch/gfx/text"
+	"ekesti.dev/etch/gfx/text"
 )
 
 // A table is its cells set out in a grid (vocab.Grid): each cell one of

@@ -11,11 +11,11 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/onboarding"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch"
-	"github.com/ekesti/etch/sys/dialog"
-	sysshell "github.com/ekesti/etch/sys/shell"
-	systheme "github.com/ekesti/etch/sys/theme"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/dialog"
+	sysshell "ekesti.dev/etch/sys/shell"
+	systheme "ekesti.dev/etch/sys/theme"
+	"ekesti.dev/etch/ui"
 )
 
 // The walkthrough's window opens at this size and grows no smaller: each

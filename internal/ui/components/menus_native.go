@@ -11,11 +11,11 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/ekesti/etch"
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/gfx/svg"
-	sysmenu "github.com/ekesti/etch/sys/menu"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/svg"
+	sysmenu "ekesti.dev/etch/sys/menu"
+	"ekesti.dev/etch/ui"
 	"golang.org/x/image/vector"
 )
 

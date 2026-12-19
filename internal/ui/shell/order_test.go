@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // A sort is the list's: written, the place stands as a list, and the

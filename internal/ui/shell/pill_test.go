@@ -7,7 +7,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 // Words written search: the field shows the sheets found, and Return opens

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 func BenchmarkShellFrames(b *testing.B) {

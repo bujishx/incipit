@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/motion"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // ThemeTransition is about how long a theme or accent change takes to

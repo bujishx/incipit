@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ekesti/etch/ui"
-	"github.com/ekesti/etch/ui/uitest"
+	"ekesti.dev/etch/ui"
+	"ekesti.dev/etch/ui/uitest"
 )
 
 // sameColors compares only colors; labels always name the target.

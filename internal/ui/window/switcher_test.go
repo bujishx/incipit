@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 // Go to Sheet on the desk grows the overview open into the switcher and

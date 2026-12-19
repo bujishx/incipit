@@ -4,8 +4,8 @@ import (
 	"slices"
 	"time"
 
-	rtmotion "github.com/ekesti/etch/motion"
-	"github.com/ekesti/etch/ui"
+	rtmotion "ekesti.dev/etch/motion"
+	"ekesti.dev/etch/ui"
 )
 
 // The field's order is one the eye can read (field-and-desk.md §4.7.5): a

@@ -12,10 +12,10 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/gfx/text"
-	kitctrl "github.com/ekesti/etch/kit/control"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/text"
+	kitctrl "ekesti.dev/etch/kit/control"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // A tag being written opens a picker under it: the notebook's tags its

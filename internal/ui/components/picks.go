@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/motion"
-	"github.com/ekesti/etch/gfx/geom"
-	"github.com/ekesti/etch/gfx/svg"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/ui"
 )
 
 type pickedRow struct {

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 // What writing adds to the pages is written today, less what it takes

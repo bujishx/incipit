@@ -19,8 +19,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/pdf"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/sys/paths"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/sys/paths"
 )
 
 // A group exports as a folder of its sheets, its groups folders within,

@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // contrast is the WCAG 2 contrast ratio of two colors (by their straight RGB).

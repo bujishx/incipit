@@ -7,8 +7,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/kit/pane"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/kit/pane"
+	"ekesti.dev/etch/ui"
 )
 
 // The settings stand in the field as cards (field-and-desk.md §4.4.1):

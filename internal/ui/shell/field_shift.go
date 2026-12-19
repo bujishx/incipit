@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
-	rtmotion "github.com/ekesti/etch/motion"
-	"github.com/ekesti/etch/ui"
+	rtmotion "ekesti.dev/etch/motion"
+	"ekesti.dev/etch/ui"
 )
 
 // shiftSpring is the field's [0..1] progress spring. Because it drives

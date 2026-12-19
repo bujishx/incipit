@@ -9,9 +9,9 @@ import (
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/app/themes"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch"
-	"github.com/ekesti/etch/sys/dialog"
-	sysshell "github.com/ekesti/etch/sys/shell"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/dialog"
+	sysshell "ekesti.dev/etch/sys/shell"
 )
 
 // themeState holds built-in and custom color schemes loaded from <userData>/themes.

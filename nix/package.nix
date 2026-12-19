@@ -60,7 +60,7 @@ pkgs.buildGo127Module {
     go tool dictionary -src ${cjdict}
     LD_LIBRARY_PATH="${lib.makeLibraryPath desktopLibraries}" \
       go tool icon assets/profile.icon assets/icon.png
-    go run github.com/ekesti/etch/cmd/etch build --bundle --platform linux/${arch}
+    go run ekesti.dev/etch/cmd/etch build --bundle --platform linux/${arch}
     runHook postBuild
   '';
 

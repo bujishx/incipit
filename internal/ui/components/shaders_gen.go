@@ -3,7 +3,7 @@
 package components
 
 import (
-	"github.com/ekesti/etch/gfx/gpu"
+	"ekesti.dev/etch/gfx/gpu"
 )
 
 // BrandStampParams holds typed uniform parameters for shader "brand_stamp".

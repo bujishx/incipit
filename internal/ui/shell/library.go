@@ -8,8 +8,8 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/i18n"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/ui"
 )
 
 // Last places a sheet or a group after all the others.

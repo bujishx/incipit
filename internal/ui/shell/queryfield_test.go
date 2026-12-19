@@ -7,8 +7,8 @@ import (
 
 	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 func TestQueryFieldFindInSheetReactivity(t *testing.T) {

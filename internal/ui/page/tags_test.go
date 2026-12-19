@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/ekesti/etch/sys/input"
+	"ekesti.dev/etch/sys/input"
 )
 
 func key(el *Element, k input.Key) bool {

@@ -2,8 +2,8 @@ package window
 
 import (
 	"github.com/caelyreth/incipit/locales"
-	syslocale "github.com/ekesti/etch/sys/locale"
-	"github.com/ekesti/etch/sys/menu"
+	syslocale "ekesti.dev/etch/sys/locale"
+	"ekesti.dev/etch/sys/menu"
 )
 
 // chooseLanguage switches the active application language ("" follows System)

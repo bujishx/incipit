@@ -2,8 +2,8 @@ package shell
 
 import (
 	"github.com/caelyreth/incipit/internal/ui/components"
-	rtmotion "github.com/ekesti/etch/motion"
-	"github.com/ekesti/etch/ui"
+	rtmotion "ekesti.dev/etch/motion"
+	"ekesti.dev/etch/ui"
 )
 
 // The library answers at the speed of a click: the field is something

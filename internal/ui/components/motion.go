@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
-	rtmotion "github.com/ekesti/etch/motion"
-	"github.com/ekesti/etch/ui"
+	rtmotion "ekesti.dev/etch/motion"
+	"ekesti.dev/etch/ui"
 )
 
 // Motion takes one of four durations, by how much moves: a press, a tint

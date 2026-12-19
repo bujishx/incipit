@@ -10,10 +10,10 @@ import (
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch"
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/sys/spelling"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/sys/spelling"
+	"ekesti.dev/etch/ui"
 )
 
 // ErrUnknownCommand reports a command the window does not answer.

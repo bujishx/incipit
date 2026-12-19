@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	sysupdater "github.com/ekesti/etch/sys/updater"
+	sysupdater "ekesti.dev/etch/sys/updater"
 )
 
 type fakeBackend struct {

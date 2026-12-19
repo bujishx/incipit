@@ -3,9 +3,9 @@ package components
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/gfx/text"
-	"github.com/ekesti/etch/i18n"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/ui"
 )
 
 // RollingNumber animates integer changes by sliding old and new digits

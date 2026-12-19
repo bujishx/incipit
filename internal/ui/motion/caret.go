@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/ekesti/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/geom"
 )
 
 // CaretSolid is how long the caret stays fully opaque after activity. It

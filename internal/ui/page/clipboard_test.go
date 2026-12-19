@@ -12,7 +12,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/ekesti/etch/sys/transfer"
+	"ekesti.dev/etch/sys/transfer"
 )
 
 func TestPastedPrefersAStructuredSlice(t *testing.T) {

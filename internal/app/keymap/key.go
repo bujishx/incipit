@@ -3,8 +3,8 @@ package keymap
 import (
 	"runtime"
 
-	"github.com/ekesti/etch/sys/input"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 // Platform selects the native meaning of the primary modifier and platform

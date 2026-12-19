@@ -3,7 +3,7 @@ package shell
 import (
 	"slices"
 
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // Where the field is scrolled is one thing, read and moved in one way.

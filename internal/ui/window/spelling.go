@@ -6,8 +6,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policies/spelling"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/ekesti/etch/sys/menu"
-	sysspelling "github.com/ekesti/etch/sys/spelling"
+	"ekesti.dev/etch/sys/menu"
+	sysspelling "ekesti.dev/etch/sys/spelling"
 )
 
 // systemSpelling adapts the host OS spelling checker to the spelling policy.

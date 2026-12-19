@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ekesti/etch"
-	"github.com/ekesti/etch/i18n"
-	syslocale "github.com/ekesti/etch/sys/locale"
-	sysupdater "github.com/ekesti/etch/sys/updater"
+	"ekesti.dev/etch"
+	"ekesti.dev/etch/i18n"
+	syslocale "ekesti.dev/etch/sys/locale"
+	sysupdater "ekesti.dev/etch/sys/updater"
 )
 
 const (

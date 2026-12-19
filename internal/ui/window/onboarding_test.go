@@ -10,7 +10,7 @@ import (
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/app/storage"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/ekesti/etch/sys/paths"
+	"ekesti.dev/etch/sys/paths"
 )
 
 func TestLostFromLocationErrorPointsToFolderNotJSON(t *testing.T) {

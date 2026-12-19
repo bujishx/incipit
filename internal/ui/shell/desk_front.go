@@ -2,7 +2,7 @@ package shell
 
 import (
 	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/ui"
 )
 
 // One column on the desk is in front, and every column shows whether it

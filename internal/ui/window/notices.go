@@ -6,7 +6,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/storage"
 	"github.com/caelyreth/incipit/locales"
-	sysshell "github.com/ekesti/etch/sys/shell"
+	sysshell "ekesti.dev/etch/sys/shell"
 )
 
 // The notices the notebook keeps up to date, each by its ID, so a state

@@ -14,10 +14,10 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/present"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/ekesti/etch/gfx/text"
-	sysclip "github.com/ekesti/etch/sys/clipboard"
-	"github.com/ekesti/etch/sys/transfer"
-	"github.com/ekesti/etch/ui"
+	"ekesti.dev/etch/gfx/text"
+	sysclip "ekesti.dev/etch/sys/clipboard"
+	"ekesti.dev/etch/sys/transfer"
+	"ekesti.dev/etch/ui"
 )
 
 // Editor is one page's view of an engine: it runs intents, keeps the
