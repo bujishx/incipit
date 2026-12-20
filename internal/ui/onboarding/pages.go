@@ -108,7 +108,7 @@ func (s *State) pageView(c *ui.Ctx, semantic theme.Theme, m metrics, animate boo
 // it, a line of the song it is named from with the song's title, and the
 // way in.
 func (s *State) welcome(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, now time.Time) {
-	ui.Col(c).W(ui.Pct(1)).H(ui.Flex(1)).Align(ui.AlignCenter, ui.AlignCenter).Gap(0).Body(func() {
+	ui.Col(c).W(ui.Pct(1)).Align(ui.AlignCenter, ui.AlignCenter).Gap(0).Body(func() {
 		drawn := s.inkAfter(now, 120*time.Millisecond, 1100*time.Millisecond, animate)
 		if drawn < 1 {
 			s.needAnim = true
@@ -152,7 +152,7 @@ func (s *State) inkAfter(now time.Time, wait, draw time.Duration, animate bool) 
 // spread is a page of a choice: its headline, and a line more where one
 // is needed, on the left, and what it chooses between on the right.
 func (s *State) spread(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, headline, body string, choices func()) {
-	ui.Row(c).W(ui.Pct(1)).H(ui.Flex(1)).MinH(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).Gap(m.gap).Body(func() {
+	ui.Row(c).W(ui.Pct(1)).Align(ui.AlignStart, ui.AlignCenter).Gap(m.gap).Body(func() {
 		ui.Col(c).W(ui.Px(m.words)).Shrink(0).Gap(12 * m.k).Body(func() {
 			s.enter(c, ui.Text(c, headline, text.Style{
 				Family:        theme.ProseFontFamily,

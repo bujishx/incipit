@@ -108,7 +108,7 @@ func (s *State) reopen(root string) {
 // what can be done, before anything is.
 func (s *State) lostView(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool) {
 	lost := s.lost
-	ui.Col(c).W(ui.Pct(1)).H(ui.Flex(1)).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
+	ui.Col(c).W(ui.Pct(1)).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
 		ui.Col(c).W(ui.Px(lostMeasure*m.k)).MaxW(ui.Pct(1)).Gap(14 * m.k).Body(func() {
 			s.enter(c, components.Icon(c, components.IconFolderSearch.SVG(), 30*m.k, semantic.Accent.Foreground).
 				Pad(ui.Edge{Bottom: 6 * m.k}), 0, animate)

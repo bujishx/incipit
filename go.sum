@@ -4,6 +4,8 @@ ekesti.dev/etch v0.0.0-20261220093949-de57efc413bc h1:8Nz4e1yuK6Vk1/WGyPpUzMKxuK
 ekesti.dev/etch v0.0.0-20261220093949-de57efc413bc/go.mod h1:icNUoynFa01eTJz5jExWEf30E+5p63lVvyUMDp41MS4=
 ekesti.dev/etch v0.0.0-20261220102816-3af5592e8ccd h1:NHQr9MfgXBrKuZv2ibiSaZjoeJB+B8fD2+ynw091IQU=
 ekesti.dev/etch v0.0.0-20261220102816-3af5592e8ccd/go.mod h1:icNUoynFa01eTJz5jExWEf30E+5p63lVvyUMDp41MS4=
+ekesti.dev/etch v0.0.0-20261220112524-b93bde670168 h1:CtAWKm4D21M15RrZ8uljbp/45fha5VWD1vTJNApWBYI=
+ekesti.dev/etch v0.0.0-20261220112524-b93bde670168/go.mod h1:icNUoynFa01eTJz5jExWEf30E+5p63lVvyUMDp41MS4=
 github.com/RoaringBitmap/roaring/v2 v2.14.5 h1:ckd0o545JqDPeVJDgeFoaM21eBixUnlWfYgjE5VnyWw=
 github.com/RoaringBitmap/roaring/v2 v2.14.5/go.mod h1:eq4wdNXxtJIS/oikeCzdX1rBzek7ANzbth041hrU8Q4=
 github.com/bits-and-blooms/bitset v1.24.2 h1:M7/NzVbsytmtfHbumG+K2bremQPMJuqv1JD3vOaFxp0=
