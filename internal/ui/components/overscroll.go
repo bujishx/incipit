@@ -1,18 +1,29 @@
 package components
 
 import (
+	"cmp"
+	"math"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/motion"
 	"github.com/caelyreth/incipit/internal/ui/theme"
+	rtmotion "ekesti.dev/etch/motion"
+	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
 )
 
-// OverscrollStyle is one surface's edge behavior. Its rubber band reaches
-// Share of the viewport, at least Minimum DIPs at the default UI size: a
-// pull near the edge moves it about Resistance as far, giving less as it
-// nears that extent. Response and DampingRatio are its return spring, as
-// motion.Profile describes them.
+const (
+	// touchHoldTimeout releases a precise touchpad overscroll pull if the host
+	// stops delivering events without an explicit ScrollPhaseEnded.
+	touchHoldTimeout = 90 * time.Millisecond
+	// scrollMaxStep caps one frame's physics step so a stalled frame eases
+	// smoothly instead of jumping.
+	scrollMaxStep = 50 * time.Millisecond
+)
+
+// OverscrollStyle configures one custom-offset surface's edge behavior on
+// Etch's motion.ScrollState. Its rubber band reaches Share of the viewport
+// (at least Minimum DIPs at DefaultUIFontSize) with Resistance, returning on a
+// spring with period Response (seconds) and DampingRatio.
 type OverscrollStyle struct {
 	Share        float32
 	Minimum      float32
@@ -21,13 +32,7 @@ type OverscrollStyle struct {
 	DampingRatio float32
 }
 
-// Overscroll profiles from the roomiest reading surface to controls. A
-// band reaches a share of its view, so the edge gives the same at any
-// window size; the smaller a surface, the shorter and firmer its band and
-// the quicker its return. Each return is a loose, critically damped spring
-// that eases home without swinging past the edge, and each edge meets
-// what arrives at it as it resists a pull, so a slow scroll barely moves
-// it and a fling carries it out.
+// Overscroll presets for Incipit's custom-drawn / custom-offset surfaces.
 var (
 	OverscrollEditor = OverscrollStyle{
 		Share: 0.35, Minimum: 120,
@@ -37,17 +42,9 @@ var (
 		Share: 0.3, Minimum: 100,
 		Resistance: 0.36, Response: 0.5, DampingRatio: 1,
 	}
-	OverscrollList = OverscrollStyle{
-		Share: 0.25, Minimum: 80,
-		Resistance: 0.32, Response: 0.46, DampingRatio: 1,
-	}
-	OverscrollCompact = OverscrollStyle{
-		Share: 0.2, Minimum: 40,
-		Resistance: 0.28, Response: 0.42, DampingRatio: 1,
-	}
 )
 
-// Limit is the extent of this style's rubber band over a viewport.
+// Limit returns the rubber-band extent over viewport at uiFontSize.
 func (s OverscrollStyle) Limit(viewport, uiFontSize float32) float32 {
 	if uiFontSize <= 0 {
 		uiFontSize = theme.DefaultUIFontSize
@@ -55,101 +52,236 @@ func (s OverscrollStyle) Limit(viewport, uiFontSize float32) float32 {
 	return max(s.Minimum*uiFontSize/theme.DefaultUIFontSize, viewport*s.Share)
 }
 
-// Scroll owns an axis's position and applies this style at its bounds:
-// the event's delta along the axis, at its time. A notch of a mouse wheel
-// joins wheel's spring, handed over a frame at a time by Step so it
-// scrolls smoothly; a touchpad's precise gesture already comes a frame at
-// a time and, with the momentum after it, moves the axis at once.
-func (s OverscrollStyle) Scroll(
-	wheel *motion.Wheel,
-	elastic *motion.Elastic,
-	position, delta, low, high, viewport, uiFontSize float32,
-	event ui.InputEvent,
-) float32 {
-	return s.ScrollAt(wheel, elastic, position, delta, low, high, viewport, uiFontSize, event, motion.EventTime(event.Timestamp))
+// Spec builds an Etch motion.ScrollSpec with WheelOverscroll enabled for [low, high].
+func (s OverscrollStyle) Spec(low, high, viewport, uiFontSize float32) rtmotion.ScrollSpec {
+	resp := s.Response
+	if resp <= 0 {
+		resp = 0.7
+	}
+	damp := s.DampingRatio
+	if damp <= 0 {
+		damp = 1
+	}
+	omega := 2 * math.Pi / float64(resp)
+	return rtmotion.ScrollSpec{
+		MinOffset:        low,
+		MaxOffset:        high,
+		ViewportSize:     viewport,
+		BounceStiffness:  omega * omega,
+		BounceDamping:    2 * float64(damp) * omega,
+		OverscrollResist: float64(s.Resistance),
+		OverscrollLimit:  float64(s.Limit(viewport, uiFontSize)),
+		WheelOverscroll:  true,
+	}
 }
 
-// ScrollAt is Scroll using an explicit wall/clock timestamp so tests and live
-// views share the same clock between input events and Step calls.
+// ScrollAxis drives one axis of a custom-offset scroll surface (Editor, Field,
+// CodeBlock, Table) on top of Etch's motion.ScrollState with WheelOverscroll.
+type ScrollAxis struct {
+	state     rtmotion.ScrollState
+	low, high float32
+	last      time.Time
+	touchAt   time.Time
+	holding   bool
+	synced    bool
+	lastPos   float32
+}
+
+// Overscroll returns the visual edge displacement past [low, high], positive
+// when pulled past the start edge and negative when pulled past the end edge.
+func (a *ScrollAxis) Overscroll() float32 {
+	if a == nil || !a.synced {
+		return 0
+	}
+	off := a.state.Offset()
+	clamped := max(a.low, min(off, a.high))
+	return clamped - off
+}
+
+// Moving reports whether wheel smoothing, return bounce, or a held edge pull is active.
+func (a *ScrollAxis) Moving() bool {
+	if a == nil {
+		return false
+	}
+	return a.state.Active() || a.holding
+}
+
+// WheelMoving reports whether discrete mouse-wheel smoothing is currently in flight.
+func (a *ScrollAxis) WheelMoving() bool {
+	if a == nil {
+		return false
+	}
+	return a.state.WheelSmoothing()
+}
+
+// Snap places the axis immediately at pos and stops all active scroll/overscroll motion.
+func (a *ScrollAxis) Snap(pos float32) {
+	if a == nil {
+		return
+	}
+	a.state.Snap(pos)
+	a.holding = false
+	a.last = time.Time{}
+	a.touchAt = time.Time{}
+	a.lastPos = pos
+	a.synced = true
+}
+
+// CancelWheel stops any in-flight discrete mouse-wheel glide while allowing an
+// active overscroll stretch to settle smoothly if present.
+func (a *ScrollAxis) CancelWheel(pos float32) {
+	if a == nil {
+		return
+	}
+	if a.Overscroll() == 0 {
+		a.Snap(pos)
+		return
+	}
+	if a.state.WheelSmoothing() {
+		a.state.AnimateTo(max(a.low, min(a.state.Offset(), a.high)))
+	}
+}
+
+func (a *ScrollAxis) syncExternal(pos float32) {
+	if !a.synced || pos != a.lastPos {
+		a.Snap(pos)
+	}
+}
+
+func (a *ScrollAxis) configure(spec rtmotion.ScrollSpec) {
+	a.low, a.high = spec.MinOffset, spec.MaxOffset
+	if a.holding {
+		return
+	}
+	cur := a.state.Spec()
+	if cur.MinOffset != spec.MinOffset ||
+		cur.MaxOffset != spec.MaxOffset ||
+		cur.ViewportSize != spec.ViewportSize ||
+		cur.BounceStiffness != spec.BounceStiffness ||
+		cur.BounceDamping != spec.BounceDamping ||
+		cur.OverscrollResist != spec.OverscrollResist ||
+		cur.OverscrollLimit != spec.OverscrollLimit ||
+		cur.WheelOverscroll != spec.WheelOverscroll {
+		a.state.Configure(spec)
+	}
+}
+
+// ScrollAt applies one pointer scroll event to axis at now and returns the
+// updated clamped content position.
 func (s OverscrollStyle) ScrollAt(
-	wheel *motion.Wheel,
-	elastic *motion.Elastic,
+	axis *ScrollAxis,
 	position, delta, low, high, viewport, uiFontSize float32,
 	event ui.InputEvent,
 	now time.Time,
 ) float32 {
+	if axis == nil {
+		return position
+	}
+	rangeLow, rangeHigh := min(low, position), max(high, position)
+	axis.syncExternal(position)
+	axis.configure(s.Spec(rangeLow, rangeHigh, viewport, uiFontSize))
+
 	evTime := now
-	if evTime.IsZero() {
-		evTime = motion.EventTime(event.Timestamp)
+	if evTime.IsZero() && event.Timestamp != 0 {
+		evTime = time.Unix(0, 0).Add(event.Timestamp)
 	}
-	phase := motion.Phase(event.Precise, event.Momentum)
-	if phase == motion.Direct && event.DX == 0 && event.DY == 0 {
-		// An empty direct event: the fingers lifted.
-		elastic.Lift()
-		return position
+	var phase, momentum input.ScrollPhase
+	switch {
+	case event.Momentum:
+		momentum = cmp.Or(event.ScrollPhase, input.ScrollPhaseChanged)
+	case event.Precise && event.DX == 0 && event.DY == 0 && event.ScrollPhase == input.ScrollPhaseNone:
+		// Legacy/headless empty precise event signals fingers lifted.
+		phase = input.ScrollPhaseEnded
+	default:
+		phase = event.ScrollPhase
 	}
-	if phase == motion.Notch {
-		wheel.TurnAtEdge(delta, evTime, elastic)
-		return position
+
+	wasMoving := axis.state.Active() || axis.holding
+	if !event.Precise || event.Momentum || phase == input.ScrollPhaseEnded || phase == input.ScrollPhaseCancelled {
+		axis.holding = false
 	}
-	wheel.Cancel()
-	return motion.AxisScroll(elastic, delta, position, low, high,
-		phase, evTime,
-		s.Limit(viewport, uiFontSize), s.profile(), motion.AxisPolicy{}).Position
+
+	axis.state.ApplyWheelEvent(delta, event.Precise, phase, momentum, scrollEventDur(event, evTime))
+
+	if event.Precise && !event.Momentum && phase != input.ScrollPhaseEnded && phase != input.ScrollPhaseCancelled {
+		off := axis.state.Offset()
+		if off < rangeLow || off > rangeHigh {
+			axis.holding = true
+			axis.touchAt = evTime
+		} else {
+			axis.holding = false
+		}
+	}
+	if !wasMoving && !evTime.IsZero() {
+		axis.last = evTime
+	}
+
+	clamped := max(rangeLow, min(axis.state.Offset(), rangeHigh))
+	axis.lastPos, axis.synced = clamped, true
+	return clamped
 }
 
-// Step advances an owned axis with this style's edge response.
+// Step advances axis to now and returns the updated clamped content position
+// and whether another animation frame is needed.
 func (s OverscrollStyle) Step(
-	wheel *motion.Wheel,
-	elastic *motion.Elastic,
+	axis *ScrollAxis,
 	position, low, high, viewport, uiFontSize float32,
 	now time.Time,
 	animate bool,
 ) (float32, bool) {
-	return wheel.StepAxis(elastic, position, low, high, s.Limit(viewport, uiFontSize), s.profile(), now, animate)
-}
-
-// Handle takes edge input for one scroll surface with this style.
-func (s OverscrollStyle) Handle(
-	over *motion.Overscroll,
-	event ui.InputEvent,
-	state *motion.ScrollState,
-	axis motion.Axis,
-	viewport, uiFontSize float32,
-) bool {
-	return over.Handle(
-		event,
-		state,
-		axis,
-		s.Limit(viewport, uiFontSize),
-		s.profile(),
-	)
-}
-
-func (s OverscrollStyle) profile() motion.Profile {
-	return motion.Profile{
-		Resistance:   s.Resistance,
-		Response:     s.Response,
-		DampingRatio: s.DampingRatio,
+	if axis == nil {
+		return position, false
 	}
+	rangeLow, rangeHigh := min(low, position), max(high, position)
+	axis.syncExternal(position)
+	axis.configure(s.Spec(rangeLow, rangeHigh, viewport, uiFontSize))
+
+	if !animate {
+		if axis.state.Active() {
+			axis.state.Step(time.Millisecond, true)
+		}
+		clamped := max(rangeLow, min(axis.state.Offset(), rangeHigh))
+		if axis.holding || axis.state.Offset() != clamped {
+			axis.Snap(clamped)
+		} else {
+			axis.lastPos, axis.synced = clamped, true
+		}
+		return clamped, false
+	}
+
+	var dt time.Duration
+	if !axis.last.IsZero() && now.After(axis.last) {
+		dt = min(now.Sub(axis.last), scrollMaxStep)
+	}
+	if !now.IsZero() && (axis.last.IsZero() || now.After(axis.last)) {
+		axis.last = now
+	}
+
+	if axis.holding {
+		if !axis.touchAt.IsZero() && now.Sub(axis.touchAt) >= touchHoldTimeout {
+			axis.holding = false
+			axis.state.ApplyWheelEvent(0, true, input.ScrollPhaseEnded, input.ScrollPhaseNone, scrollEventDur(ui.InputEvent{}, now))
+		} else {
+			clamped := max(rangeLow, min(axis.state.Offset(), rangeHigh))
+			axis.lastPos, axis.synced = clamped, true
+			return clamped, true
+		}
+	}
+
+	if dt > 0 && axis.state.Active() {
+		axis.state.Step(dt, false)
+	}
+	clamped := max(rangeLow, min(axis.state.Offset(), rangeHigh))
+	axis.lastPos, axis.synced = clamped, true
+	return clamped, axis.state.Active() || axis.holding
 }
 
-// BindOverscroll gives a container its edge physics on pointer scroll events.
-func BindOverscroll(
-	scroll ui.Node,
-	state *motion.ScrollState,
-	over *motion.Overscroll,
-	axis motion.Axis,
-	style OverscrollStyle,
-	viewport, uiFontSize float32,
-) ui.Node {
-	return scroll.Input(ui.Input{
-		OnScroll: func(ev *ui.InputEvent) {
-			raw := *ev
-			raw.Kind = ui.EventPointerScroll
-			if style.Handle(over, raw, state, axis, viewport, uiFontSize) {
-				ev.PreventDefault()
-			}
-		},
-	})
+func scrollEventDur(ev ui.InputEvent, now time.Time) time.Duration {
+	if ev.Timestamp > 0 {
+		return ev.Timestamp
+	}
+	if !now.IsZero() {
+		return now.Sub(time.Unix(0, 0))
+	}
+	return 0
 }

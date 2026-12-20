@@ -45,8 +45,7 @@ func (el *Element) applyRestoredScroll(pl *pageLayout) {
 	el.restoreScroll = nil
 	el.glide.Cancel()
 	el.scrollUnit = 0
-	el.wheel.Cancel()
-	el.overscroll.Reset()
+	el.scrollAxis.Snap(el.scroll)
 	// The restored offset was saved at this viewport height. Mark the
 	// height as followed so the next view does not mistake opening the
 	// page for a resize and reveal the caret over the saved position.
@@ -57,7 +56,7 @@ func (el *Element) applyRestoredScroll(pl *pageLayout) {
 // without taking input: the text at the whole width from its top. It
 // returns the text's extent: its widest line and its height.
 
-func (el *Element) offset() float32 { return el.scroll - el.overscroll.Offset() }
+func (el *Element) offset() float32 { return el.scroll - el.scrollAxis.Overscroll() }
 
 // scrollRange is how far the page scrolls. In typewriter mode room above
 // and below lets the first and last lines sit at the center like every
@@ -114,8 +113,7 @@ func (el *Element) panVertical(pl *pageLayout, dy float32) bool {
 		return false
 	}
 	el.glide.Cancel()
-	el.wheel.Cancel()
-	el.overscroll.Reset()
+	el.scrollAxis.Snap(next)
 	el.scrollUnit = 0
 	el.revealing = false
 	el.scroll = next
@@ -165,7 +163,7 @@ func (el *Element) follow(pl *pageLayout, now time.Time) {
 	ed.reveal = false
 	el.scrollUnit = 0
 	// A reveal takes the view from the wheel's notches still on their way.
-	el.wheel.Cancel()
+	el.scrollAxis.CancelWheel(el.scroll)
 	el.revealSelectionAcross(pl, now)
 	el.revealCaret(pl, now)
 }
@@ -231,7 +229,7 @@ func (el *Element) revealCaret(pl *pageLayout, now time.Time) {
 func (el *Element) stepViewport(now time.Time, animate bool) bool {
 	low, high := el.scrollRange(el.Editor.layout)
 	var scrolling bool
-	el.scroll, scrolling = components.OverscrollEditor.Step(&el.wheel, &el.overscroll,
+	el.scroll, scrolling = components.OverscrollEditor.Step(&el.scrollAxis,
 		el.scroll, low, high, el.viewport.H, el.UIFontSize, now, animate)
 	// A range that shrank past the page, as text deleted at its end,
 	// leaves it astray: it glides back in once the hand has let it be,
@@ -243,12 +241,12 @@ func (el *Element) stepViewport(now time.Time, animate bool) bool {
 	if el.astray && (el.glide.Moving() || el.scroll >= low && el.scroll <= high) {
 		el.astray = false
 	}
-	if el.astray && el.overscroll.Offset() == 0 {
+	if el.astray && el.scrollAxis.Overscroll() == 0 {
 		if now.Before(el.held) {
 			return true
 		}
 		el.astray = false
-		el.wheel.Cancel()
+		el.scrollAxis.Snap(el.scroll)
 		el.glide.Settle(el.scroll, low, high, now)
 	}
 	var gliding bool
@@ -265,7 +263,7 @@ func (el *Element) scrollBy(ev ui.InputEvent, now time.Time) {
 	el.scrollUnit = 0
 	el.held = now.Add(manualHold)
 	low, high := el.scrollRange(el.Editor.layout)
-	el.scroll = components.OverscrollEditor.ScrollAt(&el.wheel, &el.overscroll, el.scroll, float32(ev.DY), low, high, el.viewport.H, el.UIFontSize, ev, now)
+	el.scroll = components.OverscrollEditor.ScrollAt(&el.scrollAxis, el.scroll, float32(ev.DY), low, high, el.viewport.H, el.UIFontSize, ev, now)
 }
 
 // --- animation ------------------------------------------------------------
@@ -312,7 +310,7 @@ func (el *Element) scrollToUnit(pl *pageLayout, id doc.ID, now time.Time) bool {
 	}
 	low, high := el.scrollRange(pl)
 	target = max(low, min(target, high))
-	el.wheel.Cancel()
+	el.scrollAxis.CancelWheel(el.scroll)
 	el.revealing = false
 	el.scrollUnit = id
 	if target == el.scroll && !el.glide.Moving() {
@@ -329,7 +327,7 @@ func (el *Element) ActiveUnit(n int, at func(int) doc.ID) int {
 	if n == 0 || el == nil || el.Editor == nil || el.Editor.layout == nil {
 		return 0
 	}
-	refY := el.ScrollY() - el.overscroll.Offset()
+	refY := el.ScrollY() - el.scrollAxis.Overscroll()
 	if el.Typewriter && el.viewport.H > 0 {
 		refY += (el.viewport.H-el.Prose.LineHeight())/2 - el.Top
 	}

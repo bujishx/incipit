@@ -157,9 +157,8 @@ type ControlMetrics struct {
 // Scroll tracks a wide table's horizontal scroll and elastic overscroll.
 type Scroll struct {
 	X     float32
-	Over  motion.Elastic
 	Glide motion.Glide
-	Wheel motion.Wheel
+	Axis  components.ScrollAxis
 }
 
 // CanPan reports whether a scroll state bounded by [0, limit] can pan further in dir.
@@ -185,8 +184,7 @@ func (s *Scroll) Pan(dx, limit float32) bool {
 		return false
 	}
 	s.Glide.Cancel()
-	s.Wheel.Cancel()
-	s.Over.Reset()
+	s.Axis.Snap(next)
 	s.X = next
 	return true
 }

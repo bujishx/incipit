@@ -31,9 +31,10 @@ func (s *State) comeHome(c *ui.Ctx, el ui.Node, animate bool) {
 	if !s.field.home {
 		return
 	}
-	s.field.wheel.Cancel()
+	s.field.axis.CancelWheel(s.field.scroll)
 	if !animate {
 		s.field.scroll, s.field.home, s.field.homing = s.field.homeTo, false, false
+		s.field.axis.Snap(s.field.scroll)
 		return
 	}
 	if !s.field.homing {

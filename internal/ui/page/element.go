@@ -88,14 +88,13 @@ type Element struct {
 	hasTheme      bool
 
 	client *client
-	// scroll is the page's offset, which glide moves and a scroll by hand
-	// sets; overscroll is its elastic pull past an edge, and wheel the
-	// notches of a mouse wheel on their way to the page.
+	// scroll is the page's clamped offset, which glide moves and hand scroll
+	// updates; scrollAxis drives wheel smoothing and edge overscroll on Etch's
+	// motion.ScrollState.
 	scroll        float32
 	restoreScroll *float32
 	glide         motion.Glide
-	wheel         motion.Wheel
-	overscroll    motion.Elastic
+	scrollAxis    components.ScrollAxis
 
 	// revealing is whether the glide under way reveals the caret, which a
 	// layout of the page near the view places again (relayout); assistive
@@ -867,7 +866,7 @@ const manualHold = 650 * time.Millisecond
 // animation is active or armed before contentBox.Draw advances stepViewport.
 func (el *Element) scrollMotionPending() bool {
 	return el.viewMoving || el.acrossMoving || el.roomsMoving ||
-		el.glide.Moving() || el.wheel.Moving() || el.overscroll.Offset() != 0 || el.astray
+		el.glide.Moving() || el.scrollAxis.Moving() || el.astray
 }
 
 // offset is where the page is drawn from: its scroll, less its pull past

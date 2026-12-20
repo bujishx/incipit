@@ -158,13 +158,13 @@ func (Kind) Settle(h Host, u *Unit, frame bool) bool {
 	moving := false
 	if frame {
 		var scrolling, gliding bool
-		ts.X, scrolling = components.OverscrollPanel.Step(&ts.Wheel, &ts.Over,
+		ts.X, scrolling = components.OverscrollPanel.Step(&ts.Axis,
 			ts.X, 0, t.overflow, u.Box.W, h.UIFontSize(), h.Now(), h.Animate())
 		ts.X, gliding = ts.Glide.Step(ts.X, h.Now(), h.Animate())
 		moving = scrolling || gliding
 	}
 	ts.X = max(0, min(ts.X, t.overflow))
-	t.scrollTo(u, ts.X-ts.Over.Offset())
+	t.scrollTo(u, ts.X-ts.Axis.Overscroll())
 	return moving
 }
 
@@ -181,8 +181,8 @@ func (Kind) Wheel(h Host, u *Unit, x, y float32, ev ui.InputEvent, dx float32, a
 	}
 	ts := h.Scroll(u.Pres.Unit, true)
 	ts.Glide.Cancel()
-	ts.X = components.OverscrollPanel.ScrollAt(&ts.Wheel, &ts.Over, ts.X, dx, 0, t.overflow, u.Box.W, h.UIFontSize(), ev, at)
-	t.scrollTo(u, ts.X-ts.Over.Offset())
+	ts.X = components.OverscrollPanel.ScrollAt(&ts.Axis, ts.X, dx, 0, t.overflow, u.Box.W, h.UIFontSize(), ev, at)
+	t.scrollTo(u, ts.X-ts.Axis.Overscroll())
 	return true
 }
 
@@ -254,7 +254,7 @@ func (t *Layout) revealBand(h Host, u *Unit, from, w float32, now time.Time) {
 	if target != ts.X || ts.Glide.Moving() {
 		// A reveal takes the table across from the wheel's notches still on
 		// their way.
-		ts.Wheel.Cancel()
+		ts.Axis.CancelWheel(ts.X)
 		ts.Glide.To(ts.X, target, now)
 	}
 }

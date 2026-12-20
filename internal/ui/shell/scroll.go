@@ -80,13 +80,14 @@ func (s *State) placeHome(listed bool) float32 {
 // views, or laid out for the first time, at once, what goes staying where
 // it was drawn.
 func (s *State) scrollTo(c *ui.Ctx, h ui.Node, to float32) {
-	s.field.wheel.Cancel()
+	s.field.axis.CancelWheel(s.field.scroll)
 	to = max(s.field.lo, min(to, s.field.hi))
 	if s.field.rest != nil && s.field.next.depth != stageSwap {
 		s.field.home, s.field.homeTo = to != s.field.scroll, to
 		return
 	}
 	s.field.scroll, s.field.home, s.field.homing = to, false, false
+	s.field.axis.Snap(to)
 	jumpHandle(c, h, "scroll", to)
 }
 
@@ -103,8 +104,8 @@ func (s *State) scrollAt() float32 {
 // pill pressed or Escape do. A list has no horizon: its pill never leaves
 // its foot, and the list stays where it is read.
 func (s *State) homeward() {
-	if !s.field.listed && (s.field.scroll != 0 || s.field.over.Offset() != 0) {
-		s.field.wheel.Cancel()
+	if !s.field.listed && (s.field.scroll != 0 || s.field.axis.Overscroll() != 0) {
+		s.field.axis.CancelWheel(s.field.scroll)
 		s.field.home, s.field.homeTo = true, 0
 	}
 }

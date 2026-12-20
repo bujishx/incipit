@@ -167,18 +167,18 @@ func TestTouchpadMomentumReturnsTheEdgeOfAShortPage(t *testing.T) {
 		for _, delta := range []float32{16, 37, 53, 68, 46, 18, 0} {
 			frame(delta, false, true)
 		}
-		if pull := abs32(short.overscroll.Offset()); pull < 40 {
+		if pull := abs32(short.scrollAxis.Overscroll()); pull < 40 {
 			t.Fatalf("the gesture pulled only %v DIPs", pull)
 		}
 		momentum := float32(15)
 		for n := range 60 {
 			frame(momentum, true, n < 30)
 			momentum *= 0.88
-			if got, want := short.overscroll.Offset(), long.overscroll.Offset(); abs32(got-want) > 0.01 {
+			if got, want := short.scrollAxis.Overscroll(), long.scrollAxis.Overscroll(); abs32(got-want) > 0.01 {
 				t.Fatalf("direction %v, momentum frame %d: short page has %v DIPs of stretch, long page has %v", direction, n+1, got, want)
 			}
 		}
-		if pull := short.overscroll.Offset(); pull != 0 {
+		if pull := short.scrollAxis.Overscroll(); pull != 0 {
 			t.Fatalf("the edge did not come back: %v", pull)
 		}
 	}
@@ -276,7 +276,7 @@ func TestWheelKeepsGlidingIntoThePagesEdge(t *testing.T) {
 		if el.scroll > high {
 			t.Fatalf("the page went past its end: %v, want %v", el.scroll, high)
 		}
-		deepest = min(deepest, el.overscroll.Offset())
+		deepest = min(deepest, el.scrollAxis.Overscroll())
 	}
 	if abs32(el.scroll-high) > 0.01 {
 		t.Fatalf("the page stopped at %v, want its end %v", el.scroll, high)
@@ -284,7 +284,7 @@ func TestWheelKeepsGlidingIntoThePagesEdge(t *testing.T) {
 	if deepest > -5 || deepest < -35 {
 		t.Fatalf("two notches should pull gently past the edge, got %v DIPs", -deepest)
 	}
-	if pull := el.overscroll.Offset(); pull != 0 {
+	if pull := el.scrollAxis.Overscroll(); pull != 0 {
 		t.Fatalf("the edge did not come back: %v", pull)
 	}
 }
@@ -320,7 +320,7 @@ func TestWheelAtTheTopPullsItsEdge(t *testing.T) {
 				if el.scroll != 0 {
 					t.Fatalf("frame %d moved the page from its top to %v", n, el.scroll)
 				}
-				pull := el.overscroll.Offset()
+				pull := el.scrollAxis.Overscroll()
 				if n < tc.notches*3 && pull < peak-0.5 {
 					t.Fatalf("frame %d sprang the top back from %v to %v while the wheel turned", n, peak, pull)
 				}
@@ -332,7 +332,7 @@ func TestWheelAtTheTopPullsItsEdge(t *testing.T) {
 			if peak < tc.low || peak > tc.high {
 				t.Fatalf("%d notches pulled %v DIPs, want [%v, %v]", tc.notches, peak, tc.low, tc.high)
 			}
-			if pull := el.overscroll.Offset(); pull != 0 {
+			if pull := el.scrollAxis.Overscroll(); pull != 0 {
 				t.Fatalf("the edge did not come back: %v", pull)
 			}
 		})
@@ -347,12 +347,12 @@ func TestWheelDoesNotSnapALargerTouchpadPull(t *testing.T) {
 	at := time.Unix(8550, 0)
 	el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: -700, Precise: true}, at)
 	el.stepViewport(at, true)
-	if pull := el.overscroll.Offset(); abs32(pull-84) > 0.01 {
+	if pull := el.scrollAxis.Overscroll(); abs32(pull-84) > 0.01 {
 		t.Fatalf("a precise gesture pulled %v DIPs, want 84", pull)
 	}
 	el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: -99}, at)
 	el.stepViewport(at.Add(16*time.Millisecond), true)
-	if pull := el.overscroll.Offset(); pull <= 70 || pull >= 84 {
+	if pull := el.scrollAxis.Overscroll(); pull <= 70 || pull >= 84 {
 		t.Fatalf("the wheel did not let the larger pull return smoothly, first frame: %v", pull)
 	}
 }
@@ -367,7 +367,7 @@ func TestWheelReversalGlidesThroughThePagesEdge(t *testing.T) {
 	}{
 		{"top", 1, 99, false},
 		{"bottom", -1, 37, false},
-		{"fractional reversal", 1, 4, true},
+		{"precise takeover", 1, 4, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			el := newElement(t)
@@ -395,25 +395,29 @@ func TestWheelReversalGlidesThroughThePagesEdge(t *testing.T) {
 				t.Fatalf("fixture did not pull far enough to test a reversal: %v", visible)
 			}
 			if tc.precise {
-				// Windows can report partial wheel increments as precise
-				// even after a full notch from the same mouse.
+				// A precise gesture taking over from an active wheel pull
+				// continues smoothly on the rubber band without snapping,
+				// moves inward on reversal, and crosses cleanly back into
+				// the document once raw travel passes the edge.
 				at = at.Add(time.Millisecond)
 				el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: -33, Precise: true}, at)
-				visible = el.offset()
-				if visible < -45 {
-					t.Fatalf("a partial notch escaped the wheel band: %v", visible)
+				pulled := el.offset()
+				if pulled >= visible || pulled < -120 {
+					t.Fatalf("precise outward pull from %v landed at %v, want in (-120, %v)", visible, pulled, visible)
 				}
+				visible = pulled
 				for range 2 {
 					at = at.Add(time.Millisecond)
 					el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: float32(tc.notch), Precise: true}, at)
-					if moved := el.offset() - visible; abs32(moved-tc.notch) > 0.01 {
-						t.Fatalf("a partial notch moved the drawn page %v DIPs, want %v", moved, tc.notch)
+					if next := el.offset(); next <= visible || next > 0 {
+						t.Fatalf("precise inward pull from %v landed at %v, want in (%v, 0]", visible, next, visible)
+					} else {
+						visible = next
 					}
-					visible += tc.notch
 				}
-				el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: 150, Precise: true}, at)
-				if want := visible + 150; abs32(el.ScrollY()-want) > 0.01 || el.offset() != el.ScrollY() {
-					t.Fatalf("the remaining precise travel drew %v with scroll %v, want %v", el.offset(), el.ScrollY(), want)
+				el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: 300, Precise: true}, at)
+				if el.ScrollY() <= 0 || el.offset() != el.ScrollY() || el.scrollAxis.Overscroll() != 0 {
+					t.Fatalf("precise reversal across edge drew %v with scroll %v (over %v)", el.offset(), el.ScrollY(), el.scrollAxis.Overscroll())
 				}
 				return
 			}
@@ -445,8 +449,8 @@ func TestWheelReversalGlidesThroughThePagesEdge(t *testing.T) {
 					lastStep /= 2
 				}
 			}
-			if abs32(visible-tc.notch) > 0.01 || el.overscroll.Offset() != 0 {
-				t.Fatalf("the page landed at %v with %v pull, want %v and no pull", visible, el.overscroll.Offset(), tc.notch)
+			if abs32(visible-tc.notch) > 0.01 || el.scrollAxis.Overscroll() != 0 {
+				t.Fatalf("the page landed at %v with %v pull, want %v and no pull", visible, el.scrollAxis.Overscroll(), tc.notch)
 			}
 		})
 	}
@@ -480,7 +484,7 @@ func TestWheelInterruptsThePagesReturningEdge(t *testing.T) {
 					el.stepViewport(at, true)
 				}
 			}
-			for el.overscroll.Offset() > 28 {
+			for el.scrollAxis.Overscroll() > 28 {
 				at = at.Add(frame)
 				el.stepViewport(at, true)
 			}
@@ -789,5 +793,44 @@ func TestOnScrollDoesNotRebuildWhenOnlyOffsetChanges(t *testing.T) {
 	}
 	if el.ScrollY() <= 0 {
 		t.Fatalf("expected scroll offset to advance on OnScroll, got %v", el.ScrollY())
+	}
+}
+
+func TestWheelEdgeReboundsWithoutSticking(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	el.viewport = text.Rect{W: 900, H: 300}
+	at := time.Unix(8900, 0)
+	for range 40 {
+		el.Editor.Do(vocab.Type{Text: "a line of words"}, at)
+		el.Editor.Do(vocab.Break{}, at)
+	}
+	el.relayout()
+	el.scrollBy(ui.InputEvent{Kind: ui.EventPointerScroll, DY: -99}, at)
+	var peak float32
+	peakFrame := 0
+	settledFrame := -1
+	for f := 1; f <= 45; f++ {
+		at = at.Add(16 * time.Millisecond)
+		moving := el.stepViewport(at, true)
+		if el.scroll != 0 {
+			t.Fatalf("frame %d moved clamped scroll to %v", f, el.scroll)
+		}
+		if off := el.scrollAxis.Overscroll(); off > peak {
+			peak = off
+			peakFrame = f
+		}
+		if !moving && settledFrame < 0 {
+			settledFrame = f
+		}
+	}
+	if peak < 10 {
+		t.Fatalf("single notch peak = %v DIPs, want >= 10", peak)
+	}
+	if peakFrame > 7 {
+		t.Fatalf("single notch peaked late on frame %d (%dms), indicating sticky hang", peakFrame, peakFrame*16)
+	}
+	if settledFrame < 0 || settledFrame > 32 {
+		t.Fatalf("single notch settled on frame %d (%dms), want <= 32 frames", settledFrame, settledFrame*16)
 	}
 }

@@ -7,7 +7,6 @@ import (
 
 	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/motion"
 )
 
 // The field shows what its sources find for its query (cards.go), the
@@ -133,11 +132,9 @@ type fieldState struct {
 	// its section, and measures counts the changes.
 	measured map[string]float32
 	measures uint64
-	// over is how far past its ends the field is pulled, as the panels and
-	// tables pull, wheel the notches of a mouse wheel on their way to it,
-	// and viewH the field's height, for its reach.
-	over  motion.Elastic
-	wheel motion.Wheel
+	// axis drives mouse-wheel smoothing and edge overscroll on Etch's
+	// motion.ScrollState, and viewH is the field's height for its reach.
+	axis  components.ScrollAxis
 	viewH float32
 	edges components.EdgeFade
 	// stuck is how far the pill has gone into staying at the window's top

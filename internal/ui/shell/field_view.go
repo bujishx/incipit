@@ -133,7 +133,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			s.field.lo, s.field.hi = -max(0, above+3*m.pad-h/2+lift), max(0, below+3*m.pad-h/2-lift)
 		}
 		var scrolling bool
-		s.field.scroll, scrolling = components.OverscrollPanel.Step(&s.field.wheel, &s.field.over,
+		s.field.scroll, scrolling = components.OverscrollPanel.Step(&s.field.axis,
 			s.field.scroll, s.field.lo, s.field.hi, h, s.Settings.UIFontSize, s.frameNow(c), animate)
 			if scrolling {
 				c.RequestFrame()
@@ -159,7 +159,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			s.field.entered = false
 			s.enter(s.field.enteredAside)
 		}
-		manual := s.frameNow(c).Before(s.field.manual) || s.field.wheel.Moving()
+		manual := s.frameNow(c).Before(s.field.manual) || s.field.axis.WheelMoving()
 		atEnd := !manual && (listed || reached > 0) && s.field.scroll >= reached-0.5
 		place := placeKey(listed, f.query)
 		switch {
@@ -186,7 +186,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			}
 		}
 		s.reveal(c, frames, f)
-		visTop := -(s.field.base - (s.field.scroll - s.field.over.Offset()))
+		visTop := -(s.field.base - (s.field.scroll - s.field.axis.Overscroll()))
 		drawn := s.shift(c, view, frames, f, shapes, visTop, visTop+h, animate)
 		switch {
 		case !animate || first || s.field.now.depth == stageSwap:
@@ -222,16 +222,16 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 		var origin, free, fieldPy float32
 		var away [2]bool
 		if listed {
-			origin = s.field.base - (s.field.scroll - s.field.over.Offset())
+			origin = s.field.base - (s.field.scroll - s.field.axis.Overscroll())
 			fieldPy = s.field.fieldPillY
 			if first {
 				fieldPy = footY
 			}
 		} else {
-			horizon := h/2 - s.field.poise.Y - (s.field.scroll - s.field.over.Offset())
+			horizon := h/2 - s.field.poise.Y - (s.field.scroll - s.field.axis.Overscroll())
 			origin = horizon
 			free = horizon - pill.H/2
-			bound := h/2 - poise.Y - (s.field.scroll - s.field.over.Offset()) - pill.H/2
+			bound := h/2 - poise.Y - (s.field.scroll - s.field.axis.Overscroll()) - pill.H/2
 			away = [2]bool{bound > h-foot-pill.H-rl.below, bound < top+rl.above}
 			fieldPy = max(top+rl.heldAbove, min(free, footY))
 			s.field.fieldPillY = fieldPy
@@ -256,7 +256,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 		if animate && !first && s.field.changeT >= 0 {
 			restY := h - foot - pill.H - heldBelow
 			if !listed {
-				free := h/2 - poise.Y - (s.scrollAt() - s.field.over.Offset()) - pill.H/2
+				free := h/2 - poise.Y - (s.scrollAt() - s.field.axis.Overscroll()) - pill.H/2
 				restY = max(top+heldAbove, min(free, restY))
 			}
 			py = s.along(c, view, "pill-y", s.field.pillY, restY)
@@ -359,7 +359,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			at := stagePoint{X: w/2 + s.field.poise.X, Y: origin}
 			swapping := s.field.from != nil && s.field.now.depth == stageSwap
 			if swapping {
-				at = stagePoint{X: w/2 + poise.X, Y: s.field.base - (s.field.scroll - s.field.over.Offset())}
+				at = stagePoint{X: w/2 + poise.X, Y: s.field.base - (s.field.scroll - s.field.axis.Overscroll())}
 			}
 			s.field.origin = at
 			s.bandNames(c, semantic, f, marks, at, m, animate)

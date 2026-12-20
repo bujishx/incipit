@@ -191,13 +191,6 @@ func boolFloat(b bool) float32 {
 	return 0
 }
 
-func surfaceEventFromInput(ev *ui.InputEvent) ui.InputEvent {
-	if ev == nil {
-		return ui.InputEvent{}
-	}
-	return *ev
-}
-
 func strokeRoundedRect(p components.VectorPainter, r geom.RectF, radius, width float32, color ui.Color) {
 	if r.W <= 0 || r.H <= 0 || width <= 0 {
 		return

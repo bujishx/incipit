@@ -37,15 +37,15 @@ func (el *Element) settleAcross(u *unitLayout, frame bool) bool {
 	var prev float32
 	moving := false
 	if frame {
-		prev = sc.X - sc.Over.Offset()
+		prev = sc.X - sc.Axis.Overscroll()
 		var scrolling, gliding bool
-		sc.X, scrolling = components.OverscrollPanel.Step(&sc.Wheel, &sc.Over,
+		sc.X, scrolling = components.OverscrollPanel.Step(&sc.Axis,
 			sc.X, 0, u.across, u.view.W, el.UIFontSize, el.springs.now, el.springs.animate)
 		sc.X, gliding = sc.Glide.Step(sc.X, el.springs.now, el.springs.animate)
 		moving = scrolling || gliding
 	}
 	sc.X = max(0, min(sc.X, u.across))
-	offset := sc.X - sc.Over.Offset()
+	offset := sc.X - sc.Axis.Overscroll()
 	if frame && offset != prev {
 		el.acrossDirty = true
 	}
@@ -94,8 +94,8 @@ func (el *Element) wheelCode(u *unitLayout, x, y float32, ev ui.InputEvent, dx f
 	}
 	sc := el.codeScroll(u, true)
 	sc.Glide.Cancel()
-	sc.X = components.OverscrollPanel.ScrollAt(&sc.Wheel, &sc.Over, sc.X, dx, 0, u.across, u.view.W, el.UIFontSize, ev, at)
-	placeAcross(u, sc.X-sc.Over.Offset())
+	sc.X = components.OverscrollPanel.ScrollAt(&sc.Axis, sc.X, dx, 0, u.across, u.view.W, el.UIFontSize, ev, at)
+	placeAcross(u, sc.X-sc.Axis.Overscroll())
 	el.acrossDirty = true
 	return true
 }
@@ -116,7 +116,7 @@ func (el *Element) revealAcross(pc place, now time.Time) {
 	}
 	target = max(0, min(target, u.across))
 	if target != sc.X || sc.Glide.Moving() {
-		sc.Wheel.Cancel()
+		sc.Axis.CancelWheel(sc.X)
 		sc.Glide.To(sc.X, target, now)
 	}
 }
