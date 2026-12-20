@@ -1,8 +1,11 @@
 package page
 
 import (
+	"strings"
+
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
+	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/components"
 )
 
@@ -15,38 +18,53 @@ import (
 // guessesShown is how many corrections the menu offers at most.
 const guessesShown = 5
 
-// guessed is the word the menu last asked guesses for, and its guesses,
-// so a menu standing open asks once.
+// guessed is the misspelled range and line context the menu last asked
+// guesses for, and its guesses, so a menu standing open asks once.
 type guessed struct {
-	word    string
+	text    string
+	from    int
+	to      int
 	guesses []string
 }
 
-// misspelledWord is the misspelled word holding the caret, or "".
-func (el *Element) misspelledWord() string {
+// misspelledSpan is the misspelled word holding the caret and its
+// surrounding line context as (text, from, to) bytes, or ok=false.
+func (el *Element) misspelledSpan() (text string, from, to int, ok bool) {
 	ed := el.Editor
 	sel := ed.Selection()
 	if ed.layout == nil || sel.Kind != doc.SelectText || !sel.IsCollapsed() {
-		return ""
+		return "", 0, 0, false
 	}
-	_, _, word, ok := ed.layout.runAt(sel.Head, profile.GroupMisspelled)
-	if !ok {
-		return ""
+	slot, start, word, found := ed.layout.runAt(sel.Head, profile.GroupMisspelled)
+	if !found || word == "" {
+		return "", 0, 0, false
 	}
-	return word
+	end := start + len(word)
+	if n, exists := ed.Engine.Snapshot().Node(slot.Node); exists && slot.Slot < n.NumSlots() && n.Slot(slot.Slot).IsInline() {
+		flat := n.Slot(slot.Slot).Content().Flat()
+		if start >= 0 && end <= len(flat) {
+			lineFrom, lineTo := vocab.LineAround(flat, start, end)
+			lineText := strings.ReplaceAll(flat[lineFrom:lineTo], string(doc.NodeByte), " ")
+			return lineText, start - lineFrom, end - lineFrom, true
+		}
+	}
+	return word, 0, len(word), true
 }
 
 // guessItems puts the corrections for the misspelled word at the caret
 // in the menu, each writing itself over the word; it reports whether it
 // put any.
 func (el *Element) guessItems(m *components.Menu) bool {
-	word := el.misspelledWord()
-	if word == "" || el.Editor.Guesses == nil {
+	if el.Editor.Guesses == nil {
 		return false
 	}
-	if el.guessed.word != word {
-		guesses := el.Editor.Guesses(word)
-		el.guessed = guessed{word: word, guesses: guesses[:min(len(guesses), guessesShown)]}
+	text, from, to, ok := el.misspelledSpan()
+	if !ok {
+		return false
+	}
+	if el.guessed.text != text || el.guessed.from != from || el.guessed.to != to {
+		guesses := el.Editor.Guesses(text, from, to)
+		el.guessed = guessed{text: text, from: from, to: to, guesses: guesses[:min(len(guesses), guessesShown)]}
 	}
 	for _, g := range el.guessed.guesses {
 		guess := g

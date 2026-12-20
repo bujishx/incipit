@@ -31,10 +31,10 @@ func (systemSpelling) Correction(text string, from, to int) string {
 
 func spellingAvailable() bool { return sysspelling.Available() }
 
-// spellingGuesses are the system's corrections for word, where it checks
-// spelling.
-func spellingGuesses(word string) []string {
-	return sysspelling.Guesses(word, 0, len(word))
+// spellingGuesses are the system's corrections for bytes [from:to] of text,
+// where it checks spelling.
+func spellingGuesses(text string, from, to int) []string {
+	return sysspelling.Guesses(text, from, to)
 }
 
 func spellingPredict(text string, at int, cb func(string)) {

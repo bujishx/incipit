@@ -36,9 +36,9 @@ func TestTheMenuOverAMisspelledWordOffersItsCorrections(t *testing.T) {
 	spelling.Use(misspells{})
 	t.Cleanup(func() { spelling.Use(nil) })
 	el := newElement(t)
-	el.Editor.Guesses = func(word string) []string {
-		if word != "tdie" {
-			t.Errorf("guesses asked for %q", word)
+	el.Editor.Guesses = func(text string, from, to int) []string {
+		if text != "Low tdie turns" || from != 4 || to != 8 || text[from:to] != "tdie" {
+			t.Errorf("guesses asked for %q[%d:%d]", text, from, to)
 		}
 		return []string{"tide", "tie"}
 	}
@@ -64,6 +64,63 @@ func TestTheMenuOverAMisspelledWordOffersItsCorrections(t *testing.T) {
 	}
 	if head := el.Editor.Selection().Head.Pos.Offset; head != 8 {
 		t.Fatalf("the caret stands at %d, want after tide", head)
+	}
+}
+
+type misspellsWord string
+
+func (w misspellsWord) Check(text string, _ bool) []spelling.Issue {
+	if i := strings.Index(text, string(w)); i >= 0 {
+		return []spelling.Issue{{From: i, To: i + len(w)}}
+	}
+	return nil
+}
+
+func (misspellsWord) Correction(string, int, int) string { return "" }
+
+// Guesses receives the enclosing line and byte offsets even for multi-byte
+// UTF-8 words, not just the isolated word.
+func TestSpellingGuessesPassLineContextForMultibyteWord(t *testing.T) {
+	const (
+		line1 = "входить по пропускам"
+		line2 = "входить по пронускам"
+		word  = "пронускам"
+	)
+	spelling.Use(misspellsWord(word))
+	t.Cleanup(func() { spelling.Use(nil) })
+	el := newElement(t)
+	wantFrom := strings.Index(line2, word)
+	wantTo := wantFrom + len(word)
+	var called bool
+	el.Editor.Guesses = func(text string, from, to int) []string {
+		called = true
+		if text != line2 || from != wantFrom || to != wantTo || text[from:to] != word {
+			t.Errorf("guesses asked for %q[%d:%d], want %q[%d:%d]", text, from, to, line2, wantFrom, wantTo)
+		}
+		return []string{"пропускам"}
+	}
+	typeText(el, line1+"\n"+line2)
+	tester := newTester(t, func(c *ui.Ctx) { el.View(c) }, 900, 600)
+	tester.Frame()
+	ref, _ := vocab.FirstTextSlot(el.Editor.Engine.Snapshot().Root())
+	docFrom := len(line1) + 1 + wantFrom
+	docTo := docFrom + len(word)
+	at, size, ok := el.lookUpPlace(profile.LookUpAsk{Slot: ref, From: docFrom, To: docTo})
+	if !ok {
+		t.Fatal("missing misspelled word box")
+	}
+	tester.RightClickAt(at.X+size/2, at.Y-size/3)
+	tester.Advance(100 * time.Millisecond)
+	if !called {
+		t.Fatal("expected Guesses to be called for misspelled Cyrillic word")
+	}
+	if err := tester.ChooseMenuItem("пропускам"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(100 * time.Millisecond)
+	n, _ := el.Editor.Engine.Snapshot().Node(ref.Node)
+	if got := n.Slot(ref.Slot).Content().Flat(); got != line1+"\n"+line1 {
+		t.Fatalf("corrected to %q, want %q", got, line1+"\n"+line1)
 	}
 }
 

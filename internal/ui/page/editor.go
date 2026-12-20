@@ -40,10 +40,10 @@ type Editor struct {
 	// first, but for one count of writing, the tag the caret is writing;
 	// nil offers only the tag being written.
 	Tags func(writing string) []string
-	// Guesses are the corrections the system's checker has for a word,
-	// best first, which the page's menu offers over a misspelled one; nil
-	// offers none.
-	Guesses func(word string) []string
+	// Guesses are the corrections the system's checker has for bytes
+	// [from:to] of text, best first, which the page's menu offers over a
+	// misspelled word; nil offers none.
+	Guesses func(text string, from, to int) []string
 	// Predict requests inline text prediction candidates asynchronously at
 	// byte offset at of text, calling cb with the predicted suffix or "".
 	Predict func(text string, at int, cb func(string))
