@@ -169,10 +169,11 @@ func (s *State) leanDesk(c *ui.Ctx, area ui.Handle, semantic theme.Theme, look s
 			frame.edgeCh = ui.Lerp(c, 1, 0, vc.Smoothstep(c, deskEdgeFull, 1-deskEdgeGone))
 			frame.edgeBound = true
 		}
-		area.TransformOrigin(0.5, 0.5).
-			BindScale(scaleCh).
-			BindTranslate(ui.Lerp(c, restOffX, 0, vc), ui.Lerp(c, restOffY, 0, vc)).
-			BindRadius(frame.cornerCh)
+		area.TransformOrigin(0.5, 0.5).Bind().
+			Scale(scaleCh).
+			TranslateX(ui.Lerp(c, restOffX, 0, vc)).
+			TranslateY(ui.Lerp(c, restOffY, 0, vc)).
+			Radius(frame.cornerCh)
 	} else if upright < 1 {
 		k := s.Settings.UIFontSize / theme.DefaultUIFontSize
 		away, inv := 1-upright, 1/max(look.Scale, 0.01)

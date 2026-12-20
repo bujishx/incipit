@@ -309,7 +309,7 @@ func (s *State) bookmark(c *ui.Ctx, semantic theme.Theme, r keptRow, current boo
 	var leavingDone bool
 
 	renderBm := func(c *ui.Ctx, wrap ui.Handle) {
-		hovered := ui.Use(c, func() *bool { return new(bool) })
+		hovered := ui.Use[bool](c)
 		wrap.W(ui.Pct(1))
 		wrap.Body(func() {
 			btn := ui.Row(c).W(ui.Pct(1)).
@@ -444,7 +444,7 @@ type draftBookmarkState struct {
 }
 
 func (s *State) draftBookmark(c *ui.Ctx, semantic theme.Theme, visible bool, txt string, f theme.Family, shown, k float32, animate bool) {
-	last := ui.Use(c, func() *draftBookmarkState { return &draftBookmarkState{} })
+	last := ui.Use[draftBookmarkState](c)
 	if visible {
 		last.txt = txt
 		last.f = f
@@ -456,20 +456,19 @@ func (s *State) draftBookmark(c *ui.Ctx, semantic theme.Theme, visible bool, txt
 	spec := ui.PresenceSpec{
 		Enter: components.Settle(components.MotionQuick),
 		Exit:  components.Settle(components.MotionQuick),
+		From:  ui.Style{}.Opacity(0).Scale(0.94),
 	}
 	if !animate {
 		snap := ui.SpringSpec{Instant: true}
-		spec = ui.PresenceSpec{Enter: snap, Exit: snap}
+		spec.Enter, spec.Exit = snap, snap
 	}
 	ui.Key(c, "keep-draft", func() {
-		ui.Presence(c, visible, spec, func(c *ui.Ctx, ps ui.PresenceState) {
-			hovered := ui.Use(c, func() *bool { return new(bool) })
+		ui.Presence(c, visible, spec, func(c *ui.Ctx, _ ui.PresenceState) {
+			hovered := ui.Use[bool](c)
 			btn := ui.Row(c).W(ui.Pct(1)).
 				Pad(ui.Edge{Top: 7 * k, Right: tail + 14*k, Bottom: 7 * k, Left: 10 * k}).Gap(6 * k).
 				Align(ui.AlignStart, ui.AlignCenter).Cursor(input.CursorPointer).
 				TransformOrigin(0.5, 0.5).
-				BindScale(ps.Progress.Remap(c, 0, 1, 0.94, 1)).
-				BindOpacity(ps.Progress).
 				OnHover(s.hoverSetter(hovered)).
 				Access(ui.Access{Role: input.RoleButton, Label: locales.KeepThisSearch(), Actions: input.ActionPress})
 			if !visible {

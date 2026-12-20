@@ -62,9 +62,10 @@ type suggestionsSnapshot struct {
 
 type queryFieldSlot struct {
 	buf      *edit.TextBuffer
-	val      *ui.State[string]
-	openSt   *ui.State[bool]
-	revSt    *ui.State[int]
+	val      ui.State[string]
+	openSt   ui.State[bool]
+	revSt    ui.State[int]
+	inputRef ui.Ref
 	width    float32
 	lastSnap suggestionsSnapshot
 	hasSnap  bool
@@ -78,20 +79,16 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 	var slot *queryFieldSlot
 	var inputRef *ui.Ref
 	ui.Key(c, f.Key+"-slot", func() {
-		slot = ui.Use(c, func() *queryFieldSlot {
+		slot = ui.Use[queryFieldSlot](c, func(q *queryFieldSlot) {
 			initV := ""
 			if f.Value != nil {
 				initV = *f.Value
 			}
-			return &queryFieldSlot{
-				buf:    edit.NewTextBuffer(initV),
-				val:    ui.NewState(initV),
-				openSt: ui.NewState(false),
-				revSt:  ui.NewState(0),
-			}
+			q.buf = edit.NewTextBuffer(initV)
+			q.val.Set(initV)
 		})
 		_ = slot.val.Get(c)
-		inputRef = ui.UseRef(c)
+		inputRef = &slot.inputRef
 	})
 	curVal := ""
 	if f.Value != nil {
@@ -156,7 +153,7 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 									})
 							})
 						}
-						edit.TextInput(c, slot.val, edit.TextInputOpts{
+						edit.TextInput(c, &slot.val, edit.TextInputOpts{
 							Buffer:            slot.buf,
 							Placeholder:       f.Placeholder,
 							Label:             f.Label,
@@ -255,7 +252,7 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 					})
 			})
 			borderCol := semantic.Border.Variant
-			if inputRef.IsFocused() {
+			if inputRef.IsFocused(c) {
 				borderCol = semantic.Border.Focused
 			}
 			field.Border(ui.Border{Width: 1, Color: borderCol})
@@ -298,12 +295,12 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 	metrics := theme.DefaultControls.Scaled(scale)
 	pad := theme.Space04.DIPs(scale)
 	row := metrics.Height
-	overlay.Popover(c, slot.openSt,
+	overlay.Popover(c, &slot.openSt,
 		func(c *ui.Ctx, h ui.Handle, open bool) {
 			renderTrigger(c, h, open)
 			caret := slot.buf.RuneSelection()[1]
 			s.complete(in, prefix, *curValPtr, byteOffset(*curValPtr, caret), scope)
-			nextOpen := inputRef.IsFocused() && len(in.completion.Items) > 0 && in.dismissed != *curValPtr
+			nextOpen := inputRef.IsFocused(c) && len(in.completion.Items) > 0 && in.dismissed != *curValPtr
 			if slot.openSt.Peek() != nextOpen {
 				slot.openSt.Set(nextOpen)
 			}
@@ -348,7 +345,7 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 				width = 240
 			}
 			components.OutlinedSurface(panel, semantic, scale).
-				W(ui.Px(width)).PadAll(pad).BindOpacity(p.State.Progress).
+				W(ui.Px(width)).PadAll(pad).
 				Access(ui.Access{Role: input.RoleList, Label: locales.Suggestions()}).
 				Input(ui.Input{
 					OnPointerMove: func(ev *ui.InputEvent) {
@@ -369,6 +366,7 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 						}
 					},
 				})
+			panel.Bind().Opacity(p.State.Progress)
 			panel.Body(func() {
 				hlInset := components.Rim + pad
 				hl := ui.Box(c).Float().
@@ -377,7 +375,7 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 					Radius(metrics.PanelRadius - pad).Bg(semantic.GhostElement.Hover).ZOrder(-1).
 					PassThrough()
 				if animate {
-					hl.LayoutTransition(ui.LayoutTransitionOpts{Key: shellFLIPKey("qf-hl-" + prefix), Position: true, Spring: components.Settle(components.MotionNormal)})
+					hl.Animate(ui.Anim{Key: shellFLIPKey("qf-hl-" + prefix), Layout: true, Spring: components.Settle(components.MotionNormal)})
 				}
 				for _, item := range items {
 					item := item

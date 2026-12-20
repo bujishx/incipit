@@ -186,9 +186,12 @@ func (s *State) trayCard(c *ui.Ctx, semantic theme.Theme, sh SheetItem, width, s
 			}).
 			Bg(semantic.Surface.Page).
 			Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
-			Interactive(ui.Style{}.
-				Bg(components.Blend(semantic.Surface.Page, semantic.GhostElement.Hover, 1)).
-				Border(ui.Border{Width: 1, Color: semantic.Border.Default}), components.HoverInSpring(animate))
+			Interactive(ui.Interactive{
+				Hover: ui.Style{}.
+					Bg(components.Blend(semantic.Surface.Page, semantic.GhostElement.Hover, 1)).
+					Border(ui.Border{Width: 1, Color: semantic.Border.Default}),
+				Spring: components.HoverInSpring(animate),
+			})
 		if s.dragFrom(c, btn, sheetDrag{id: sh.ID, tray: true}) {
 			shown = 1
 		}

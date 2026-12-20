@@ -168,14 +168,10 @@ func noticeToastCard(
 		Pad(ui.PadTRBL(theme.Space12.DIPs(scale), theme.Space08.DIPs(scale), theme.Space12.DIPs(scale), theme.Space12.DIPs(scale))).
 		Access(ui.Access{Role: input.RoleAlert, Label: shown.Title})
 	if animate {
-		root = root.LayoutTransition(ui.LayoutTransitionOpts{Key: windowFLIPKey(fmt.Sprintf("notice-%s-%d", entry.id, entry.seq)), Position: true, Spring: toastSpring})
-	}
-
-	if animate {
-		scaleVal := ui.Lerp(c, 0.96, 1, progress)
-		root = root.BindOpacity(progress).BindScale(scaleVal)
+		root = root.Animate(ui.Anim{Key: windowFLIPKey(fmt.Sprintf("notice-%s-%d", entry.id, entry.seq)), Layout: true, Spring: toastSpring})
+		b := root.Bind().Opacity(progress).Scale(ui.Lerp(c, 0.96, 1, progress))
 		if entering {
-			root = root.BindTranslateY(ui.Lerp(c, rise, 0, progress))
+			b.TranslateY(ui.Lerp(c, rise, 0, progress))
 		}
 	}
 

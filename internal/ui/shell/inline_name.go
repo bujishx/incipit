@@ -18,8 +18,9 @@ const (
 
 type inlineNameSlot struct {
 	buf      *edit.TextBuffer
-	val      *ui.State[string]
-	rev      *ui.State[int]
+	val      ui.State[string]
+	rev      ui.State[int]
+	nameRef  ui.Ref
 	action   nameEditAction
 	selected bool
 }
@@ -32,19 +33,16 @@ func inlineNameInput(c *ui.Ctx, semantic theme.Theme, key string, val *string, s
 	var h ui.Handle
 	var nameRef *ui.Ref
 	ui.Key(c, key, func() {
-		slot = ui.Use(c, func() *inlineNameSlot {
+		slot = ui.Use[inlineNameSlot](c, func(s *inlineNameSlot) {
 			initV := ""
 			if val != nil {
 				initV = *val
 			}
-			return &inlineNameSlot{
-				buf: edit.NewTextBuffer(initV),
-				val: ui.NewState(initV),
-				rev: ui.NewState(0),
-			}
+			s.buf = edit.NewTextBuffer(initV)
+			s.val.Set(initV)
 		})
 		_ = slot.rev.Get(c)
-		nameRef = ui.UseRef(c)
+		nameRef = &slot.nameRef
 		if val != nil && slot.val.Peek() != *val {
 			slot.buf.SelectAll()
 			slot.buf.ReplaceText(nil, *val)
@@ -53,7 +51,7 @@ func inlineNameInput(c *ui.Ctx, semantic theme.Theme, key string, val *string, s
 		act = slot.action
 		slot.action = nameContinue
 
-		h = edit.TextInput(c, slot.val, edit.TextInputOpts{
+		h = edit.TextInput(c, &slot.val, edit.TextInputOpts{
 			Buffer:            slot.buf,
 			Label:             label,
 			Style:             style,

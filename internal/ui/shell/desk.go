@@ -139,7 +139,7 @@ func (s *State) deskView(c *ui.Ctx, semantic theme.Theme, layout theme.Layout, s
 	gutter := layout.ContentGutter * k
 	on := s.OnDesk()
 	flying := !settled
-	deskHovered := ui.Use(c, func() *bool { return new(bool) })
+	deskHovered := ui.Use[bool](c)
 	renderArea := func(c *ui.Ctx, area ui.Handle) {
 		area.Float().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).Bg(semantic.Surface.Background)
 		frame := s.leanDesk(c, area, semantic, scene.Desk, rest, viewCh, w, h, scene.Upright, flying)
@@ -162,7 +162,8 @@ func (s *State) deskView(c *ui.Ctx, semantic theme.Theme, layout theme.Layout, s
 			}
 			lean := flying || scene.Upright < 1
 			if frame.geomBound {
-				content = content.BindRadius(frame.cornerCh).Clip(ui.ClipRounded)
+				content = content.Clip(ui.ClipRounded)
+				content.Bind().Radius(frame.cornerCh)
 			} else if lean && frame.corner > 0.25 {
 				content = content.Radius(frame.corner).Clip(ui.ClipRounded)
 			}
@@ -173,10 +174,10 @@ func (s *State) deskView(c *ui.Ctx, semantic theme.Theme, layout theme.Layout, s
 					Position: ui.BorderOverlay,
 				})
 				if frame.geomBound {
-					content = content.BindBorderWidth(frame.widthCh)
+					content.Bind().BorderWidth(frame.widthCh)
 				}
 				if frame.edgeBound {
-					content = content.BindBorderOpacity(frame.edgeCh)
+					content.Bind().BorderOpacity(frame.edgeCh)
 				}
 			}
 			deskAnimate := animate && settled
@@ -234,7 +235,7 @@ func (s *State) deskDrops(c *ui.Ctx, semantic theme.Theme, area ui.Handle, scale
 // deskEmpty draws the empty desk placeholder so that resting in the lane
 // and returning with the last sheet closed share the desk's single path.
 func (s *State) deskEmpty(c *ui.Ctx, semantic theme.Theme, hovered bool, w, h, k float32, animate bool) {
-	ui.Presence(c, len(s.Open) == 0, emptySpec(animate), func(c *ui.Ctx, st ui.PresenceState) {
+	ui.Presence(c, len(s.Open) == 0, emptySpec(animate), func(c *ui.Ctx, _ ui.PresenceState) {
 		rest := s.deskRest(w, h)
 		inv := max(w, 1) / max(rest.W, 1)
 		visible := max(0, w-rest.X) * inv
@@ -243,7 +244,6 @@ func (s *State) deskEmpty(c *ui.Ctx, semantic theme.Theme, hovered bool, w, h, k
 		hover := hoverAmount(c, box, hovered, animate)
 		line := components.Blend(semantic.Border.Default, semantic.Accent.Foreground, hover)
 		box.Pad(ui.Edge{Right: max(0, w-visible)}).Align(ui.AlignCenter, ui.AlignCenter).
-			BindOpacity(st.Progress).
 			Draw(func(p *ui.Canvas, r geom.RectF) { components.DashedOutline(p, r, radius, inv, line) })
 		box.Body(func() {
 			components.Icon(c, components.IconNewSheet.SVG(), 18*k*inv, semantic.Icon.Muted)
@@ -254,10 +254,10 @@ func (s *State) deskEmpty(c *ui.Ctx, semantic theme.Theme, hovered bool, w, h, k
 func emptySpec(animate bool) ui.PresenceSpec {
 	if !animate {
 		snap := ui.SpringSpec{Instant: true}
-		return ui.PresenceSpec{Enter: snap, Exit: snap}
+		return ui.PresenceSpec{Enter: snap, Exit: snap, From: ui.Style{}.Opacity(0)}
 	}
 	sp := components.Glide(components.MotionScene)
-	return ui.PresenceSpec{Enter: sp, Exit: sp}
+	return ui.PresenceSpec{Enter: sp, Exit: sp, From: ui.Style{}.Opacity(0)}
 }
 
 // deskStrip draws the strip's columns.
@@ -485,19 +485,19 @@ func (s *State) columnWidth(c *ui.Ctx, el ui.Handle, columns []deskColumn, inner
 // strip's columns start in the window.
 func (s *State) column(c *ui.Ctx, of deskColumn, w, settled, origin float32, interactive, animate bool) (ui.Handle, *ui.Ref, bool, bool, geom.RectF) {
 	key := of.key()
-	colHovered := ui.Use(c, func() *bool { return new(bool) })
-	colRef := ui.UseRef(c)
+	colHovered := ui.Use[bool](c)
+	colRef := ui.Use[ui.Ref](c)
 	col := ui.Col(c).Ref(colRef).W(ui.Px(w)).Shrink(0).H(ui.Pct(1))
 	if interactive {
 		col = col.OnHover(s.hoverSetter(colHovered))
 	} else {
 		*colHovered = false
 	}
+	colSpring := ui.SpringSpec{Instant: true}
 	if animate {
-		col = col.LayoutTransition(ui.LayoutTransitionOpts{Key: shellFLIPKey("desk-col-" + key), Position: true, Spring: components.Glide(components.MotionPanel)})
-	} else {
-		col = col.LayoutTransition(ui.LayoutTransitionOpts{Key: shellFLIPKey("desk-col-" + key), Position: true, Spring: ui.SpringSpec{Instant: true}})
+		colSpring = components.Glide(components.MotionPanel)
 	}
+	col = col.Animate(ui.Anim{Key: shellFLIPKey("desk-col-" + key), Layout: true, Spring: colSpring})
 	col.OnLayout(func(b, _ geom.RectF) {
 		if s.desk.colBounds == nil {
 			s.desk.colBounds = map[string]geom.RectF{}
@@ -533,7 +533,7 @@ func (s *State) column(c *ui.Ctx, of deskColumn, w, settled, origin float32, int
 			c.RequestFrame()
 		}
 	}
-	return col, colRef, *colHovered, s.inFront(colRef, *colHovered, of), shown
+	return col, colRef, *colHovered, s.inFront(c, colRef, *colHovered, of), shown
 }
 
 // bringTo is where the strip goes to bring the column at index into view,
@@ -595,7 +595,10 @@ func (s *State) statistics(c *ui.Ctx, semantic theme.Theme, layout theme.Layout,
 		OnClick(func(*ui.InputEvent) { s.ShowInfo(s.ActivePage) })
 	button.Body(func() {
 		components.TabularCenteredLabel(c, s.Statistics, theme.TextXSmall, semantic.Text.Muted).
-			Interactive(ui.Style{}.Fg(semantic.Text.Default), components.HoverInSpring(animate))
+			Interactive(ui.Interactive{
+				Hover:  ui.Style{}.Fg(semantic.Text.Default),
+				Spring: components.HoverInSpring(animate),
+			})
 	})
 	components.Hint(c, semantic, button, locales.CommandSheetInfo(), s.binding(verbInfo), components.HintAbove)
 }

@@ -68,7 +68,10 @@ func laneCircleButton(c *ui.Ctx, semantic theme.Theme, key string, icon componen
 		ink := components.Blend(semantic.Icon.Muted, semantic.Text.OnInverse, on)
 		rim := semantic.Border.Variant.ScaleAlpha(1 - on)
 		btn.Bg(ground).
-			Interactive(ui.Style{}.Bg(components.Blend(ground, semantic.GhostElement.Hover, 1)), components.HoverInSpring(animate)).
+			Interactive(ui.Interactive{
+				Hover:  ui.Style{}.Bg(components.Blend(ground, semantic.GhostElement.Hover, 1)),
+				Spring: components.HoverInSpring(animate),
+			}).
 			Border(ui.Border{Width: 1, Color: rim})
 		btn.Body(func() {
 			components.Icon(c, icon.SVG(), size/2, ink)
@@ -104,7 +107,10 @@ func (s *State) miniCloseButton(
 		})
 	components.Hint(c, semantic, btn, tooltip, "", components.HintAbove)
 	btn.Bg(hoverFill.WithAlpha(0)).
-		Interactive(ui.Style{}.Bg(hoverFill), components.HoverInSpring(animate))
+		Interactive(ui.Interactive{
+			Hover:  ui.Style{}.Bg(hoverFill),
+			Spring: components.HoverInSpring(animate),
+		})
 	btn.Body(func() {
 		components.Icon(c, components.IconClose.SVG(), glyph, ink)
 	})

@@ -91,9 +91,7 @@ const (
 )
 
 func (s *State) infoView(c *ui.Ctx, semantic theme.Theme, animate bool) {
-	openSt := ui.Use(c, func() *ui.State[bool] {
-		return ui.NewState(false)
-	})
+	openSt := ui.Use[ui.State[bool]](c)
 	if openSt.Peek() != s.info.open {
 		openSt.Set(s.info.open)
 	}
@@ -106,12 +104,12 @@ func (s *State) infoView(c *ui.Ctx, semantic theme.Theme, animate bool) {
 		scale := s.Settings.UIFontSize
 		k := scale / theme.DefaultUIFontSize
 		pad := theme.Space20.DIPs(scale)
-		d.Backdrop.Bg(semantic.Surface.Background.ScaleAlpha(0.6)).
-			BindOpacity(d.State.Progress).PadAll(pad)
-		components.ElevatedSurface(d.Panel, semantic, scale, components.PanelElevation).
-			W(ui.Px(infoWidth * k)).MaxW(ui.Pct(1)).PadAll(pad).
-			BindOpacity(d.State.Progress).
-			Body(func() {
+		d.Backdrop.Bg(semantic.Surface.Background.ScaleAlpha(0.6)).PadAll(pad)
+		d.Backdrop.Bind().Opacity(d.State.Progress)
+		panel := components.ElevatedSurface(d.Panel, semantic, scale, components.PanelElevation).
+			W(ui.Px(infoWidth * k)).MaxW(ui.Pct(1)).PadAll(pad)
+		panel.Bind().Opacity(d.State.Progress)
+		panel.Body(func() {
 				ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space16.DIPs(scale)).Body(func() {
 					ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
 						components.Headline(c, sheet.Title, theme.HeadlineSmall, semantic.Text.Heading).

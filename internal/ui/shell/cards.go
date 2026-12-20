@@ -259,7 +259,7 @@ func (s *State) cardView(c *ui.Ctx, semantic theme.Theme, fr stageFrame, cd card
 	ui.Key(c, fr.ID, func() {
 		ui.Scope(c, func(c *ui.Ctx) {
 			scale := fr.Rect.W / max(fr.Size.W, 1)
-			place := ui.Use(c, func() *cardPlace { return &cardPlace{} })
+			place := ui.Use[cardPlace](c)
 			place.rect = fr.Rect
 			place.scale = scale
 			place.rows = place.rows[:0]
@@ -270,8 +270,7 @@ func (s *State) cardView(c *ui.Ctx, semantic theme.Theme, fr stageFrame, cd card
 			// rest, on whole pixels and with subpixel antialiasing.
 			frame := ui.Box(c).Float().Pos(0, 0).Size(ui.Px(fr.Size.W), ui.Px(fr.Rect.H/max(scale, 0.01))).
 				TransformOrigin(0, 0).ScaleXY(scale, scale).Translate(at.X+fr.Rect.X, at.Y+fr.Rect.Y).
-				Opacity(fr.Shown).Radius(12*m.k).Clip(ui.ClipRounded).Access(ui.Access{Role: input.RoleGroup}).
-				RelayoutBoundary()
+				Opacity(fr.Shown).Radius(12*m.k).Clip(ui.ClipRounded).Access(ui.Access{Role: input.RoleGroup})
 			// The rim is inside the card's edge and takes room from what it holds:
 			// the contents stand within it, padded the less, so they are m.pad
 			// from the edge all round.

@@ -222,7 +222,7 @@ func (s *State) dragOn(c *ui.Ctx, target ui.Handle, t takes, onDrop func(shellDr
 	}
 	var over *bool
 	ui.Key(c, dropSlotKey{target: target.Key()}, func() {
-		over = ui.Use(c, func() *bool { return new(bool) })
+		over = ui.Use[bool](c)
 	})
 	target.DropTarget(ui.DropTarget{
 		OnDragOver: func(ev *ui.DragEvent) transfer.Operation {

@@ -67,7 +67,7 @@ func (s *State) rowPlace(c *ui.Ctx, el ui.Handle, id string) {
 	if card == nil {
 		return
 	}
-	rowBox := ui.Use(c, func() *geom.RectF { return new(geom.RectF) })
+	rowBox := ui.Use[geom.RectF](c)
 	card.rows = append(card.rows, cardRowPlace{id: id, box: rowBox})
 	if rowBox.W > 0 && card.box.W > 0 {
 		s.syncRowPlace(card, id, *rowBox)

@@ -258,7 +258,10 @@ func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animat
 				on := max(0, 1-abs32(at-float32(i)))
 				btn = btn.Bg(semantic.GhostElement.Hover.WithAlpha(0))
 				if open && !choice.on {
-					btn = btn.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
+					btn = btn.Interactive(ui.Interactive{
+						Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+						Spring: components.HoverInSpring(animate),
+					})
 				}
 				btn.Body(func() {
 					components.Icon(c, choice.icon.SVG(), face/2,

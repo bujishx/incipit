@@ -76,7 +76,7 @@ func (s *State) dock(c *ui.Ctx, semantic theme.Theme, viewCh ui.Float, flying bo
 		if dim < 1 {
 			op = op.Mul(c, dim)
 	}
-		h = h.BindOpacity(op)
+		h.Bind().Opacity(op)
 	} else {
 		opacity := max(0, min(1, s.view*2-1)) * dim
 		if opacity < 0.999 {

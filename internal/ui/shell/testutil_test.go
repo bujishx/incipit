@@ -446,7 +446,7 @@ func settle(tester *shellTester) {
 		if hasShortTimer {
 			timerTicks++
 		}
-		if !tester.FramePending() && st.ActiveChannels == 0 && st.ActiveHoverLeases == 0 && st.ActiveTasks == 0 && !hasShortTimer {
+		if !tester.FramePending() && st.ActiveChannels == 0 && st.ActiveInteractiveLeases == 0 && st.ActiveTasks == 0 && !hasShortTimer {
 			idle++
 			if idle >= 2 {
 				return

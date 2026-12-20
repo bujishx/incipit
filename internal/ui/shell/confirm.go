@@ -36,18 +36,16 @@ func dangerTone(
 	if keyed {
 		base = hoverGround
 	}
-	focused := ui.Use(c, func() *ui.State[bool] { return ui.NewState(false) })
-	bdrCol := components.Blend(restBorder, danger.Border, amount)
-	if focused.Get(c) {
-		bdrCol = semantic.Border.Focused
+	inter := ui.Interactive{
+		Focus:  ui.Style{}.Border(ui.Border{Width: 1, Color: semantic.Border.Focused}),
+		Spring: components.HoverInSpring(animate),
+	}
+	if !keyed {
+		inter.Hover = ui.Style{}.Bg(components.Blend(hoverGround, danger.Background, amount))
 	}
 	btn = btn.Bg(components.Blend(base, danger.Background, amount)).
-		Border(ui.Border{Width: 1, Color: bdrCol}).
-		OnFocus(func(visible bool) { focused.Set(visible) }).
-		OnBlur(func() { focused.Set(false) })
-	if !keyed {
-		btn.Interactive(ui.Style{}.Bg(components.Blend(hoverGround, danger.Background, amount)), components.HoverInSpring(animate))
-	}
+		Border(ui.Border{Width: 1, Color: components.Blend(restBorder, danger.Border, amount)}).
+		Interactive(inter)
 	return amount, danger.Foreground
 }
 
@@ -93,10 +91,11 @@ func (s *State) confirmButton(
 		spec := ui.PresenceSpec{
 			Enter: components.Settle(components.MotionQuick),
 			Exit:  components.Settle(components.MotionQuick),
+			From:  ui.Style{}.Opacity(0).Scale(0.92),
 		}
 		if !animate {
 			snap := ui.SpringSpec{Instant: true}
-			spec = ui.PresenceSpec{Enter: snap, Exit: snap}
+			spec.Enter, spec.Exit = snap, snap
 		}
 		ui.Key(c, key+"-presence", func() {
 			ui.Presence(c, armed, spec, func(c *ui.Ctx, ps ui.PresenceState) {
@@ -174,9 +173,7 @@ func (s *State) drawConfirmButton(
 				activate()
 			})
 		if ps != nil {
-			button.TransformOrigin(0.5, 0.5).
-				BindOpacity(ps.Progress).
-				BindScale(ps.Progress.Remap(c, 0, 1, 0.92, 1))
+			button.TransformOrigin(0.5, 0.5)
 			if !armed {
 				button.PassThrough().Disabled(true)
 			}

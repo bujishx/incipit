@@ -97,7 +97,7 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 	zone, near := s.reachFor(c, sh.key+"-reach", sh.takes, sh.drop)
 
 	renderBox := func(c *ui.Ctx, box ui.Handle) {
-		hovered := ui.Use(c, func() *bool { return new(bool) })
+		hovered := ui.Use[bool](c)
 		box.Float().W(ui.Px(paper+tail)).Clip(ui.ClipRect).
 			PreserveFocus().
 			OnHover(s.hoverSetter(hovered)).
@@ -261,7 +261,7 @@ type shelfHintSlot struct {
 
 func shelfHint(c *ui.Ctx, semantic theme.Theme, txt string, centered bool, tail, out, k float32, animate bool) {
 	pad := 10 * k
-	slot := ui.Use(c, func() *shelfHintSlot { return &shelfHintSlot{} })
+	slot := ui.Use[shelfHintSlot](c)
 	room := ui.Box(c).W(ui.Pct(1)).Shrink(0)
 	room.Body(func() {
 		hint := components.Label(c, txt, theme.TextXSmall, semantic.Text.Muted).MaxLines(3).Opacity(out).Shrink(0).

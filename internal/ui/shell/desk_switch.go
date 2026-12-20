@@ -350,7 +350,7 @@ func (s *State) switcherView(c *ui.Ctx, semantic theme.Theme, width, list float3
 			}.View(s, c, semantic)
 		})
 		// The keyboard stays in the field while the switcher is open.
-		sw.focus = sw.open && !inputRef.IsFocused()
+		sw.focus = sw.open && !inputRef.IsFocused(c)
 		if sw.query != sw.lastQuery {
 			sw.lastQuery = sw.query
 			sw.typed = s.frameNow(c)
@@ -473,7 +473,7 @@ func (s *State) switchRowView(c *ui.Ctx, semantic theme.Theme, i int, row switch
 		states |= input.AccessSelected
 	}
 	ui.Key(c, key, func() {
-		itemRef := ui.UseRef(c)
+		itemRef := ui.Use[ui.Ref](c)
 		item := ui.Row(c).Ref(itemRef).W(ui.Pct(1)).
 			Access(ui.Access{Role: input.RoleListItem, Label: sheetTitle(row.sheet), States: states, Actions: input.ActionPress}).
 			PreserveFocus().Cursor(input.CursorPointer).

@@ -271,7 +271,7 @@ func (s *State) actionsView(c *ui.Ctx, semantic theme.Theme, acts []fieldAction,
 		keyed bool
 		seen  bool
 	}
-	tracked := ui.Use(c, func() *[]trackedAction { return &[]trackedAction{} })
+	tracked := ui.Use[[]trackedAction](c)
 	for i := range *tracked {
 		(*tracked)[i].seen = false
 	}
@@ -361,13 +361,12 @@ func (s *State) actionCapsule(c *ui.Ctx, semantic theme.Theme, a fieldAction, x,
 
 	mounted := false
 	ui.Key(c, a.id, func() {
-		ui.Presence(c, visible, ribbonPresenceSpec(animate), func(c *ui.Ctx, ps ui.PresenceState) {
+		spec := ribbonPresenceSpec(animate)
+		spec.From = ui.Style{}.Opacity(0).Scale(0.93).TranslateY(shift)
+		ui.Presence(c, visible, spec, func(c *ui.Ctx, _ ui.PresenceState) {
 			mounted = true
 			outer := ui.Box(c).Float().Pos(x, y).
-				TransformOrigin(0.5, originY).
-				BindTranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).
-				BindScale(ps.Progress.Remap(c, 0, 1, 0.93, 1)).
-				BindOpacity(ps.Progress)
+				TransformOrigin(0.5, originY)
 			if !visible {
 				outer.PassThrough().Disabled(true)
 			}

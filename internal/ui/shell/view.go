@@ -15,7 +15,7 @@ import (
 // what floats over it among it: a press on what takes no focus, as a
 // pane's background, leaves it nowhere.
 func (s *State) FocusWithin(c *ui.Ctx) bool {
-	return s.rootRef.FocusWithin()
+	return s.rootRef.FocusWithin(c)
 }
 
 // Typing reports whether a field of the shell is open for typing, or about
@@ -43,7 +43,7 @@ func (s *State) View(c *ui.Ctx) {
 	followWait := s.follow(now)
 	w, h := viewportSize(c)
 	layout := theme.DefaultLayout
-	rootRef := ui.UseRef(c)
+	rootRef := ui.Use[ui.Ref](c)
 	root := ui.Box(c).Ref(rootRef).Fill().Bg(semantic.Surface.Background).
 		Input(ui.Input{
 			OnCapture: func(ev *ui.InputEvent) {
@@ -123,7 +123,7 @@ func (s *State) View(c *ui.Ctx) {
 						fieldStage = fieldStage.Disabled(true)
 					}
 					if flying {
-						fieldStage = fieldStage.BindTranslateX(ui.Lerp(c, 0, -aside.Shift*w, viewClamped))
+						fieldStage.Bind().TranslateX(ui.Lerp(c, 0, -aside.Shift*w, viewClamped))
 					} else if !hidden && at > 0.001 {
 						fieldStage = fieldStage.TranslateX(-at * aside.Shift * w)
 					}
@@ -141,7 +141,7 @@ func (s *State) View(c *ui.Ctx) {
 							veil := ui.Box(c).Float().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).PassThrough().
 								Bg(semantic.Surface.Background)
 							if flying {
-								veil.BindOpacity(ui.Lerp(c, 0, aside.Dim, viewClamped))
+								veil.Bind().Opacity(ui.Lerp(c, 0, aside.Dim, viewClamped))
 							} else {
 								veil.Opacity(1 - scene.Field.Shown)
 							}

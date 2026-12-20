@@ -191,7 +191,7 @@ func (a *AppState) exportSummary(job *exportJob) string {
 
 // panel is a bordered surface holding a part of the window.
 func panel(c *ui.Ctx, semantic theme.Theme, m exportMetrics, key string) ui.Handle {
-	return ui.Col(c).MinSize(ui.Px(0), ui.Px(0)).Radius(m.radius).
+	return ui.Col(c).MinW(ui.Px(0)).MinH(ui.Px(0)).Radius(m.radius).
 		Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Bg(semantic.Surface.Page).Clip(ui.ClipRounded)
 }
 
@@ -248,14 +248,11 @@ func (a *AppState) exportPlace(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 		m.Separator()
 		m.Item(locales.ChooseFolderEllipsis(), func() { a.chooseExportDir() })
 	}, func(c *ui.Ctx, h ui.Handle, opened bool, toggle func()) {
-		focused := ui.Use(c, func() *ui.State[bool] { return ui.NewState(false) })
 		button := h.
-			Row().
 			PreserveFocus().
 			Disabled(job.writing).
 			H(ui.Px(controls.InlineHeight)).
 			Pad(ui.PadTRBL(0, theme.Space06.DIPs(m.scale), 0, theme.Space08.DIPs(m.scale))).
-			Gap(theme.Space06.DIPs(m.scale)).
 			Radius(m.inner).
 			Align(ui.AlignStart, ui.AlignCenter).
 			Shrink(1).
@@ -267,21 +264,21 @@ func (a *AppState) exportPlace(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 			if opened {
 				button = button.Bg(semantic.Surface.Inverse)
 			}
-			bdr := ui.Border{Width: 1.5, Color: ui.Transparent()}
-			if focused.Get(c) {
-				bdr = ui.Border{Width: 1.5, Color: semantic.Border.Focused}
-			}
-			button = button.Border(bdr).
-				Interactive(ui.Style{}.Bg(semantic.Element.Hover), components.HoverInSpring(animate)).
-				OnFocus(func(visible bool) { focused.Set(visible) }).
-				OnBlur(func() { focused.Set(false) }).
+			button = button.Border(ui.Border{Width: 1.5, Color: ui.Transparent()}).
+				Interactive(ui.Interactive{
+					Hover:  ui.Style{}.Bg(semantic.Element.Hover),
+					Focus:  ui.Style{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
+					Spring: components.HoverInSpring(animate),
+				}).
 				OnClick(func(*ui.InputEvent) { toggle() })
 		}
 		button = components.Hint(c, semantic, button, shownPath(job.dir), "", components.HintBelow)
 		button.Body(func() {
-			components.Icon(c, components.IconFolder.SVG(), m.inline, semantic.Icon.Muted).Shrink(0)
-			components.CenteredLabel(c, filepath.Base(job.dir), theme.RowNote, semantic.Text.Default).Truncate(ui.TruncateEnd).MinW(ui.Px(0)).Shrink(1)
-			components.Icon(c, components.IconChevronDown.SVG(), 12*m.k, semantic.Icon.Muted).Shrink(0)
+			ui.Row(c).Gap(theme.Space06.DIPs(m.scale)).Align(ui.AlignStart, ui.AlignCenter).MinW(ui.Px(0)).MaxW(ui.Pct(1)).Body(func() {
+				components.Icon(c, components.IconFolder.SVG(), m.inline, semantic.Icon.Muted).Shrink(0)
+				components.CenteredLabel(c, filepath.Base(job.dir), theme.RowNote, semantic.Text.Default).Truncate(ui.TruncateEnd).MinW(ui.Px(0)).Shrink(1)
+				components.Icon(c, components.IconChevronDown.SVG(), 12*m.k, semantic.Icon.Muted).Shrink(0)
+			})
 		})
 	})
 }
@@ -331,7 +328,10 @@ func (a *AppState) exportRow(c *ui.Ctx, semantic theme.Theme, m exportMetrics, j
 		if chosen {
 			row = row.Bg(semantic.Surface.Chosen)
 		} else {
-			row = row.Bg(ui.Transparent()).Interactive(ui.Style{}.Bg(semantic.Element.Hover), components.HoverInSpring(animate))
+			row = row.Bg(ui.Transparent()).Interactive(ui.Interactive{
+				Hover:  ui.Style{}.Bg(semantic.Element.Hover),
+				Spring: components.HoverInSpring(animate),
+			})
 		}
 		row.Body(func() {
 			components.Icon(c, fileIcon(f).SVG(), m.icon, fileInk(semantic, f)).Shrink(0)
@@ -622,7 +622,7 @@ func exportProgressBar(c *ui.Ctx, semantic theme.Theme, frac float64, width, hei
 }
 
 func exportSpinner(c *ui.Ctx, semantic theme.Theme, size float32) {
-	spinRef := ui.UseRef(c)
+	spinRef := ui.Use[ui.Ref](c)
 	ui.Box(c).Ref(spinRef).Size(ui.Px(size), ui.Px(size)).Shrink(0).Draw(func(p *ui.Canvas, r geom.RectF) {
 		phase := float32(p.Now().Seconds() * 2 * math.Pi)
 		cx := float32(r.X + r.W/2)

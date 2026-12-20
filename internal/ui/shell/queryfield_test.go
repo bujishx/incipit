@@ -103,10 +103,9 @@ func TestDeskKeyStableAcrossFieldDeskToggle(t *testing.T) {
 	state, _, tester := onDesk(t)
 	mounts := 0
 	state.Sheet = func(c *ui.Ctx, page Page, _ SheetFrame) {
-		ui.Use(c, func() *int {
+		ui.Use[int](c, func(n *int) {
 			mounts++
-			n := mounts
-			return &n
+			*n = mounts
 		})
 		ui.Text(c, "Body of "+page.ID, ui.TextStyle{})
 	}
@@ -219,7 +218,7 @@ func TestSwitcherAndFindBarLayoutAndImmediateFocus(t *testing.T) {
 	state, _, tester := onDesk(t)
 	var editorLeaked string
 	state.Sheet = func(c *ui.Ctx, page Page, frame SheetFrame) {
-		ref := ui.UseRef(c)
+		ref := ui.Use[ui.Ref](c)
 		box := ui.Box(c).Ref(ref).Fill().Focusable().
 			Access(ui.Access{Role: input.RoleTextField, Label: "Editor-" + page.ID}).
 			Input(ui.Input{

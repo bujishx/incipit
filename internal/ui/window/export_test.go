@@ -372,16 +372,26 @@ func TestExportDestinationPickerLaysOutHorizontallyWithoutOverlap(t *testing.T) 
 	if btnID == 0 {
 		t.Fatalf("Export destination picker button (%q) not found", locales.ExportPlace())
 	}
-	var children []struct {
+	type childBox struct {
 		kind string
 		x, w float64
 	}
-	for _, n := range tree {
-		if uint64(n.Parent) == btnID && n.Bounds.W > 0 {
-			children = append(children, struct {
-				kind string
-				x, w float64
-			}{kind: n.Kind, x: n.Bounds.X, w: n.Bounds.W})
+	collectChildren := func(parentID uint64) []childBox {
+		var out []childBox
+		for _, n := range tree {
+			if uint64(n.Parent) == parentID && n.Bounds.W > 0 {
+				out = append(out, childBox{kind: n.Kind, x: n.Bounds.X, w: n.Bounds.W})
+			}
+		}
+		return out
+	}
+	children := collectChildren(btnID)
+	if len(children) == 1 && children[0].kind == "Row" {
+		for _, n := range tree {
+			if uint64(n.Parent) == btnID && n.Kind == "Row" {
+				children = collectChildren(uint64(n.ID))
+				break
+			}
 		}
 	}
 	if len(children) != 3 {

@@ -184,7 +184,10 @@ func (s *State) noticeView(c *ui.Ctx, semantic theme.Theme, r stageRect, w, gap,
 			}).
 			OnClick(func(*ui.InputEvent) { s.undoNotice() }).
 			Bg(semantic.GhostElement.Background).
-			Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
+			Interactive(ui.Interactive{
+				Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+				Spring: components.HoverInSpring(animate),
+			})
 		btn.Body(func() {
 			components.CenteredLabel(c, locales.Undo(), theme.RowNote, semantic.Accent.Foreground).MaxLines(1)
 		})

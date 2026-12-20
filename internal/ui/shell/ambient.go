@@ -110,7 +110,10 @@ func (n note) view(_ *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, _ s
 						Access(ui.Access{Role: input.RoleButton, Label: r.line.text, Actions: input.ActionPress}).
 						OnClick(func(*ui.InputEvent) { run() }).
 						Radius(6 * m.k).
-						Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
+						Interactive(ui.Interactive{
+							Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+							Spring: components.HoverInSpring(animate),
+						})
 					drawLine(semantic.Text.Default, btn)
 				})
 				return

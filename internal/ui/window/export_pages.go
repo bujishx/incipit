@@ -323,8 +323,8 @@ func (a *AppState) previewPages(c *ui.Ctx, semantic theme.Theme, m exportMetrics
 	ground, dark := look.Surface.Page, look.Dark && semantic.Dark
 	radius := 2 * m.k
 	ui.Key(c, "pages:"+f.Path, func() {
-		scroll := ui.Use(c, func() *ui.ScrollState { return ui.NewScrollState() })
-		scrollRev := ui.Use(c, func() *ui.State[uint64] { return ui.NewState[uint64](0) })
+		scroll := ui.Use[ui.ScrollState](c)
+		scrollRev := ui.Use[ui.State[uint64]](c)
 		pane.ScrollArea(c, scroll, func(c *ui.Ctx) {
 			ui.Scope(c, func(c *ui.Ctx) {
 				_ = scrollRev.Get(c)
@@ -332,7 +332,7 @@ func (a *AppState) previewPages(c *ui.Ctx, semantic theme.Theme, m exportMetrics
 					for i := range f.Pages {
 						i := i
 						ui.Key(c, i, func() {
-							visible := ui.Use(c, func() *bool { v := true; return &v })
+							visible := ui.Use[bool](c, func(v *bool) { *v = true })
 							res := c.Resources()
 							ui.Box(c).W(ui.Pct(1)).MaxW(ui.Px(exportPageWidth * m.k)).Aspect(paper.Width / paper.Height).Shrink(0).
 								Bg(ground).Radius(radius).

@@ -148,17 +148,16 @@ const (
 )
 
 type pillInputSlot struct {
-	buf *edit.TextBuffer
-	val *ui.State[string]
+	buf      *edit.TextBuffer
+	val      ui.State[string]
+	inputRef ui.Ref
 }
 
 func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fieldAction, k float32, animate bool) {
 	ui.Key(c, "pill-view", func() {
-	slot := ui.Use(c, func() *pillInputSlot {
-		return &pillInputSlot{
-			buf: edit.NewTextBuffer(s.field.words),
-			val: ui.NewState(s.field.words),
-		}
+	slot := ui.Use[pillInputSlot](c, func(p *pillInputSlot) {
+		p.buf = edit.NewTextBuffer(s.field.words)
+		p.val.Set(s.field.words)
 	})
 	if e := s.field.edit; e != nil {
 		s.field.edit = nil
@@ -197,8 +196,8 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 
 	pill.Body(func() {
 		ui.Key(c, "pill-input", func() {
-			inputRef = ui.UseRef(c)
-			edit.TextInput(c, slot.val, edit.TextInputOpts{
+			inputRef = &slot.inputRef
+			edit.TextInput(c, &slot.val, edit.TextInputOpts{
 			Buffer:            slot.buf,
 			Placeholder:       s.pillPlaceholder(),
 			Label:             locales.Search(),
@@ -298,7 +297,7 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 
 	caret := slot.buf.RuneSelection()[1]
 	needFrame := s.offer(byteOffset(s.field.words, caret))
-	focused := c.Env().Focused && inputRef.IsFocused()
+	focused := c.Env().Focused && inputRef.IsFocused(c)
 	if pressing := focused && !s.OnDesk() && !s.field.hidden && s.pressesKeys(); pressing != s.field.pressing && s.AppSettings != nil {
 		s.field.pressing = pressing
 		s.AppSettings.Pressing(pressing)

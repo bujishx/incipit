@@ -585,8 +585,8 @@ func nearestRibbonDX(row []survivingRibbonShift, p ribbonPlace) float32 {
 }
 
 func (s *State) drawRibbons(c *ui.Ctx, semantic theme.Theme, places []ribbonPlace, k float32, animate bool) {
-	st := ui.Use(c, func() *ribbonDrawState {
-		return &ribbonDrawState{prevX: map[string]float32{}}
+	st := ui.Use[ribbonDrawState](c, func(r *ribbonDrawState) {
+		r.prevX = map[string]float32{}
 	})
 	for i := range st.tracked {
 		st.tracked[i].seen = false
@@ -666,7 +666,7 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 		if above {
 			shift = 8 * k
 		}
-		dxState := ui.Use(c, func() *ribbonDXState { return &ribbonDXState{} })
+		dxState := ui.Use[ribbonDXState](c)
 		if !visible {
 			dxState.dx = 0
 		} else if !dxState.wasVisible {
@@ -675,15 +675,16 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 		dxState.wasVisible = visible
 		dx := dxState.dx
 		outer.Float().Pos(p.x, p.y).Size(ui.Px(p.w), ui.Px(h)).
-			TransformOrigin(0.5, originY).
-			BindTranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).
-			BindScale(ps.Progress.Remap(c, 0, 1, 0.93, 1)).
-			BindOpacity(ps.Progress.Mul(c, shown))
+			TransformOrigin(0.5, originY)
+		b := outer.Bind().
+			TranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).
+			Scale(ps.Progress.Remap(c, 0, 1, 0.93, 1)).
+			Opacity(ps.Progress.Mul(c, shown))
 		if dx != 0 && visible {
-			outer.BindTranslateX(ps.Progress.Remap(c, 0, 1, dx, 0))
+			b.TranslateX(ps.Progress.Remap(c, 0, 1, dx, 0))
 		}
 		if moves {
-			outer.LayoutTransition(ui.LayoutTransitionOpts{Key: shellFLIPKey("ribbon-" + key), Position: true, Spring: components.Settle(components.MotionScene)})
+			outer.Animate(ui.Anim{Key: shellFLIPKey("ribbon-" + key), Layout: true, Spring: components.Settle(components.MotionScene)})
 		}
 		if !visible || shown < 0.5 {
 			outer.PassThrough().Disabled(true)
@@ -698,9 +699,15 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 				btn.PassThrough().Disabled(true)
 			}
 			if fillA := l.fill.Premul()[3]; fillA > 0 {
-				btn.Bg(l.fill).Interactive(ui.Style{}.Bg(l.fill.WithAlpha(min(1, fillA+0.1))), components.HoverInSpring(animate))
+				btn.Bg(l.fill).Interactive(ui.Interactive{
+					Hover:  ui.Style{}.Bg(l.fill.WithAlpha(min(1, fillA+0.1))),
+					Spring: components.HoverInSpring(animate),
+				})
 			} else {
-				btn.Bg(semantic.GhostElement.Background).Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
+				btn.Bg(semantic.GhostElement.Background).Interactive(ui.Interactive{
+					Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+					Spring: components.HoverInSpring(animate),
+				})
 			}
 			if l.edge == edgeSolid {
 				btn.Border(ui.Border{Width: 1, Color: semantic.Border.Focused})

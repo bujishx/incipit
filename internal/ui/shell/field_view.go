@@ -39,7 +39,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 		}
 		s.notePlace()
 		outer.Body(func() {
-			viewRef := ui.UseRef(c)
+			viewRef := ui.Use[ui.Ref](c)
 			view := ui.Box(c).Ref(viewRef).Fill().Focusable().TabIndex(-1).Input(ui.Input{
 				OnScroll: func(ev *ui.InputEvent) {
 					s.fieldScroll(c, ev)
@@ -436,7 +436,7 @@ func (s *State) pillBackdrop(c *ui.Ctx, semantic theme.Theme, w, edge, fade, rib
 		ui.Key(c, "blur-held", func() {
 			bh := ui.Box(c).Float().InsetLeft(0).Size(ui.Px(w), ui.Px(held)).
 				Opacity(shown).PassThrough().
-				BackdropBlur(8)
+				BackdropFilters(ui.FilterBlur(8))
 			place(bh, 0)
 		})
 	}

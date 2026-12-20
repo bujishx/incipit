@@ -337,8 +337,8 @@ func (a *AppState) sheetView(c *ui.Ctx, open shell.Page, frame shell.SheetFrame)
 		if moving {
 			c.RequestFrame()
 		}
-		boxRef = ui.UseRef(c)
-		prevFocusWithin = ui.Use(c, func() *bool { return new(bool) })
+		boxRef = ui.Use[ui.Ref](c)
+		prevFocusWithin = ui.Use[bool](c)
 		box := ui.Col(c).
 			Ref(boxRef).
 			Access(ui.Access{Role: input.RoleGroup, Label: locales.Page()}).
@@ -374,7 +374,7 @@ func (a *AppState) sheetView(c *ui.Ctx, open shell.Page, frame shell.SheetFrame)
 			})
 		})
 	})
-	focusWithin := boxRef != nil && boxRef.FocusWithin()
+	focusWithin := boxRef != nil && boxRef.FocusWithin(c)
 	wasFocusWithin := prevFocusWithin != nil && *prevFocusWithin
 	if prevFocusWithin != nil {
 		*prevFocusWithin = focusWithin

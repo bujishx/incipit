@@ -322,7 +322,10 @@ func (s *State) settingsCategoryHead(c *ui.Ctx, semantic theme.Theme, sc setting
 			Access(ui.Access{Role: input.RoleButton, Label: sc.title, Actions: input.ActionPress}).
 			OnClick(func(*ui.InputEvent) { s.intoSettings(sc.category, "", fr.Rect) }).
 			Bg(semantic.GhostElement.Background).
-			Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
+			Interactive(ui.Interactive{
+				Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+				Spring: components.HoverInSpring(animate),
+			})
 		head.Body(func() {
 			components.Icon(c, settingsCategoryIcon(sc.category).SVG(), 15*m.k, semantic.Icon.Muted).Shrink(0)
 			components.BaselineRow(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(8 * m.k).Body(func() {

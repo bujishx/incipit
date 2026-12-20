@@ -103,14 +103,14 @@ func findPresenceSpec(animate bool) ui.PresenceSpec {
 func (s *State) findBarView(c *ui.Ctx, semantic theme.Theme, animate bool) {
 	scale := s.Settings.UIFontSize
 	metrics := theme.DefaultControls.Scaled(scale)
-	ui.Presence(c, s.finder.open, findPresenceSpec(animate), func(c *ui.Ctx, st ui.PresenceState) {
+	spec := findPresenceSpec(animate)
+	spec.From = ui.Style{}.Opacity(0).Scale(0.9)
+	ui.Presence(c, s.finder.open, spec, func(c *ui.Ctx, _ ui.PresenceState) {
 		bar := ui.Row(c).
 			W(ui.Px(480*scale/theme.DefaultUIFontSize)).MaxW(ui.Pct(1)).
 			Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space06.DIPs(scale)).PadAll(theme.Space04.DIPs(scale)).
 			Radius(metrics.DockRadius).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
 			Bg(semantic.Surface.Panel).
-			BindOpacity(st.Progress).
-			BindScale(st.Progress.Remap(c, 0, 1, 0.9, 1)).
 			Access(ui.Access{Role: input.RoleToolbar, Label: locales.FindInSheet()})
 		if !s.finder.open {
 			bar.PassThroughSubtree()

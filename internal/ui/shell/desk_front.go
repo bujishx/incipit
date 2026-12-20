@@ -54,9 +54,9 @@ func (s *State) followPointer(c *ui.Ctx, desk ui.Handle) {
 // inFront reports whether col, the column of, is in front, notes whether
 // the keyboard is in it, and brings it in front as the pointer moves onto
 // it.
-func (s *State) inFront(colRef *ui.Ref, hovered bool, of deskColumn) bool {
+func (s *State) inFront(c *ui.Ctx, colRef *ui.Ref, hovered bool, of deskColumn) bool {
 	key := of.key()
-	if colRef.FocusWithin() {
+	if colRef.FocusWithin(c) {
 		s.desk.holding = key
 	}
 	// The switcher open holds the keyboard: the pointer passing over the
