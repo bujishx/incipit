@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"ekesti.dev/limn"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/engine"
 	"github.com/caelyreth/incipit/internal/editor/policies/core"
@@ -15,7 +16,6 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/present"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/ekesti/limn"
 )
 
 type page struct {
@@ -86,9 +86,10 @@ func TestCodeIsColouredByItsLanguage(t *testing.T) {
 		{"go", "`a\nb` // 注释", []string{"`a:string", "b`:string", "// 注释:comment"}},
 		{"plain", "package main\nfunc main() { return }\n", nil},
 		{"brainfuck", "package main\nfunc main() { return }\n", nil},
-		{"", "package main\nfunc main() { return 1 }\n", []string{
-			"package:keyword", "func:keyword", "main:func", "():punctuation",
-			"{:punctuation", "return:keyword", "1:number", "}:punctuation",
+		{"", "package main\nfunc f() int { x := 1; return x }\n", []string{
+			"package:keyword", "main:variable", "func:keyword", "f:func", "():punctuation",
+			"int:type", "{:punctuation", "x:variable", ":=:operator", "1:number",
+			";:punctuation", "return:keyword", "x:variable", "}:punctuation",
 		}},
 		{"", "just a plain sentence without code markers.", nil},
 		{"", "", nil},

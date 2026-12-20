@@ -3,11 +3,11 @@ module github.com/caelyreth/incipit
 go 1.27.3
 
 require (
-	ekesti.dev/etch v0.0.0-20261220114055-ed187bc27c8a
+	ekesti.dev/etch v0.0.0-20261220120126-7e11bec2e341
+	ekesti.dev/limn v0.10.0
 	github.com/blevesearch/bleve/v2 v2.6.3
 	github.com/caelyreth/untie v0.5.1
 	github.com/clipperhouse/uax29/v2 v2.7.0
-	github.com/ekesti/limn v0.5.0
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/image v0.47.0
 	golang.org/x/net v0.62.0
@@ -17,6 +17,8 @@ require (
 )
 
 require (
+	ekesti.dev/c0 v0.0.0-20261220115839-eb4bcded2cf6 // indirect
+	ekesti.dev/wlx v0.0.0-20261220115927-4bad959390be // indirect
 	github.com/RoaringBitmap/roaring/v2 v2.14.5 // indirect
 	github.com/bits-and-blooms/bitset v1.24.2 // indirect
 	github.com/blevesearch/bleve_index_api v1.4.1 // indirect
@@ -39,8 +41,6 @@ require (
 	github.com/blevesearch/zapx/v17 v17.2.5 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
-	github.com/ekesti/c0 v0.0.0-20261204153020-a69716da5f2c // indirect
-	github.com/ekesti/wlx v0.0.0-20261205100650-572c1443ed0a // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/go-typeset/bidi v0.3.1 // indirect
 	github.com/godbus/dbus/v5 v5.2.4 // indirect

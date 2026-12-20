@@ -7,12 +7,12 @@ package code
 import (
 	"strings"
 
+	"ekesti.dev/limn"
+	"ekesti.dev/limn/lang"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
-	"github.com/ekesti/limn"
-	"github.com/ekesti/limn/lang"
 )
 
 // ID is the policy's id.
