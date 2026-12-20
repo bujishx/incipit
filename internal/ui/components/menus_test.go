@@ -713,6 +713,82 @@ func TestMenuIconFromSVGEvenOddAndClip(t *testing.T) {
 	}
 }
 
+func TestMenuIconPNGTintedColor(t *testing.T) {
+	tint := ui.Hex(0xE07A5F) // coral/rose tint (high R, mid G, low-mid B)
+	hardcoded, err := svg.Parse([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2"><path d="M4 12h16"/></svg>`))
+	if err != nil {
+		t.Fatalf("svg.Parse: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		doc  *svg.Doc
+	}{
+		{"group_folder", IconFolder.SVG()},
+		{"group_book", IconName("book").SVG()},
+		{"hardcoded_stroke_black", hardcoded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pngBytes, err := menuIconPNG(tc.doc, tint, false)
+			if err != nil {
+				t.Fatalf("menuIconPNG: %v", err)
+			}
+			img, err := png.Decode(bytes.NewReader(pngBytes))
+			if err != nil {
+				t.Fatalf("png.Decode: %v", err)
+			}
+			b := img.Bounds()
+			opaqueCount := 0
+			for y := b.Min.Y; y < b.Max.Y; y++ {
+				for x := b.Min.X; x < b.Max.X; x++ {
+					r, g, bl, a := img.At(x, y).RGBA()
+					if a < 0x8000 {
+						continue
+					}
+					opaqueCount++
+					// Unpremultiply to 8-bit sRGB channels.
+					r8 := uint8((r * 255) / a)
+					g8 := uint8((g * 255) / a)
+					b8 := uint8((bl * 255) / a)
+					if r8 < 0xD0 || g8 < 0x6A || b8 < 0x50 {
+						t.Fatalf("pixel (%d,%d) got RGB(%d,%d,%d), want tint near (224,122,95)", x, y, r8, g8, b8)
+					}
+				}
+			}
+			if opaqueCount == 0 {
+				t.Fatal("rendered tinted menu icon had zero opaque pixels")
+			}
+		})
+	}
+}
+
+func TestAllIconsUseCurrentColor(t *testing.T) {
+	want := [4]float32{0.2, 0.6, 0.8, 1}
+	seen := make(map[IconName]bool, len(AllIcons)+len(GroupIcons))
+	for _, name := range append(AllIcons[:], GroupIcons[:]...) {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		doc := name.SVG()
+		if doc == nil {
+			t.Fatalf("icon %q returned nil *svg.Doc", name)
+		}
+		drawn := 0
+		doc.Emit(geom.RectF{W: 24, H: 24}, svg.DrawOptions{CurrentColor: want}, func(op *svg.Op) {
+			if op.Kind != svg.OpFillPath && op.Kind != svg.OpStrokePath {
+				return
+			}
+			drawn++
+			if op.Paint.Color != want {
+				t.Errorf("icon %q emitted color %v, want CurrentColor %v (hardcoded stroke/fill?)", name, op.Paint.Color, want)
+			}
+		})
+		if drawn == 0 {
+			t.Errorf("icon %q emitted 0 draw ops", name)
+		}
+	}
+}
+
 func TestNativeMenuIconCacheBounded(t *testing.T) {
 	for i := 0; i < maxNativeMenuIcons+64; i++ {
 		col := ui.RGBA(float32(i%255)/255, float32((i/255)%255)/255, 0.5, 1)

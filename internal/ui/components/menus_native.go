@@ -101,10 +101,13 @@ func menuIconPNG(doc *svg.Doc, tint ui.Color, template bool) ([]byte, error) {
 	}
 	const px = 32
 	fullBounds := image.Rect(0, 0, px, px)
-	opts := svg.DrawOptions{CurrentColor: tint.Premul(), Fit: svg.FitContain, AlignX: 0.5, AlignY: 0.5, HasAlign: true}
+	premul := tint.Premul()
+	opts := svg.DrawOptions{CurrentColor: premul, Fit: svg.FitContain, AlignX: 0.5, AlignY: 0.5, HasAlign: true}
 	if template {
 		black := [4]float32{0, 0, 0, 1}
 		opts.CurrentColor, opts.OverrideColor, opts.HasOverride = black, black, true
+	} else if premul[3] > 0 {
+		opts.OverrideColor, opts.HasOverride = premul, true
 	}
 	dst := image.NewNRGBA(fullBounds)
 	xf := geom.Identity()
