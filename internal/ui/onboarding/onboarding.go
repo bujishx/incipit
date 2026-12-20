@@ -383,7 +383,7 @@ func (s *State) View(c *ui.Ctx) {
 			m := newMetrics(c)
 			root := ui.Box(c).Fill().Clip(ui.ClipRect).
 				Bg(semantic.Surface.Background).DragWindow().
-				CaptureShortcuts(true).
+				FocusNode(ui.FocusNode{CaptureShortcuts: true}).
 				OnKeyDown(func(ev *ui.InputEvent) {
 					if ev == nil || c.FocusTakesText() || s.finishing {
 						return
@@ -420,7 +420,7 @@ func (s *State) View(c *ui.Ctx) {
 					}
 					foot = components.Follow(c, "foot", foot, components.MotionPanel, animate)
 					page.Body(func() {
-						bodyH := ui.Use(c, func() *ui.State[float32] { return ui.NewState[float32](0) })
+						bodyH := ui.Use[ui.State[float32]](c)
 						ui.Key(c, s.at, func() {
 							pane.ScrollArea(c, nil, func(c *ui.Ctx) {
 								content := ui.Col(c).W(ui.Pct(1)).Justify(ui.AlignCenter)

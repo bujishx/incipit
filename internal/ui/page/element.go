@@ -447,7 +447,7 @@ func (el *Element) View(c *ui.Ctx) {
 		return
 	}
 	if el.rev == nil {
-		el.rev = ui.Use(c, func() *ui.State[uint64] { return ui.NewState[uint64](0) })
+		el.rev = ui.Use[ui.State[uint64]](c)
 	}
 	_ = el.rev.Get(c)
 	ed.inView++
@@ -480,8 +480,8 @@ func (el *Element) View(c *ui.Ctx) {
 	build := el.builds
 	clk := &ctxClock{c: c}
 	focused := false
-	contentRef := ui.UseRef(c)
-	caretRef := ui.UseRef(c)
+	contentRef := ui.Use[ui.Ref](c)
+	caretRef := ui.Use[ui.Ref](c)
 	el.contentRef = contentRef
 	ui.ZStack(c).Fill().Body(func() {
 		el.Pictures.SetWakeIfNil(el.wake)
@@ -499,7 +499,7 @@ func (el *Element) View(c *ui.Ctx) {
 			el.contextMenu(m, el.canLookUp)
 		}, func(innerC *ui.Ctx, target ui.Handle) {
 			target.Fill().Body(func() {
-				editorRef := ui.UseRef(innerC)
+				editorRef := ui.Use[ui.Ref](innerC)
 				box := ui.Box(innerC).Ref(editorRef).Fill().
 					Access(ui.Access{Role: input.RoleTextField, Label: locales.Page(), Value: el.fieldValue()}).
 					Bg(el.Theme.Surface.Page)
@@ -508,7 +508,7 @@ func (el *Element) View(c *ui.Ctx) {
 					focused = false
 				} else {
 					box = box.Focusable()
-					focused = editorRef.IsFocused()
+					focused = editorRef.IsFocused(innerC)
 					if !focused && el.focusPending {
 						editorRef.Focus(ui.FocusOpts{PreventScroll: true})
 						el.focusPending = false
@@ -787,17 +787,23 @@ func (el *Element) View(c *ui.Ctx) {
 						sel := el.shownSelection()
 						caretBreathActive = sel.Kind == doc.SelectText && sel.IsCollapsed()
 					}
-					ui.Key(innerC, "caret-breath", func() {
-						ui.Every(innerC, caretBreathActive, motion.CaretInterval, func() {
-							caretRef.RequestDraw()
+					if caretBreathActive {
+						ui.Scope(innerC, func(sc *ui.Ctx) {
+							armed := ui.Use[bool](sc)
+							if *armed {
+								caretRef.RequestDraw()
+							} else {
+								*armed = true
+							}
+							sc.WakeAfter(motion.CaretInterval)
 						})
-					})
+					}
 				})
 			})
 		}, components.ContextMenuOpts{Focusable: &nonFocusable})
-		ui.Key(c, "page-clock", func() {
-			ui.After(c, clk.delay > 0, clk.delay, el.wake)
-		})
+		if clk.delay > 0 {
+			c.WakeAfter(clk.delay)
+		}
 		el.accessUnits(c)
 		el.syncTags()
 		el.tagPickerView(c, focused)

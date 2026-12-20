@@ -42,9 +42,9 @@ type toolsRenderState struct {
 func (el *Element) selectionToolsView(c *ui.Ctx, pl *pageLayout, focused bool) {
 	t := &el.tools
 	r, wait, ok := el.toolsAnchor(c, pl, focused)
-	ui.Key(c, "tools-rest", func() {
-		ui.After(c, wait > 0, wait, el.wake)
-	})
+	if wait > 0 {
+		c.WakeAfter(wait)
+	}
 	t.shown = ok
 	if !ok {
 		t.open, t.settle = "", components.ToolSettle{}
@@ -53,16 +53,14 @@ func (el *Element) selectionToolsView(c *ui.Ctx, pl *pageLayout, focused bool) {
 		// frame's time, so the track moves with the text as it glides.
 		el.stepViewport(time.Unix(0, 0).Add(c.Now()), el.animate)
 	}
-	cache := ui.Use(c, func() *toolsViewCache { return &toolsViewCache{} })
+	cache := ui.Use[toolsViewCache](c)
 	if ok {
 		cache.r, cache.groups, cache.valid = r, el.Tools(vocab.SurfaceTools), true
 	}
 	if !cache.valid {
 		return
 	}
-	snap := ui.Use(c, func() *toolsRenderState {
-		return &toolsRenderState{}
-	})
+	snap := ui.Use[toolsRenderState](c)
 	if ok {
 		*snap = toolsRenderState{
 			r:       cache.r,
@@ -92,17 +90,20 @@ func (el *Element) selectionToolsView(c *ui.Ctx, pl *pageLayout, focused bool) {
 			PassThrough().
 			ZOrder(1)
 		if st.Exiting {
-			track = track.BindOpacity(st.Progress)
+			track.Bind().Opacity(st.Progress)
 		}
 		if animate && st.Exiting {
-			track = track.BindTranslateY(ui.Lerp(c, -cur.offset+t.rise/2, -cur.offset, st.Progress))
+			track.Bind().TranslateY(ui.Lerp(c, -cur.offset+t.rise/2, -cur.offset, st.Progress))
 		} else {
 			track = track.TranslateY(-cur.offset)
 		}
 		track.Body(func() {
-			sizeSt := ui.Use(c, func() *ui.State[text.Rect] { return ui.NewState(text.Rect{}) })
-			size := sizeSt.Get(c)
-			placed := ui.Use(c, func() *bool { return new(bool) })
+			type toolsHolderSlot struct {
+				size   ui.State[text.Rect]
+				placed bool
+			}
+			slot := ui.Use[toolsHolderSlot](c)
+			size := slot.size.Get(c)
 			side := components.HintAbove
 			move := false
 
@@ -126,16 +127,16 @@ func (el *Element) selectionToolsView(c *ui.Ctx, pl *pageLayout, focused bool) {
 				// Unmeasured: laid out unseen, its rise not begun.
 				holder = holder.Pad(ui.Edge{Top: r.Y + cur.top}).Opacity(0)
 			} else {
-				// Place holder directly at (targetX, targetY) and let ToolBar's L1 LayoutTransition
+				// Place holder directly at (targetX, targetY) and let ToolBar's L1 Animate
 				// glide both position and width on one unified spring without fighting.
 				holder = holder.Pad(ui.Edge{Top: targetY, Left: targetX})
 				if animate && !st.Exiting {
 					shown := ui.Spring(c, 1, components.Glide(components.MotionNormal), 0)
-					holder = holder.BindOpacity(shown).BindTranslateY(ui.Lerp(c, rise, 0, shown))
+					holder.Bind().Opacity(shown).TranslateY(ui.Lerp(c, rise, 0, shown))
 				}
 				t.rise = rise
-				move = animate && *placed && !st.Exiting
-				*placed = true
+				move = animate && slot.placed && !st.Exiting
+				slot.placed = true
 			}
 			groups := cache.groups
 			openPtr := &t.open
@@ -152,8 +153,8 @@ func (el *Element) selectionToolsView(c *ui.Ctx, pl *pageLayout, focused bool) {
 					Settle: settlePtr, Size: components.CompactButton, Move: move,
 				}.View(c, semantic).Shrink(0).OnLayout(func(b, _ geom.RectF) {
 					measured := text.Rect{W: float32(b.W), H: float32(b.H)}
-					if measured.W > 0 && measured != sizeSt.Peek() {
-						sizeSt.Set(measured)
+					if measured.W > 0 && measured != slot.size.Peek() {
+						slot.size.Set(measured)
 					}
 				})
 			})

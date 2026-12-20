@@ -245,7 +245,7 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 		rows  []tagRow
 		valid bool
 	}
-	cache := ui.Use(c, func() *tagPickerCache { return &tagPickerCache{} })
+	cache := ui.Use[tagPickerCache](c)
 	if open {
 		cache.start = start
 		cache.rows = append(cache.rows[:0], tp.rows...)
@@ -261,12 +261,13 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 	tr := ui.PresenceSpec{
 		Enter: ui.SpringSpec{Instant: true},
 		Exit:  ui.SpringSpec{Instant: true},
+		From:  ui.Style{}.Opacity(0).TranslateY(rise),
 	}
 	if animate {
 		glide := components.Glide(components.MotionNormal)
-		tr = ui.PresenceSpec{Enter: glide, Exit: glide}
+		tr.Enter, tr.Exit = glide, glide
 	}
-	ui.Presence(c, open, tr, func(c *ui.Ctx, st ui.PresenceState) {
+	ui.Presence(c, open, tr, func(c *ui.Ctx, _ ui.PresenceState) {
 		rows := cache.rows
 		semantic := el.Theme
 		metrics := theme.DefaultControls.Scaled(scale)
@@ -294,8 +295,6 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 		left := max(0, min(r.X-border-pad-inset-chipPad, el.viewport.W-width))
 		panel := ui.Col(c).Float().
 			W(ui.Px(width)).H(ui.Px(animHeight)).PadAll(pad).Clip(ui.ClipRect).
-			BindOpacity(st.Progress).
-			BindTranslateY(ui.Lerp(c, rise, 0, st.Progress)).
 			Access(ui.Access{Role: input.RoleList, Label: locales.Tags()})
 		if tp.above {
 			panel = panel.InsetLeft(left).InsetBottom(el.viewport.H - (r.Y - gap))
@@ -351,7 +350,7 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 						Bg(ui.Transparent()).
 						Access(ui.Access{Role: input.RoleListItem, Label: label, States: states, Actions: input.ActionPress})
 					if animate {
-						btn = btn.LayoutTransition(ui.LayoutTransitionOpts{Key: tagFLIPKey(key), Position: true, Spring: slide})
+						btn = btn.Animate(ui.Anim{Key: tagFLIPKey(key), Layout: true, Spring: slide})
 					}
 					btn.Body(func() {
 						components.TagChip(c, "#"+tr.name, theme.TextSmall, chipPad, width, semantic.Tag.Background, semantic.Tag.Foreground)
