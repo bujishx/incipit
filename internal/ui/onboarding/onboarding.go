@@ -429,7 +429,8 @@ func (s *State) View(c *ui.Ctx) {
 								}
 								content.Body(func() { s.pageView(c, semantic, m, animate, now) })
 							}, pane.ScrollAreaOpts{
-								Axes: ui.ScrollVertical,
+								Axes:       ui.ScrollVertical,
+								ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
 								Scrollbar: pane.ScrollbarStyle{
 									Enabled:        true,
 									ThumbColor:     semantic.Scrollbar.Thumb,

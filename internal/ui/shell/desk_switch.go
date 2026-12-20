@@ -382,8 +382,9 @@ func (s *State) switcherView(c *ui.Ctx, semantic theme.Theme, width, list float3
 				}
 			})
 		}, pane.ScrollAreaOpts{
-			Axes:      ui.ScrollVertical,
-			Scrollbar: themedScrollbar(semantic),
+			Axes:       ui.ScrollVertical,
+			Scrollbar:  themedScrollbar(semantic),
+			ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
 		}).W(ui.Pct(1)).H(ui.Px(list)).Shrink(0).PadXY(inset, 0)
 		sw.reveal = false
 		ui.Box(c).W(ui.Pct(1)).H(ui.Px(1)).Shrink(0).Bg(semantic.Border.Variant)

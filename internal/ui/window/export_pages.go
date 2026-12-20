@@ -363,7 +363,8 @@ func (a *AppState) previewPages(c *ui.Ctx, semantic theme.Theme, m exportMetrics
 			Axes:      ui.ScrollVertical,
 			Scrollbar: exportScrollbar(semantic),
 			ScrollOpts: ui.ScrollOpts{
-				Axes: ui.ScrollVertical,
+				Axes:            ui.ScrollVertical,
+				WheelOverscroll: true,
 				OnOffset: func(_, _ float32) {
 					scrollRev.Touch()
 				},

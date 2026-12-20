@@ -277,13 +277,23 @@ func TestTheStripStretchesPastItsEnds(t *testing.T) {
 	settle(tester)
 	tester.Scroll(600, 400, -80, 0)
 	tester.Frame()
-	if x, _ := state.desk.over.Offset(); x == 0 {
-		t.Fatal("Scrolled past its start, the strip should stretch.")
+	if x := state.stripX(); x >= 0 {
+		t.Fatalf("Scrolled past its start, the strip should stretch (offset < 0), got %v.", x)
 	}
 	tester.Scroll(600, 400, 0, 0)
 	settle(tester)
-	if x, _ := state.desk.over.Offset(); x != 0 || state.stripX() != 0 {
-		t.Fatalf("Let go, the strip should come back to its start, but it is %v past it at %v.", x, state.stripX())
+	if x := state.stripX(); x != 0 {
+		t.Fatalf("Let go, the strip should come back to its start, but it is at %v.", x)
+	}
+	// Discrete mouse wheel at start should also overscroll and settle cleanly.
+	tester.Wheel(600, 400, -99, 0)
+	tester.Frame()
+	if x := state.stripX(); x >= 0 {
+		t.Fatalf("Wheel past start should overscroll (offset < 0), got %v.", x)
+	}
+	settle(tester)
+	if x := state.stripX(); x != 0 {
+		t.Fatalf("Wheel overscroll should settle back to 0, got %v.", x)
 	}
 }
 

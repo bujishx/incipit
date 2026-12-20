@@ -172,8 +172,9 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 						pane.ScrollArea(c, sc, func(c *ui.Ctx) {
 							ui.Col(c).W(ui.Pct(1)).Gap(6 * k).Body(func() { list(out) })
 						}, pane.ScrollAreaOpts{
-							Axes:      ui.ScrollVertical,
-							Scrollbar: themedScrollbar(semantic),
+							Axes:       ui.ScrollVertical,
+							Scrollbar:  themedScrollbar(semantic),
+							ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
 						}).W(ui.Pct(1)).MaxH(ui.Px(listMaxH))
 						ui.Box(c).Absolute().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
 							left := float32(r.X)

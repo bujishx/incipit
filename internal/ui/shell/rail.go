@@ -128,7 +128,7 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 	}
 	current := max(0, min(spec.current, spec.count-1))
 	strip.Body(func() {
-		ui.Box(c).Fill().Scroll(ui.ScrollOpts{State: &spec.state.scroll, Axes: ui.ScrollVertical}).Body(func() {
+		ui.Box(c).Fill().Scroll(ui.ScrollOpts{State: &spec.state.scroll, Axes: ui.ScrollVertical, WheelOverscroll: true}).Body(func() {
 			ui.Box(c).W(ui.Pct(1)).H(ui.Px(step * float32(spec.count))).Body(func() {
 				for i := range spec.count {
 					idx := i

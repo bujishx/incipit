@@ -228,8 +228,9 @@ func (a *AppState) exportFiles(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 					a.exportTree(c, semantic, m, job, animate)
 				})
 			}, pane.ScrollAreaOpts{
-				Axes:      ui.ScrollVertical,
-				Scrollbar: exportScrollbar(semantic),
+				Axes:       ui.ScrollVertical,
+				Scrollbar:  exportScrollbar(semantic),
+				ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
 			}).W(ui.Pct(1)).H(ui.Flex(1)).MinH(ui.Px(0))
 		})
 	})
@@ -473,8 +474,9 @@ func previewText(c *ui.Ctx, semantic theme.Theme, m exportMetrics, plan export.P
 				}
 			})
 		}, pane.ScrollAreaOpts{
-			Axes:      ui.ScrollVertical,
-			Scrollbar: exportScrollbar(semantic),
+			Axes:       ui.ScrollVertical,
+			Scrollbar:  exportScrollbar(semantic),
+			ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
 		}).H(ui.Flex(1)).MinH(ui.Px(0)).W(ui.Pct(1))
 	})
 }

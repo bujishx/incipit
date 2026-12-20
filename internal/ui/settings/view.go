@@ -34,8 +34,9 @@ func themedScrollbar(semantic theme.Theme) pane.ScrollbarStyle {
 // autoScrollArea wraps pane.ScrollArea so vertical lists shrink-wrap content up to maxH.
 func autoScrollArea(c *ui.Ctx, sc *ui.ScrollState, semantic theme.Theme, maxH float32, body func(*ui.Ctx)) {
 	pane.ScrollArea(c, sc, body, pane.ScrollAreaOpts{
-		Axes:      ui.ScrollVertical,
-		Scrollbar: themedScrollbar(semantic),
+		Axes:       ui.ScrollVertical,
+		Scrollbar:  themedScrollbar(semantic),
+		ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
 	}).W(ui.Pct(1)).MaxH(ui.Px(maxH))
 }
 

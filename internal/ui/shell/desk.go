@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/motion"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/geom"
@@ -55,11 +54,10 @@ const (
 )
 
 type deskState struct {
-	// strip is where the strip is scrolled to, and over how far past its
-	// ends it is pulled; viewport is its window, spans its columns as last
-	// laid out, from the first column's start.
+	// strip is where the strip is scrolled to (including L1 overscroll past
+	// its ends); viewport is its window, spans its columns as last laid out,
+	// from the first column's start.
 	strip         ui.ScrollState
-	over          motion.Overscroll
 	viewport      geom.RectF
 	flowOrigin    float32
 	colBounds     map[string]geom.RectF
@@ -266,9 +264,10 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 	k := scale / theme.DefaultUIFontSize
 	strip := ui.Box(c).H(ui.Flex(1)).MinH(ui.Px(0)).W(ui.Pct(1)).
 		Scroll(ui.ScrollOpts{
-			State:  &s.desk.strip,
-			Axes:   ui.ScrollHorizontal,
-			Spring: components.Glide(components.MotionPanel),
+			State:           &s.desk.strip,
+			Axes:            ui.ScrollHorizontal,
+			Spring:          components.Glide(components.MotionPanel),
+			WheelOverscroll: true,
 			OnOffset: func(x, _ float32) {
 				if len(s.desk.spans) >= 2 && x != s.desk.scrub.x {
 					s.markDirty()
@@ -285,9 +284,8 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 		}
 	})
 	viewport := s.desk.viewport
-	// The strip goes where it is moved, and stretches past its ends as the
-	// lists do; its input is counted, and the fingers followed, for the
-	// magnet.
+	// Etch's L1 scroll channel owns horizontal travel and edge overscroll;
+	// this observer tracks input timing and finger touch for the magnet.
 	strip.Input(ui.Input{
 		OnScroll: func(ev *ui.InputEvent) {
 			if ev == nil {
@@ -297,9 +295,9 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 			if ev.Mods&input.ModShift != 0 && dx == 0 {
 				dx = ev.DY
 			}
-			ph := motion.Phase(ev.Precise, ev.Momentum)
+			direct := ev.Precise && !ev.Momentum
 			lift := ev.ScrollPhase == input.ScrollPhaseEnded || ev.ScrollPhase == input.ScrollPhaseCancelled ||
-				(ph == motion.Direct && ev.DX == 0 && ev.DY == 0)
+				(direct && ev.DX == 0 && ev.DY == 0)
 			if dx == 0 && !lift {
 				return
 			}
@@ -307,19 +305,7 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 			s.desk.inputs++
 			s.desk.inputAt = s.frameNow(c)
 			s.desk.armed = true
-			s.desk.touching = ph == motion.Direct && !lift && dx != 0
-			ms := motion.ScrollState{X: s.stripX(), MaxX: s.stripMaxX()}
-			if components.OverscrollPanel.Handle(&s.desk.over, surfaceEventFromInput(ev), &ms, motion.Horizontal,
-				float32(s.desk.viewport.W), scale) {
-				s.desk.strip.ScrollTo(ms.X, 0)
-				ev.PreventDefault()
-				ev.StopPropagation()
-				s.markDirty()
-				return
-			}
-			if ox, _ := s.desk.over.Offset(); lift && ox != 0 {
-				ev.PreventDefault()
-			}
+			s.desk.touching = direct && !lift && dx != 0
 			if !wasArmed || s.desk.touching != wasTouching || lift {
 				s.markDirty()
 			}
@@ -341,7 +327,6 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 		flow := ui.Row(c).H(ui.Pct(1)).Align(ui.AlignStart, ui.AlignStretch)
 		extent := components.Settled(c, handleKey(flow, "extent"), natural, components.MotionPanel, animate)
 		flow = flow.MinW(ui.Px(max(float32(viewport.W), extent)))
-		flow = s.desk.over.Apply(c, flow, animate)
 		// The columns' places are counted from where the first stands.
 		origin := s.desk.flowOrigin
 		flow.OnLayout(func(b, _ geom.RectF) {
@@ -452,6 +437,9 @@ func (s *State) magnet(c *ui.Ctx, k float32, animate bool) {
 	}
 	s.desk.armed = false
 	maxX := s.stripMaxX()
+	if x < 0 || x > maxX {
+		return
+	}
 	if rest, ok := stageNearRest(s.desk.spans, maxX, x, magnetReach*k); ok && math.Abs(float64(rest-x)) > 0.5 {
 		s.moveStrip(rest, animate)
 	}
@@ -512,8 +500,7 @@ func (s *State) column(c *ui.Ctx, of deskColumn, w, settled, origin float32, int
 		sp := stageSpan{X: float32(b.X) - origin, W: float32(b.W)}
 		s.desk.spans = append(s.desk.spans, sp)
 		// The strip goes on between frames, and stretches past its ends.
-		over, _ := s.desk.over.Offset()
-		shown = geom.RectF{X: s.desk.viewport.X + float64(sp.X-s.stripX()+over), W: b.W}
+		shown = geom.RectF{X: s.desk.viewport.X + float64(sp.X-s.stripX()), W: b.W}
 	}
 	// Brought into view once the strip has a window to bring it into, and
 	// aimed at again on the way while the strip is not yet long enough to

@@ -174,8 +174,12 @@ func (st *shellTester) RightClickAt(x, y float32) {
 
 func (st *shellTester) Scroll(x, y, dx, dy float32) {
 	st.lastX, st.lastY = float64(x), float64(y)
+	phase := input.ScrollPhaseChanged
+	if dx == 0 && dy == 0 {
+		phase = input.ScrollPhaseEnded
+	}
 	st.tv.SendEvent(uitest.Event{Kind: uitest.PointerMove, X: float64(x), Y: float64(y), Timestamp: st.ts})
-	st.tv.SendEvent(uitest.Event{Kind: uitest.PointerScroll, X: float64(x), Y: float64(y), DX: float64(dx), DY: float64(dy), Precise: true, Timestamp: st.ts})
+	st.tv.SendEvent(uitest.Event{Kind: uitest.PointerScroll, X: float64(x), Y: float64(y), DX: float64(dx), DY: float64(dy), Precise: true, ScrollPhase: phase, Timestamp: st.ts})
 	st.tv.StepFrame(16 * time.Millisecond)
 	st.ts += 16 * time.Millisecond
 }
