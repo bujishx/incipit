@@ -28,16 +28,6 @@ func choicePopoverTrigger(c *ui.Ctx, h ui.Handle, semantic theme.Theme, label st
 	if selected {
 		press = components.Blend(hover, semantic.Text.Muted, 0.35)
 	}
-	focused := ui.Use(c, func() *ui.State[bool] { return ui.NewState(false) })
-	pressed := ui.Use(c, func() *ui.State[bool] { return ui.NewState(false) })
-	bg := rest
-	if pressed.Get(c) {
-		bg = press
-	}
-	bdr := ui.Border{Width: 1, Color: ui.Transparent()}
-	if focused.Get(c) {
-		bdr = ui.Border{Width: 1.5, Color: semantic.Border.Focused}
-	}
 	return h.
 		PreserveFocus().
 		H(ui.Px(metrics.Height)).
@@ -46,15 +36,13 @@ func choicePopoverTrigger(c *ui.Ctx, h ui.Handle, semantic theme.Theme, label st
 		Gap(theme.Space04.DIPs(scale)).
 		Align(ui.AlignStart, ui.AlignCenter).
 		Radius(metrics.Radius).
-		Border(bdr).
-		Bg(bg).
-		Interactive(ui.Style{}.Bg(hover), components.HoverInSpring(animate)).
-		OnFocus(func(visible bool) { focused.Set(visible) }).
-		OnBlur(func() { focused.Set(false) }).
-		Input(ui.Input{
-			OnPointerDown:   func(_ *ui.InputEvent) { pressed.Set(true) },
-			OnPointerUp:     func(_ *ui.InputEvent) { pressed.Set(false) },
-			OnPointerCancel: func(_ *ui.InputEvent) { pressed.Set(false) },
+		Border(ui.Border{Width: 1, Color: ui.Transparent()}).
+		Bg(rest).
+		Interactive(ui.Interactive{
+			Hover:  ui.Style{}.Bg(hover),
+			Press:  ui.Style{}.Bg(press),
+			Focus:  ui.Style{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
+			Spring: components.HoverInSpring(animate),
 		}).
 		Body(func() {
 			components.CenteredLabel(c, label, theme.TextSmall, ink).Shrink(0)
@@ -146,33 +134,29 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 			desc = locales.NotebookBackupsCount(len(s.Backups))
 		}
 		hasBackups := len(s.Backups) > 0 && s.RestoreBackup != nil
-		openSt := ui.Use(c, func() *ui.State[bool] {
-			return ui.NewState(false)
-		})
-		revSt := ui.Use(c, func() *ui.State[uint64] {
-			return ui.NewState[uint64](0)
-		})
-		wantOpen := s.backupsOpen && hasBackups
-		if openSt.Peek() != wantOpen {
-			openSt.Set(wantOpen)
-		}
-		type backupsSnap struct {
+		type backupsSlot struct {
+			openSt   ui.State[bool]
+			revSt    ui.State[uint64]
+			wasOpen  bool
 			open     bool
 			backups  []BackupOption
 			scale    float32
 			semantic theme.Theme
 		}
-		prevSnap := ui.Use(c, func() *backupsSnap { return &backupsSnap{} })
-		if wantOpen && (!prevSnap.open || prevSnap.scale != scale || prevSnap.semantic != semantic || !slices.Equal(prevSnap.backups, s.Backups)) {
-			revSt.Set(revSt.Peek() + 1)
-			prevSnap.backups = slices.Clone(s.Backups)
-		} else if !wantOpen {
-			prevSnap.backups = nil
+		slot := ui.Use[backupsSlot](c)
+		wantOpen := s.backupsOpen && hasBackups
+		if slot.openSt.Peek() != wantOpen {
+			slot.openSt.Set(wantOpen)
 		}
-		prevSnap.open = wantOpen
-		prevSnap.scale = scale
-		prevSnap.semantic = semantic
-		wasOpen := ui.Use(c, func() *bool { return new(bool) })
+		if wantOpen && (!slot.open || slot.scale != scale || slot.semantic != semantic || !slices.Equal(slot.backups, s.Backups)) {
+			slot.revSt.Set(slot.revSt.Peek() + 1)
+			slot.backups = slices.Clone(s.Backups)
+		} else if !wantOpen {
+			slot.backups = nil
+		}
+		slot.open = wantOpen
+		slot.scale = scale
+		slot.semantic = semantic
 
 		components.SettingRow{
 			Label:       locales.NotebookBackups(),
@@ -190,16 +174,16 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 					}.View(c, semantic)
 					return
 				}
-				overlay.Popover(c, openSt,
+				overlay.Popover(c, &slot.openSt,
 					func(c *ui.Ctx, trigH ui.Handle, opened bool) {
-						if opened != *wasOpen {
+						if opened != slot.wasOpen {
 							s.backupsOpen = opened
-							*wasOpen = opened
+							slot.wasOpen = opened
 						}
 						choicePopoverTrigger(c, trigH, semantic, locales.RestoreBackupEllipsis(), opened, animate)
 					},
 					func(c *ui.Ctx, p overlay.PopoverContent) {
-						_ = revSt.Get(c)
+						_ = slot.revSt.Get(c)
 						s.backupsPanel(c, semantic, p)
 					},
 					overlay.PopoverOpts{
@@ -215,7 +199,7 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 						Transition: components.PopoverTransition(scale, animate),
 						OnDismiss: func(_ focus.DismissReason) {
 							s.backupsOpen = false
-							*wasOpen = false
+							slot.wasOpen = false
 						},
 					},
 				)
@@ -233,8 +217,8 @@ func (s *State) backupsPanel(c *ui.Ctx, semantic theme.Theme, pop overlay.Popove
 
 	panel := components.ElevatedSurface(pop.Handle, semantic, scale, components.PopoverElevation).
 		W(ui.Px(320 * k)).MaxW(ui.Pct(1)).PadAll(pad).
-		BindOpacity(pop.State.Progress).
 		Access(ui.Access{Role: input.RoleDialog, Label: locales.NotebookBackups()})
+	panel.Bind().Opacity(pop.State.Progress)
 
 	panel.Body(func() {
 		autoScrollArea(c, nil, semantic, 260*k, func(c *ui.Ctx) {
@@ -270,7 +254,10 @@ func (s *State) backupsPanel(c *ui.Ctx, semantic theme.Theme, pop overlay.Popove
 							PadXY(theme.Space08.DIPs(scale), theme.Space04.DIPs(scale)).
 							Gap(theme.Space08.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).
 							Radius(controls.Radius).
-							Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate)).
+							Interactive(ui.Interactive{
+								Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+								Spring: components.HoverInSpring(animate),
+							}).
 							OnKeyDown(func(ev *ui.InputEvent) {
 								if ev.Mods == 0 && (ev.Key == input.KeyEnter || ev.Key == input.KeySpace) {
 									activate()

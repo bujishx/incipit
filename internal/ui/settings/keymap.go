@@ -172,7 +172,7 @@ func (s *State) shortcutRow(
 	host := "row-" + string(shortcut.Command)
 	recording := s.keyEditing == shortcut.Command && s.keyHost == host
 	ui.Key(c, shortcut.Command, func() {
-		hovered := ui.Use(c, func() *bool { return new(bool) })
+		hovered := ui.Use[bool](c)
 		hoverTarget := float32(0)
 		if *hovered && !recording {
 			hoverTarget = 1
@@ -194,7 +194,7 @@ func (s *State) shortcutRow(
 					part = part.Shrink(0)
 				}
 				if animate {
-					part = part.LayoutTransition(ui.LayoutTransitionOpts{Key: settingsFLIPKey(string(shortcut.Command) + "/" + key), Position: true, Spring: components.Settle(components.MotionNormal)})
+					part = part.Animate(ui.Anim{Key: settingsFLIPKey(string(shortcut.Command) + "/" + key), Layout: true, Spring: components.Settle(components.MotionNormal)})
 				}
 				part.Body(content)
 			})
@@ -286,7 +286,7 @@ func (s *State) shortcutKeys(c *ui.Ctx, semantic theme.Theme, shortcut appsettin
 	metrics := theme.DefaultControls.Scaled(scale)
 	animate := s.motion(c)
 	tkey := triggerKey(host, shortcut.Command)
-	btnRef := ui.UseRef(c)
+	btnRef := ui.Use[ui.Ref](c)
 	// The keys draw their own ring, the one a key in a sentence draws, for
 	// a focus the keyboard brought; given back after recording, quietly.
 	ring := s.keyRing(c, btnRef, tkey, false, animate)
@@ -318,7 +318,10 @@ func (s *State) shortcutKeys(c *ui.Ctx, semantic theme.Theme, shortcut appsettin
 		PadXY(theme.Space04.DIPs(scale), 0).
 		Radius(metrics.Radius).
 		Border(ui.Border{Width: 1, Color: semantic.Border.Focused.ScaleAlpha(ring)}).
-		Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate)).
+		Interactive(ui.Interactive{
+			Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+			Spring: components.HoverInSpring(animate),
+		}).
 		OnFocus(func(bool) { s.Bump() }).
 		OnBlur(func() { s.Bump() }).
 		OnClick(func(*ui.InputEvent) { activate() }).
@@ -329,7 +332,7 @@ func (s *State) shortcutKeys(c *ui.Ctx, semantic theme.Theme, shortcut appsettin
 			}
 		})
 	if animate {
-		button = button.LayoutTransition(ui.LayoutTransitionOpts{Key: settingsFLIPKey("keys-" + tkey), Position: true, Spring: components.Settle(components.MotionNormal)})
+		button = button.Animate(ui.Anim{Key: settingsFLIPKey("keys-" + tkey), Layout: true, Spring: components.Settle(components.MotionNormal)})
 	}
 	button.Body(func() {
 		if len(shortcut.Bindings) == 0 {
@@ -410,7 +413,10 @@ func (s *State) policyBadge(c *ui.Ctx, semantic theme.Theme, shortcut appsetting
 		}).
 		Focusable().Cursor(input.CursorPointer).
 		Bg(semantic.Surface.Inset).
-		Interactive(ui.Style{}.Bg(components.Blend(semantic.Surface.Inset, semantic.Accent.Hint, 1)), components.HoverInSpring(animate)).
+		Interactive(ui.Interactive{
+			Hover:  ui.Style{}.Bg(components.Blend(semantic.Surface.Inset, semantic.Accent.Hint, 1)),
+			Spring: components.HoverInSpring(animate),
+		}).
 		OnClick(func(*ui.InputEvent) { activate() }).
 		OnKeyDown(func(ev *ui.InputEvent) {
 			if ev.Key == input.KeyEnter || ev.Key == input.KeySpace {

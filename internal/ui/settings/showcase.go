@@ -91,8 +91,8 @@ type stageState struct {
 	placed  bool
 	mounted bool
 	ready   bool
-	boxRef  *ui.Ref
-	rev     *ui.State[uint64]
+	boxRef  ui.Ref
+	rev     ui.State[uint64]
 	wait    time.Duration
 }
 
@@ -104,9 +104,7 @@ func (s ShowcaseStage) View(c *ui.Ctx) {
 	ui.Key(c, s.Key, func() {
 		ui.Scope(c, func(c *ui.Ctx) {
 			animate := s.Animate && !c.Env().Preferences.ReduceMotion
-			state := ui.Use(c, func() *stageState { return &stageState{} })
-			state.boxRef = ui.UseRef(c)
-			state.rev = ui.Use(c, func() *ui.State[uint64] { return ui.NewState[uint64](0) })
+			state := ui.Use[stageState](c)
 			_ = state.rev.Get(c)
 			if sys := c.TextSystem(); sys != nil {
 				state.textSys = sys
@@ -123,7 +121,7 @@ func (s ShowcaseStage) View(c *ui.Ctx) {
 			if state.textSys != nil && state.element != nil {
 				state.element.SetTextSystem(state.textSys)
 			}
-			box := ui.Box(c).Ref(state.boxRef).W(ui.Pct(1)).H(ui.Px(s.Height)).
+			box := ui.Box(c).Ref(&state.boxRef).W(ui.Pct(1)).H(ui.Px(s.Height)).
 				Radius(s.Radius).Bg(s.Theme.Surface.Page).
 				Border(ui.Border{Width: 1, Color: s.Theme.Border.Variant}).Clip(ui.ClipRounded)
 			box.Draw(func(p *ui.Canvas, rect geom.RectF) {
@@ -153,9 +151,7 @@ func (st *stageState) paint(p *ui.Canvas, rect geom.RectF, s ShowcaseStage, anim
 	if st.player == nil {
 		if animate && (!st.ready || !claimShowcaseInitSlot(st.textSys, now)) {
 			st.ready = true
-			if st.boxRef != nil {
-				st.boxRef.RequestDraw()
-			}
+			st.boxRef.RequestDraw()
 			return
 		}
 		st.player = appsettings.NewShowcasePlayer(s.Script, s.Policy, s.Values, st.open, now)
@@ -206,7 +202,7 @@ func (st *stageState) paint(p *ui.Canvas, rect geom.RectF, s ShowcaseStage, anim
 		p.FillRoundedRect(rect, radii, s.Theme.Surface.Page.ScaleAlpha(1-strength))
 	}
 	p.PopClip()
-	if !animate || st.boxRef == nil {
+	if !animate {
 		st.wait = 0
 		return
 	}

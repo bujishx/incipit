@@ -59,7 +59,7 @@ func (s *State) returnFocus(ref *ui.Ref, key string) {
 // A focus given back quietly stays unringed until it leaves.
 func (s *State) keyRing(c *ui.Ctx, ref *ui.Ref, key string, recording, animate bool) float32 {
 	target := float32(0)
-	if recording || ref.IsFocusVisible() {
+	if recording || ref.IsFocusVisible(c) {
 		target = 1
 	}
 	if !animate {

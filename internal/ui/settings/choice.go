@@ -42,12 +42,7 @@ func (s *State) choiceView(c *ui.Ctx, semantic theme.Theme, o choiceOption) {
 						s.Bump()
 					}
 				}
-				hovered := ui.Use(c, func() *bool { return new(bool) })
-				focused := ui.Use(c, func() *ui.State[bool] { return ui.NewState(false) })
-				bdrCol := ui.Transparent()
-				if focused.Get(c) {
-					bdrCol = semantic.Border.Focused
-				}
+				hovered := ui.Use[bool](c)
 				option := ui.Row(c).
 					Focusable().
 					PreserveFocus().
@@ -69,9 +64,7 @@ func (s *State) choiceView(c *ui.Ctx, semantic theme.Theme, o choiceOption) {
 					Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space12.DIPs(scale)).
 					PadAll(inner).
 					Radius(theme.DefaultControls.Scaled(scale).Radius).
-					Border(ui.Border{Width: 1.5, Color: bdrCol}).
-					OnFocus(func(visible bool) { focused.Set(visible) }).
-					OnBlur(func() { focused.Set(false) }).
+					Border(ui.Border{Width: 1.5, Color: ui.Transparent()}).
 					OnHover(func(entered bool) {
 						*hovered = entered
 						s.Bump()
@@ -85,9 +78,14 @@ func (s *State) choiceView(c *ui.Ctx, semantic theme.Theme, o choiceOption) {
 							ev.StopPropagation()
 						}
 					})
-				if !o.chosen {
-					option = option.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
+				inter := ui.Interactive{
+					Focus:  ui.Style{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
+					Spring: components.HoverInSpring(animate),
 				}
+				if !o.chosen {
+					inter.Hover = ui.Style{}.Bg(semantic.GhostElement.Hover)
+				}
+				option = option.Interactive(inter)
 				option.Body(func() {
 					if o.mark != nil {
 						o.mark()

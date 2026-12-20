@@ -83,12 +83,12 @@ func (s *State) captureLine(c *ui.Ctx, semantic theme.Theme, line captureLine) {
 	edgeCol := mixColor(semantic.Border.Focused, semantic.Status.Warning.Foreground, t)
 
 	ui.Key(c, line.Key, func() {
-		slot := ui.Use(c, func() *captureSlot { return &captureSlot{} })
+		slot := ui.Use[captureSlot](c)
 		slot.line = line
 		slot.live = line.Live
 		slot.canceling = false
 		slot.cancel = line.Cancel
-		capRef := ui.UseRef(c)
+		capRef := ui.Use[ui.Ref](c)
 
 		capH := ui.Row(c).
 			Ref(capRef).
@@ -141,7 +141,7 @@ func (s *State) captureLine(c *ui.Ctx, semantic theme.Theme, line captureLine) {
 					s.Bump()
 				},
 			})
-			if !slot.wasLive || !capRef.IsFocused() {
+			if !slot.wasLive || !capRef.IsFocused(c) {
 				capRef.Focus(ui.FocusOpts{Quiet: true, PreventScroll: true})
 			}
 		}

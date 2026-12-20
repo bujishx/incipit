@@ -28,7 +28,7 @@ const (
 )
 
 type updatesNotesState struct {
-	open    *ui.State[bool]
+	open    ui.State[bool]
 	version string
 }
 
@@ -507,7 +507,7 @@ func (s *State) updateProgressFooter(
 						).MinW(ui.Px(0)).Shrink(1)
 						if snap.Status == appupdater.StatusDownloading {
 							ui.Row(c).Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space02.DIPs(scale)).Shrink(0).Body(func() {
-								st := ui.Use(c, func() *components.RollingNumber { return &components.RollingNumber{} })
+								st := ui.Use[components.RollingNumber](c)
 								pct := int(math.Round(max(0, min(1, snap.Progress)) * 100))
 								st.View(c, "update-pct-num", pct, theme.TextXSmall.Size(scale), theme.TextXSmall.LineHeight(scale), semantic.Text.Muted, animate)
 								components.Label(c, "%", theme.TextXSmall, semantic.Text.Muted)
@@ -532,8 +532,9 @@ func (s *State) updateNotesRow(
 	metrics := theme.DefaultControls.Scaled(scale)
 	inset := theme.Space16.DIPs(scale)
 	ui.Key(c, "updates-notes-row", func() {
-		notesState := ui.Use(c, func() *updatesNotesState {
-			return &updatesNotesState{open: ui.NewState(true), version: rel.Version}
+		notesState := ui.Use[updatesNotesState](c, func(st *updatesNotesState) {
+			st.open.Set(true)
+			st.version = rel.Version
 		})
 		if notesState.version != rel.Version {
 			notesState.version = rel.Version
@@ -547,11 +548,6 @@ func (s *State) updateNotesRow(
 				if open {
 					states |= input.AccessExpanded
 				}
-				focused := ui.Use(c, func() *ui.State[bool] { return ui.NewState(false) })
-				bdr := ui.Border{Width: 1, Color: ui.Transparent()}
-				if focused.Get(c) {
-					bdr = ui.Border{Width: 1.5, Color: semantic.Border.Focused}
-				}
 				control.Button(c, func() {
 					notesState.open.Set(!notesState.open.Peek())
 				}, control.ButtonOpts{
@@ -563,11 +559,13 @@ func (s *State) updateNotesRow(
 					MinH(ui.Px(metrics.Row+theme.Space08.DIPs(scale))).
 					Align(ui.AlignSpaceBetween, ui.AlignCenter).
 					Pad(ui.PadTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
-					Border(bdr).
+					Border(ui.Border{Width: 1, Color: ui.Transparent()}).
 					Bg(semantic.GhostElement.Background).
-					Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate)).
-					OnFocus(func(visible bool) { focused.Set(visible) }).
-					OnBlur(func() { focused.Set(false) }).
+					Interactive(ui.Interactive{
+						Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+						Focus:  ui.Style{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
+						Spring: components.HoverInSpring(animate),
+					}).
 					Body(func() {
 						components.Label(c, locales.UpdatesReleaseNotes(), theme.TextDefault, semantic.Text.Default).MinW(ui.Px(0))
 						rot := float32(0)

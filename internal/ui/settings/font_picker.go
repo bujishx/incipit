@@ -108,16 +108,10 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 	}
 	scale := s.Theme.UIFontSize
 	animate := s.motion(c)
-	openSt := ui.Use(c, func() *ui.State[bool] {
-		return ui.NewState(false)
-	})
-	revSt := ui.Use(c, func() *ui.State[uint64] {
-		return ui.NewState[uint64](0)
-	})
-	if openSt.Peek() != s.fontPicker.open {
-		openSt.Set(s.fontPicker.open)
-	}
-	type fontPickerSnap struct {
+	type fontPickerSlot struct {
+		openSt   ui.State[bool]
+		revSt    ui.State[uint64]
+		wasOpen  bool
 		open     bool
 		query    string
 		active   int
@@ -126,29 +120,31 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 		animate  bool
 		items    []fontPickerItem
 	}
-	prevSnap := ui.Use(c, func() *fontPickerSnap { return &fontPickerSnap{} })
+	slot := ui.Use[fontPickerSlot](c)
+	if slot.openSt.Peek() != s.fontPicker.open {
+		slot.openSt.Set(s.fontPicker.open)
+	}
 	if s.fontPicker.open {
 		items := s.fontPickerItems()
-		if !prevSnap.open ||
-			prevSnap.query != s.fontPicker.query ||
-			prevSnap.active != s.fontPicker.active ||
-			prevSnap.scale != scale ||
-			prevSnap.semantic != semantic ||
-			prevSnap.animate != animate ||
-			!slices.Equal(prevSnap.items, items) {
-			revSt.Set(revSt.Peek() + 1)
-			prevSnap.items = items
+		if !slot.open ||
+			slot.query != s.fontPicker.query ||
+			slot.active != s.fontPicker.active ||
+			slot.scale != scale ||
+			slot.semantic != semantic ||
+			slot.animate != animate ||
+			!slices.Equal(slot.items, items) {
+			slot.revSt.Set(slot.revSt.Peek() + 1)
+			slot.items = items
 		}
 	} else {
-		prevSnap.items = nil
+		slot.items = nil
 	}
-	prevSnap.open = s.fontPicker.open
-	prevSnap.query = s.fontPicker.query
-	prevSnap.active = s.fontPicker.active
-	prevSnap.scale = scale
-	prevSnap.semantic = semantic
-	prevSnap.animate = animate
-	wasOpen := ui.Use(c, func() *bool { return new(bool) })
+	slot.open = s.fontPicker.open
+	slot.query = s.fontPicker.query
+	slot.active = s.fontPicker.active
+	slot.scale = scale
+	slot.semantic = semantic
+	slot.animate = animate
 
 	components.SettingRow{
 		Label:       locales.ProseFont(),
@@ -156,21 +152,21 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 		Reset:       reset,
 		ResetIcon:   components.IconUndo.SVG(),
 		Control: func() {
-			overlay.Popover(c, openSt,
+			overlay.Popover(c, &slot.openSt,
 				func(c *ui.Ctx, trigH ui.Handle, opened bool) {
-					if opened && !*wasOpen {
+					if opened && !slot.wasOpen {
 						s.fontPicker.query = ""
 						s.fontPicker.active = 0
 					}
-					s.fontPicker.wasOpen = *wasOpen
+					s.fontPicker.wasOpen = slot.wasOpen
 					s.fontPicker.open = opened
-					*wasOpen = opened
+					slot.wasOpen = opened
 					choicePopoverTrigger(c, trigH, semantic, buttonLabel, opened, animate)
 				},
 				func(c *ui.Ctx, p overlay.PopoverContent) {
-					_ = revSt.Get(c)
+					_ = slot.revSt.Get(c)
 					items := s.fontPickerItems()
-					s.fontPickerPanel(c, semantic, p, items, revSt)
+					s.fontPickerPanel(c, semantic, p, items, &slot.revSt)
 				},
 				overlay.PopoverOpts{
 					Anchor: ui.AnchorOpts{
@@ -185,7 +181,7 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 					Transition: components.PopoverTransition(scale, animate),
 					OnDismiss: func(_ focus.DismissReason) {
 						s.fontPicker.open = false
-						*wasOpen = false
+						slot.wasOpen = false
 					},
 				},
 			)
@@ -291,7 +287,7 @@ func (s *State) fontPickerPanel(
 	animate := s.motion(c)
 
 	if s.fontPicker.scroll == nil {
-		s.fontPicker.scroll = ui.NewScrollState()
+		s.fontPicker.scroll = &ui.ScrollState{}
 	}
 	if len(items) == 0 {
 		s.fontPicker.active = 0
@@ -344,9 +340,9 @@ func (s *State) fontPickerPanel(
 
 	panel := components.ElevatedSurface(pop.Handle, semantic, scale, components.PopoverElevation).
 		W(ui.Px(310 * k)).MaxW(ui.Pct(1)).PadAll(pad).
-		BindOpacity(pop.State.Progress).
 		Access(ui.Access{Role: input.RoleDialog, Label: locales.ProseFont()}).
 		OnKeyDown(handleKey)
+	panel.Bind().Opacity(pop.State.Progress)
 
 	panel.Body(func() {
 		ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space08.DIPs(scale)).Body(func() {
@@ -409,7 +405,7 @@ func (s *State) fontPickerOption(
 		states |= input.AccessSelected
 	}
 	ui.Key(c, item.key, func() {
-		rowRef := ui.UseRef(c)
+		rowRef := ui.Use[ui.Ref](c)
 		row := ui.Row(c).
 			Ref(rowRef).
 			Focusable().PreserveFocus().Cursor(input.CursorPointer).
@@ -438,7 +434,10 @@ func (s *State) fontPickerOption(
 		case highlighted:
 			row = row.Bg(semantic.GhostElement.Hover)
 		default:
-			row = row.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
+			row = row.Interactive(ui.Interactive{
+				Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+				Spring: components.HoverInSpring(animate),
+			})
 		}
 		if highlighted && s.fontPicker.revealActive {
 			s.fontPicker.revealActive = false

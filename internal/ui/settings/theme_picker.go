@@ -104,40 +104,33 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 	}
 	scale := s.Theme.UIFontSize
 	animate := s.motion(c)
-	var (
-		openSt  *ui.State[bool]
-		revSt   *ui.State[uint64]
-		wasOpen *bool
-	)
+	type themeSnapItem struct {
+		id, label, author, badge  string
+		selected                  bool
+		builtin                   bool
+		page, border, ink, accent themes.Color
+	}
+	type themePickerSlot struct {
+		openSt     ui.State[bool]
+		revSt      ui.State[uint64]
+		wasOpen    bool
+		open       bool
+		dark       bool
+		query      string
+		active     int
+		selectedID string
+		scale      float32
+		semantic   theme.Theme
+		animate    bool
+		items      []themeSnapItem
+	}
+	var slot *themePickerSlot
 	ui.Key(c, slotKey, func() {
-		openSt = ui.Use(c, func() *ui.State[bool] {
-			return ui.NewState(false)
-		})
-		revSt = ui.Use(c, func() *ui.State[uint64] {
-			return ui.NewState[uint64](0)
-		})
+		slot = ui.Use[themePickerSlot](c)
 		wantOpen := s.themePicker.isOpen(dark)
-		if openSt.Peek() != wantOpen {
-			openSt.Set(wantOpen)
+		if slot.openSt.Peek() != wantOpen {
+			slot.openSt.Set(wantOpen)
 		}
-		type themeSnapItem struct {
-			id, label, author, badge   string
-			selected                   bool
-			builtin                    bool
-			page, border, ink, accent  themes.Color
-		}
-		type themePickerSnap struct {
-			open       bool
-			dark       bool
-			query      string
-			active     int
-			selectedID string
-			scale      float32
-			semantic   theme.Theme
-			animate    bool
-			items      []themeSnapItem
-		}
-		prevSnap := ui.Use(c, func() *themePickerSnap { return &themePickerSnap{} })
 		if wantOpen {
 			items := s.themePickerItems(dark, current.Spec.ID)
 			snapItems := make([]themeSnapItem, len(items))
@@ -156,30 +149,29 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 					accent:   p.Families[p.DefaultAccent].Foreground,
 				}
 			}
-			if !prevSnap.open ||
-				prevSnap.dark != dark ||
-				prevSnap.query != s.themePicker.query ||
-				prevSnap.active != s.themePicker.active ||
-				prevSnap.selectedID != current.Spec.ID ||
-				prevSnap.scale != scale ||
-				prevSnap.semantic != semantic ||
-				prevSnap.animate != animate ||
-				!slices.Equal(prevSnap.items, snapItems) {
-				revSt.Set(revSt.Peek() + 1)
-				prevSnap.items = snapItems
+			if !slot.open ||
+				slot.dark != dark ||
+				slot.query != s.themePicker.query ||
+				slot.active != s.themePicker.active ||
+				slot.selectedID != current.Spec.ID ||
+				slot.scale != scale ||
+				slot.semantic != semantic ||
+				slot.animate != animate ||
+				!slices.Equal(slot.items, snapItems) {
+				slot.revSt.Set(slot.revSt.Peek() + 1)
+				slot.items = snapItems
 			}
 		} else {
-			prevSnap.items = nil
+			slot.items = nil
 		}
-		prevSnap.open = wantOpen
-		prevSnap.dark = dark
-		prevSnap.query = s.themePicker.query
-		prevSnap.active = s.themePicker.active
-		prevSnap.selectedID = current.Spec.ID
-		prevSnap.scale = scale
-		prevSnap.semantic = semantic
-		prevSnap.animate = animate
-		wasOpen = ui.Use(c, func() *bool { return new(bool) })
+		slot.open = wantOpen
+		slot.dark = dark
+		slot.query = s.themePicker.query
+		slot.active = s.themePicker.active
+		slot.selectedID = current.Spec.ID
+		slot.scale = scale
+		slot.semantic = semantic
+		slot.animate = animate
 	})
 
 	components.SettingRow{
@@ -189,21 +181,21 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 		ResetIcon:   components.IconUndo.SVG(),
 		Control: func() {
 			ui.Key(c, slotKey, func() {
-				overlay.Popover(c, openSt,
+				overlay.Popover(c, &slot.openSt,
 					func(c *ui.Ctx, trigH ui.Handle, opened bool) {
-						if opened && !*wasOpen {
+						if opened && !slot.wasOpen {
 							s.themePicker = themePickerState{open: true, dark: dark}
-						} else if !opened && *wasOpen && s.themePicker.dark == dark {
+						} else if !opened && slot.wasOpen && s.themePicker.dark == dark {
 							s.themePicker.open = false
 						}
-						s.themePicker.wasOpen = *wasOpen
-						*wasOpen = opened
+						s.themePicker.wasOpen = slot.wasOpen
+						slot.wasOpen = opened
 						choicePopoverTrigger(c, trigH, semantic, themeDisplayName(current), opened, animate)
 					},
 					func(c *ui.Ctx, p overlay.PopoverContent) {
-						_ = revSt.Get(c)
+						_ = slot.revSt.Get(c)
 						items := s.themePickerItems(dark, current.Spec.ID)
-						s.themePickerPanel(c, semantic, p, dark, items, label, revSt)
+						s.themePickerPanel(c, semantic, p, dark, items, label, &slot.revSt)
 					},
 					overlay.PopoverOpts{
 						Anchor: ui.AnchorOpts{
@@ -220,7 +212,7 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 							if s.themePicker.dark == dark {
 								s.themePicker.open = false
 							}
-							*wasOpen = false
+							slot.wasOpen = false
 						},
 					},
 				)
@@ -365,7 +357,7 @@ func (s *State) themePickerPanel(
 	animate := s.motion(c)
 
 	if s.themePicker.scroll == nil {
-		s.themePicker.scroll = ui.NewScrollState()
+		s.themePicker.scroll = &ui.ScrollState{}
 	}
 	if len(items) == 0 {
 		s.themePicker.active = 0
@@ -414,9 +406,9 @@ func (s *State) themePickerPanel(
 
 	panel := components.ElevatedSurface(pop.Handle, semantic, scale, components.PopoverElevation).
 		W(ui.Px(320 * k)).MaxW(ui.Pct(1)).PadAll(pad).
-		BindOpacity(pop.State.Progress).
 		Access(ui.Access{Role: input.RoleDialog, Label: label}).
 		OnKeyDown(handleKey)
+	panel.Bind().Opacity(pop.State.Progress)
 
 	panel.Body(func() {
 		ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space08.DIPs(scale)).Body(func() {
@@ -482,7 +474,7 @@ func (s *State) themePickerOption(
 			if item.selected {
 				states |= input.AccessSelected
 			}
-			rowRef := ui.UseRef(c)
+			rowRef := ui.Use[ui.Ref](c)
 			row := ui.Row(c).
 				Ref(rowRef).
 				Focusable().PreserveFocus().Cursor(input.CursorPointer).
@@ -511,7 +503,10 @@ func (s *State) themePickerOption(
 			case highlighted:
 				row = row.Bg(semantic.GhostElement.Hover)
 			default:
-				row = row.Interactive(ui.Style{}.Bg(semantic.GhostElement.Hover), components.HoverInSpring(animate))
+				row = row.Interactive(ui.Interactive{
+					Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+					Spring: components.HoverInSpring(animate),
+				})
 			}
 			if highlighted && s.themePicker.revealActive {
 				s.themePicker.revealActive = false

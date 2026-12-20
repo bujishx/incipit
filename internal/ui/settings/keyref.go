@@ -204,11 +204,11 @@ func (s *State) keyChip(
 	tkey := triggerKey(host, command)
 	recordingNow := s.keyEditing == command && s.keyHost == host
 
-	chipRef := ui.UseRef(c)
+	chipRef := ui.Use[ui.Ref](c)
 	var ring float32
 	ui.Key(c, struct{ host, cmd string }{host, string(command)}, func() {
 		chipH := ui.Box(c).Ref(chipRef)
-		st := ui.Use(c, func() *chipState { return &chipState{} })
+		st := ui.Use[chipState](c)
 		style := text.Style{
 			Family:     theme.UIFontFamily,
 			Size:       geometry.glyph,
