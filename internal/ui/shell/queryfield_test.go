@@ -144,13 +144,14 @@ func TestQueryFieldSuggestionsPopoverSettlesToIdle(t *testing.T) {
 	if _, ok := tester.Find(locales.Suggestions()); !ok {
 		t.Fatalf("expected suggestions popover (%q) to be open, nodes=%v", locales.Suggestions(), tester.Texts())
 	}
-	// With animations enabled, the focused TextInput only keeps its caret-blink
-	// timer; there must be zero pending frames/scopes/channels from popover rebuilds.
-	if st := tester.tv.IdleStatus(); tester.FramePending() || st.PendingScopes != 0 || st.ActiveChannels != 0 {
+	// With animations enabled, the focused TextInput drives its caret blink via a
+	// single sparse L1 CurveStep channel; there must be zero L2 timers, pending
+	// frames, or pending scopes from popover rebuilds.
+	if st := tester.tv.IdleStatus(); tester.FramePending() || st.PendingScopes != 0 || st.ActiveTimers != 0 || st.ActiveChannels != 1 {
 		t.Fatalf("suggestions popover caused continuous rebuilds: framePending=%v status=%+v", tester.FramePending(), st)
 	}
 
-	// With ReduceMotion enabled (no TextInput caret-blink timer), the entire view
+	// With ReduceMotion enabled (no L1 caret-blink channel), the entire view
 	// must settle cleanly to IdleStatus().Idle == true with the popover still open.
 	tester.SetPreferences(ui.EnvPreferences{ReduceMotion: true})
 	tester.Frame()

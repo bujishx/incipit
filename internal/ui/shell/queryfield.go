@@ -220,11 +220,12 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 											}
 										})
 									}
-									if st.Focused && st.CaretRect.H > 0 {
+									if st.CaretVisible && st.CaretRect.H > 0 {
 										ui.Box(c).Absolute().
 											Pos(float32(st.CaretRect.X), float32(st.CaretRect.Y)).
 											Size(ui.Px(max(1.5, float32(st.CaretRect.W))), ui.Px(float32(st.CaretRect.H))).
-											Bg(semantic.Accent.Foreground).PassThrough()
+											Bg(semantic.Accent.Foreground).PassThrough().
+											Bind().Opacity(st.CaretOpacity)
 									}
 								})
 							},
