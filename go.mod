@@ -3,6 +3,7 @@ module github.com/caelyreth/incipit
 go 1.27.3
 
 require (
+	ekesti.dev/etch v0.0.0-20261220114055-ed187bc27c8a
 	github.com/blevesearch/bleve/v2 v2.6.3
 	github.com/caelyreth/untie v0.5.1
 	github.com/clipperhouse/uax29/v2 v2.7.0
@@ -16,7 +17,6 @@ require (
 )
 
 require (
-	ekesti.dev/etch v0.0.0-20261220112524-b93bde670168 // indirect
 	github.com/RoaringBitmap/roaring/v2 v2.14.5 // indirect
 	github.com/bits-and-blooms/bitset v1.24.2 // indirect
 	github.com/blevesearch/bleve_index_api v1.4.1 // indirect
@@ -71,3 +71,5 @@ tool (
 	github.com/caelyreth/incipit/tools/icon
 	github.com/caelyreth/incipit/tools/release
 )
+
+ignore ./references
