@@ -36,7 +36,7 @@ type testAccessNode struct {
 }
 
 type windowTester struct {
-	tv    *uitest.TestView
+	tv    *uitest.TestRoot
 	rev   *ui.State[uint64]
 	now   time.Time
 	ts    time.Duration
@@ -54,11 +54,11 @@ func newWindowTester(t testing.TB, build func(*ui.Ctx), w, h int) *windowTester 
 		vpW: float64(w),
 		vpH: float64(h),
 	}
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = rev.Get(c)
 		wt.now = time.Unix(0, 0).Add(c.Now())
 		build(c)
-	}, uitest.TestViewOptions{
+	}, uitest.TestRootOpts{
 		Width:   w,
 		Height:  h,
 		Scale:   1,
@@ -223,7 +223,7 @@ func (wt *windowTester) Texts() []string {
 		add(n.Text)
 		add(n.Label)
 	}
-	for _, info := range wt.tv.View().Dev().TreeSnapshot() {
+	for _, info := range wt.tv.Root().Dev().TreeSnapshot() {
 		add(info.Text)
 		add(info.Label)
 	}

@@ -23,7 +23,7 @@ type SettingRow struct {
 	Footer          func()
 }
 
-func (r SettingRow) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (r SettingRow) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	scale := UIFontSize(c)
 	inset := theme.Space16.DIPs(scale)
 	lead := inset + r.Indent
@@ -33,7 +33,7 @@ func (r SettingRow) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			MinH(ui.Px(theme.DefaultControls.Scaled(scale).Row+theme.Space12.DIPs(scale))).
 			Align(ui.AlignSpaceBetween, ui.AlignCenter).
 			Gap(theme.Space16.DIPs(scale)).
-			Pad(ui.PadTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), lead)).
+			Pad(ui.EdgeTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), lead)).
 			Body(func() {
 				ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(minTextW)).MaxW(ui.Pct(1)).Gap(theme.Space02.DIPs(scale)).Body(func() {
 					ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space04.DIPs(scale)).Body(func() {
@@ -78,9 +78,9 @@ type SettingGroup struct {
 	Children func()
 }
 
-func (g SettingGroup) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (g SettingGroup) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	scale := UIFontSize(c)
-	var out ui.Handle
+	var out ui.Node
 	ui.Key(c, g.Key, func() {
 		out = ui.Col(c).
 			Access(ui.Access{Role: input.RoleGroup, Label: g.Label}).
@@ -99,7 +99,7 @@ type SectionHeader struct {
 	Description string
 }
 
-func (s SectionHeader) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (s SectionHeader) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	scale := UIFontSize(c)
 	return ui.Col(c).Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0)).
 		PadXY(theme.Space04.DIPs(scale), 0).Gap(theme.Space02.DIPs(scale)).

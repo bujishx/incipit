@@ -497,7 +497,7 @@ func (el *Element) View(c *ui.Ctx) {
 		nonFocusable := false
 		components.AttachContextMenu(c, el.Theme, locales.Page(), func(m *components.Menu) {
 			el.contextMenu(m, el.canLookUp)
-		}, func(innerC *ui.Ctx, target ui.Handle) {
+		}, func(innerC *ui.Ctx, target ui.Node) {
 			target.Fill().Body(func() {
 				editorRef := ui.Use[ui.Ref](innerC)
 				box := ui.Box(innerC).Ref(editorRef).Fill().
@@ -761,7 +761,7 @@ func (el *Element) View(c *ui.Ctx) {
 								}
 							})
 					})
-					ui.Box(innerC).Float().Fill().ZOrder(1).PassThrough().Body(func() {
+					ui.Box(innerC).Absolute().Fill().ZOrder(1).PassThrough().Body(func() {
 						ui.Box(innerC).Ref(caretRef).Fill().
 							DrawOver(func(p *ui.Canvas, bounds geom.RectF) {
 								if build != el.builds || ed.closed {

@@ -74,7 +74,7 @@ func GlyphCenterBaseline(centerY, glyphSize float32) float32 {
 	return centerY + 0.36*glyphSize
 }
 
-func labelStyled(c *ui.Ctx, text string, size theme.TextSize, color ui.Color, features string) ui.Handle {
+func labelStyled(c *ui.Ctx, text string, size theme.TextSize, color ui.Color, features string) ui.Node {
 	scale := UIFontSize(c)
 	pt := size.Size(scale)
 	return ui.Text(c, text, ui.TextStyle{
@@ -91,7 +91,7 @@ func Label(
 	text string,
 	size theme.TextSize,
 	color ui.Color,
-) ui.Handle {
+) ui.Node {
 	return labelStyled(c, text, size, color, "")
 }
 
@@ -101,7 +101,7 @@ func TabularLabel(
 	text string,
 	size theme.TextSize,
 	color ui.Color,
-) ui.Handle {
+) ui.Node {
 	return labelStyled(c, text, size, color, "tnum")
 }
 
@@ -113,7 +113,7 @@ func CenteredLabel(
 	text string,
 	size theme.TextSize,
 	color ui.Color,
-) ui.Handle {
+) ui.Node {
 	scale := UIFontSize(c)
 	return Lift(Label(c, text, size, color).NoWrap(), capLift(c, size.Size(scale)))
 }
@@ -124,20 +124,20 @@ func TabularCenteredLabel(
 	text string,
 	size theme.TextSize,
 	color ui.Color,
-) ui.Handle {
+) ui.Node {
 	scale := UIFontSize(c)
 	return Lift(TabularLabel(c, text, size, color).NoWrap(), capLift(c, size.Size(scale)))
 }
 
 // BaselineRow returns a horizontal row that aligns mixed-size chrome labels on
 // a shared baseline and lifts them optically as a group.
-func BaselineRow(c *ui.Ctx) ui.Handle {
+func BaselineRow(c *ui.Ctx) ui.Node {
 	return Lift(ui.Row(c).Align(ui.AlignStart, ui.AlignBaseline), UIOpticalLift(c, UIFontSize(c)))
 }
 
 // Lift raises h optically by lift DIPs in its layout via asymmetric vertical
 // padding so text stays pixel-snapped without fractional transform resampling.
-func Lift(h ui.Handle, lift float32) ui.Handle {
+func Lift(h ui.Node, lift float32) ui.Node {
 	if lift == 0 {
 		return h
 	}
@@ -150,7 +150,7 @@ func Headline(
 	text string,
 	size theme.HeadlineSize,
 	color ui.Color,
-) ui.Handle {
+) ui.Node {
 	scale := UIFontSize(c)
 	return ui.Text(c, text, ui.TextStyle{
 		Family:     theme.UIFontFamily,

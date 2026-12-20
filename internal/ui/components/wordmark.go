@@ -8,8 +8,8 @@ import (
 // Wordmark is Incipit's name as the app sets it wherever it names
 // itself, size DIPs: the UI face, bold and drawn a little tight, in the
 // text's ink, its full stop in the accent's, the two on one baseline.
-func Wordmark(c *ui.Ctx, key string, semantic theme.Theme, size float32) ui.Handle {
-	var out ui.Handle
+func Wordmark(c *ui.Ctx, key string, semantic theme.Theme, size float32) ui.Node {
+	var out ui.Node
 	ui.Key(c, key, func() {
 		out = ui.Row(c).Align(ui.AlignStart, ui.AlignEnd).Body(func() {
 			ui.Text(c, "Incipit", ui.TextStyle{

@@ -96,9 +96,9 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 	reach := dropReach * k
 	zone, near := s.reachFor(c, sh.key+"-reach", sh.takes, sh.drop)
 
-	renderBox := func(c *ui.Ctx, box ui.Handle) {
+	renderBox := func(c *ui.Ctx, box ui.Node) {
 		hovered := ui.Use[bool](c)
-		box.Float().W(ui.Px(paper+tail)).Clip(ui.ClipRect).
+		box.Absolute().W(ui.Px(paper+tail)).Clip(ui.ClipRect).
 			PreserveFocus().
 			OnHover(s.hoverSetter(hovered)).
 			Access(ui.Access{Role: input.RoleGroup, Label: sh.label})
@@ -146,13 +146,13 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 		st.top, st.height = top-24*k, height
 
 		box.Body(func() {
-			ui.Box(c).Float().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
+			ui.Box(c).Absolute().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
 				edge := geom.RectF{X: r.X + float64(at), Y: r.Y, W: float64(paper), H: r.H}
 				p.FillRoundedRect(edge, [4]float32{radius, radius, radius, radius}, fill)
 				strokeRoundedRect(p, edge, radius, 1, stroke)
 			})
 			listMaxH := max(0, most-padTop-padFoot)
-			content := ui.Col(c).Float().InsetLeft(padLeft).InsetRight(padRight).InsetBottom(padFoot).
+			content := ui.Col(c).Absolute().InsetLeft(padLeft).InsetRight(padRight).InsetBottom(padFoot).
 				MaxH(ui.Px(listMaxH)).Gap(6*k).
 				OnLayout(func(b, _ geom.RectF) {
 					if h := float32(b.H); abs32(h-st.heldH) > 0.5 {
@@ -175,7 +175,7 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 							Axes:      ui.ScrollVertical,
 							Scrollbar: themedScrollbar(semantic),
 						}).W(ui.Pct(1)).MaxH(ui.Px(listMaxH))
-						ui.Box(c).Float().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
+						ui.Box(c).Absolute().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
 							left := float32(r.X)
 							if right {
 								left = float32(r.X) + at - inner

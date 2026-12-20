@@ -384,13 +384,13 @@ func TestOverscrollApplyRebuildsSubscribedScopeOnly(t *testing.T) {
 	t.Parallel()
 	var over Overscroll
 	var rootBuilds, scopeBuilds int
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		rootBuilds++
 		ui.Scope(c, func(c *ui.Ctx) {
 			scopeBuilds++
 			over.Apply(c, ui.Box(c).Size(ui.Px(100), ui.Px(100)), true)
 		})
-	}, uitest.TestViewOptions{Width: 200, Height: 200, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 200, Height: 200, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}

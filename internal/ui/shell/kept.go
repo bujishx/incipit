@@ -145,17 +145,17 @@ func (s *State) fieldLaneView(c *ui.Ctx, semantic theme.Theme, look stageLook, w
 	listTop := trashTop + size + 20*k
 	buttonsFoot := listTop + 2*size
 	laneW := max(s.laneRoom(), inset+size)
-	lane := ui.Box(c).Float().InsetTop(0).InsetLeft(0).Size(ui.Px(laneW), ui.Px(h)).
+	lane := ui.Box(c).Absolute().InsetTop(0).InsetLeft(0).Size(ui.Px(laneW), ui.Px(h)).
 		Access(ui.Access{Role: input.RoleGroup, Label: locales.FieldLane()})
 	if look.Offset.X != 0 {
 		lane.TranslateX(look.Offset.X)
 	}
 	lane.Body(func() {
-		ui.Box(c).Float().InsetTop(0).InsetLeft(0).InsetRight(0).H(ui.Px(barH)).DragWindow()
+		ui.Box(c).Absolute().InsetTop(0).InsetLeft(0).InsetRight(0).H(ui.Px(barH)).DragWindow()
 		s.homeButton(c, semantic, inset, homeTop, size, animate)
 		s.trashButton(c, semantic, inset, trashTop, size, k, animate)
-		s.viewSwitch(c, semantic, size, animate).Float().InsetLeft(inset).InsetTop(listTop)
-		s.settingsButton(c, semantic, size, animate).Float().InsetLeft(inset).InsetBottom(inset)
+		s.viewSwitch(c, semantic, size, animate).Absolute().InsetLeft(inset).InsetTop(listTop)
+		s.settingsButton(c, semantic, size, animate).Absolute().InsetLeft(inset).InsetBottom(inset)
 	})
 	s.keptBox(c, semantic, look, h, k, buttonsFoot, hidden, animate)
 	s.contentsRail(c, semantic, mid, buttonsFoot+16*k, s.field.kept.top-12*k, look.Offset.X, k, animate)
@@ -178,8 +178,8 @@ func (s *State) trashButton(c *ui.Ctx, semantic theme.Theme, x, y, size, k float
 			s.verbItem(m, VerbShowTrash, label, components.IconTrash, true, s.toggleTrash)
 			m.Separator()
 			s.verbItem(m, VerbEmptyTrash, locales.EmptyTrashEllipsis(), components.IconTrash, s.Verb(VerbEmptyTrash).Enabled, func() { s.DoVerb(VerbEmptyTrash) })
-		}, func(c *ui.Ctx, wrap ui.Handle) {
-			wrap.Float().InsetLeft(x).InsetTop(y).Body(func() {
+		}, func(c *ui.Ctx, wrap ui.Node) {
+			wrap.Absolute().InsetLeft(x).InsetTop(y).Body(func() {
 				btn := laneCircleButton(c, semantic, "trash", components.IconTrash, label, locales.Trash(), s.binding(VerbShowTrash), shown, size, animate, s.toggleTrash)
 				over := s.dragOn(c, btn, t, s.trashDropped)
 				s.dropHighlight(c, semantic, btn, s.field.drag != nil && t.of(s.field.drag), over || near, animate)
@@ -196,8 +196,8 @@ func (s *State) homeButton(c *ui.Ctx, semantic theme.Theme, x, y, size float32, 
 			m.Separator()
 			s.verbItem(m, VerbBack, locales.Back(), components.IconBack, s.canGo(-1), func() { s.goPlace(-1) })
 			s.verbItem(m, VerbForward, locales.Forward(), components.IconChevronRight, s.canGo(1), func() { s.goPlace(1) })
-		}, func(c *ui.Ctx, wrap ui.Handle) {
-			wrap.Float().InsetLeft(x).InsetTop(y).Body(func() {
+		}, func(c *ui.Ctx, wrap ui.Node) {
+			wrap.Absolute().InsetLeft(x).InsetTop(y).Body(func() {
 				laneCircleButton(c, semantic, "home", components.IconHome, locales.Home(), locales.Home(), s.binding(VerbHome), home, size, animate, s.goHome)
 			})
 		}, passiveContextMenuOpts())
@@ -308,7 +308,7 @@ func (s *State) bookmark(c *ui.Ctx, semantic theme.Theme, r keptRow, current boo
 	g, tail := r.g, shelfTail*k
 	var leavingDone bool
 
-	renderBm := func(c *ui.Ctx, wrap ui.Handle) {
+	renderBm := func(c *ui.Ctx, wrap ui.Node) {
 		hovered := ui.Use[bool](c)
 		wrap.W(ui.Pct(1))
 		wrap.Body(func() {
@@ -353,7 +353,7 @@ func (s *State) bookmark(c *ui.Ctx, semantic theme.Theme, r keptRow, current boo
 				})
 			}
 			btn.Body(func() {
-				ui.Box(c).Float().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
+				ui.Box(c).Absolute().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
 					r.W -= float64(keptPull * k * (1 - pulled))
 					var ribbon svg.PathBuilder
 					bookmarkOutline(&ribbon, r, 5*k, keptNotch*k)
@@ -370,7 +370,7 @@ func (s *State) bookmark(c *ui.Ctx, semantic theme.Theme, r keptRow, current boo
 					for _, above := range []bool{true, false} {
 						ui.Key(c, above, func() {
 							zone := ui.Box(c).
-								Float().InsetLeft(0).InsetRight(0).H(ui.Pct(0.5))
+								Absolute().InsetLeft(0).InsetRight(0).H(ui.Pct(0.5))
 							if above {
 								zone.InsetTop(0)
 							} else {
@@ -398,7 +398,7 @@ func (s *State) bookmark(c *ui.Ctx, semantic theme.Theme, r keptRow, current boo
 					cb := s.miniCloseButton(c, semantic, locales.DeleteNamed(g.Name), locales.Delete(), 18*k, 11*k,
 						semantic.Surface.Page, semantic.Surface.Page.ScaleAlpha(0.25), animate,
 						func() { s.deleteBookmark(g.ID) }).
-						Float().Opacity(shown * hover)
+						Absolute().Opacity(shown * hover)
 					if hover < 0.5 {
 						cb.PassThrough().Disabled(true)
 					}
@@ -456,7 +456,7 @@ func (s *State) draftBookmark(c *ui.Ctx, semantic theme.Theme, visible bool, txt
 	spec := ui.PresenceSpec{
 		Enter: components.Settle(components.MotionQuick),
 		Exit:  components.Settle(components.MotionQuick),
-		From:  ui.Style{}.Opacity(0).Scale(0.94),
+		From:  ui.Visual{}.Opacity(0).Scale(0.94),
 	}
 	if !animate {
 		snap := ui.SpringSpec{Instant: true}
@@ -480,7 +480,7 @@ func (s *State) draftBookmark(c *ui.Ctx, semantic theme.Theme, visible bool, txt
 			hover := hoverAmount(c, btn, *hovered, animate)
 			f := last.f
 			btn.Body(func() {
-				ui.Box(c).Float().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
+				ui.Box(c).Absolute().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
 					r.W -= float64(keptPull * k)
 					var ribbon svg.PathBuilder
 					bookmarkOutline(&ribbon, r, 5*k, keptNotch*k)

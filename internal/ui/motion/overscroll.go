@@ -131,7 +131,7 @@ func (o *Overscroll) Offset() (x, y float32) {
 }
 
 // Apply moves content by the current physical edge displacement.
-func (o *Overscroll) Apply(c *ui.Ctx, content ui.Handle, animate bool) ui.Handle {
+func (o *Overscroll) Apply(c *ui.Ctx, content ui.Node, animate bool) ui.Node {
 	if o == nil || c == nil {
 		return content
 	}

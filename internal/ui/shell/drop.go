@@ -30,7 +30,7 @@ func activeShellDrag(c *ui.Ctx) shellDrag {
 
 // dragFrom makes h the source of v, dimmed in place while it is dragged,
 // and reports whether it is currently being dragged.
-func (s *State) dragFrom(c *ui.Ctx, h ui.Handle, v shellDrag) bool {
+func (s *State) dragFrom(c *ui.Ctx, h ui.Node, v shellDrag) bool {
 	h.DragSource(ui.DragSource{
 		OnDragStart: func(*ui.InputEvent) (ui.DragPayload, bool) {
 			s.field.drag = v
@@ -183,7 +183,7 @@ func (t takes) of(v shellDrag) bool {
 // dropOn makes target take what t allows of the shell's drags: it lights
 // the target while one it takes goes on, more while it is over it, calls
 // onDrop when one is dropped on it, and reports whether one is over it.
-func (s *State) dropOn(c *ui.Ctx, semantic theme.Theme, target ui.Handle, t takes, animate bool, onDrop func(shellDrag)) bool {
+func (s *State) dropOn(c *ui.Ctx, semantic theme.Theme, target ui.Node, t takes, animate bool, onDrop func(shellDrag)) bool {
 	over := s.dragOn(c, target, t, onDrop)
 	s.dropHighlight(c, semantic, target, s.field.drag != nil && t.of(s.field.drag), over, animate)
 	return over
@@ -202,12 +202,12 @@ type dropSlotKey struct {
 	target ui.NodeKey
 }
 
-func (s *State) reachFor(c *ui.Ctx, key string, t takes, onDrop func(shellDrag)) (zone ui.Handle, over bool) {
+func (s *State) reachFor(c *ui.Ctx, key string, t takes, onDrop func(shellDrag)) (zone ui.Node, over bool) {
 	if s.field.drag == nil || !t.of(s.field.drag) {
-		return ui.Handle{}, false
+		return ui.Node{}, false
 	}
 	ui.Key(c, key, func() {
-		zone = ui.Box(c).Float()
+		zone = ui.Box(c).Absolute()
 		over = s.dragOn(c, zone, t, onDrop)
 	})
 	return zone, over
@@ -216,7 +216,7 @@ func (s *State) reachFor(c *ui.Ctx, key string, t takes, onDrop func(shellDrag))
 // dragOn makes target take what t allows of the shell's drags, for a
 // target that shows it takes them its own way: it calls onDrop when one
 // is dropped on it and reports whether one is over it.
-func (s *State) dragOn(c *ui.Ctx, target ui.Handle, t takes, onDrop func(shellDrag)) bool {
+func (s *State) dragOn(c *ui.Ctx, target ui.Node, t takes, onDrop func(shellDrag)) bool {
 	if c == nil || target.Key() == 0 {
 		return false
 	}
@@ -263,7 +263,7 @@ func (s *State) dragOn(c *ui.Ctx, target ui.Handle, t takes, onDrop func(shellDr
 
 // dropHighlight lights a target: the accent's hint while something it
 // takes is dragged, its tint and rim while it is over it.
-func (s *State) dropHighlight(c *ui.Ctx, semantic theme.Theme, target ui.Handle, takes, over bool, animate bool) {
+func (s *State) dropHighlight(c *ui.Ctx, semantic theme.Theme, target ui.Node, takes, over bool, animate bool) {
 	var can, amount float32
 	if takes || over {
 		can = 1
@@ -282,6 +282,6 @@ func (s *State) dropHighlight(c *ui.Ctx, semantic theme.Theme, target ui.Handle,
 	}
 }
 
-func posStageRect(h ui.Handle, r geom.RectF) {
+func posStageRect(h ui.Node, r geom.RectF) {
 	h.Pos(float32(r.X), float32(r.Y)).Size(ui.Px(float32(r.W)), ui.Px(float32(r.H)))
 }

@@ -94,14 +94,14 @@ func (s *State) captureLine(c *ui.Ctx, semantic theme.Theme, line captureLine) {
 			Ref(capRef).
 			Access(ui.Access{Role: input.RoleTextField, Label: message}).
 			H(ui.Px(height)).W(ui.Pct(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).
-			Pad(ui.PadTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space12.DIPs(scale))).
+			Pad(ui.EdgeTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space12.DIPs(scale))).
 			Radius(metrics.Radius).
 			Bg(semantic.Surface.Inset).
 			Border(ui.Border{Width: 1, Color: edgeCol}).
 			Clip(ui.ClipRounded)
 
 		if line.Live {
-			capH = capH.FocusNode(ui.FocusNode{
+			capH = capH.Focus(ui.FocusNode{
 				CaptureShortcuts: true,
 				OnBlur: func() {
 					if slot.live && !slot.canceling && slot.cancel != nil {
@@ -173,7 +173,7 @@ func (s *State) captureTrailing(c *ui.Ctx, semantic theme.Theme, state string, l
 	hint := func(text string) {
 		// Set in from the edge as far as a button's words are.
 		components.CenteredLabel(c, text, theme.TextXSmall, semantic.Text.Muted).Shrink(0).
-			Pad(ui.PadTRBL(0, theme.Space06.DIPs(s.Theme.UIFontSize), 0, 0))
+			Pad(ui.EdgeTRBL(0, theme.Space06.DIPs(s.Theme.UIFontSize), 0, 0))
 	}
 	// Pressed, a button leaves the keyboard with the line, which would
 	// otherwise take its losing the focus for giving up.

@@ -317,7 +317,7 @@ func (s *State) bandNames(c *ui.Ctx, semantic theme.Theme, f found, marks []stag
 		}
 		key := name + sideSuffix
 		ui.Key(c, key, func() {
-			label := ui.Box(c).Float().H(ui.Px(lineH)).PassThrough().
+			label := ui.Box(c).Absolute().H(ui.Px(lineH)).PassThrough().
 				Access(ui.Access{Role: input.RoleHeading, Label: name})
 			shown := float32(1)
 			named[key] = true

@@ -79,7 +79,7 @@ func (s *State) placeHome(listed bool) float32 {
 // what was drawn move as one, each straight to where it stands; turning
 // views, or laid out for the first time, at once, what goes staying where
 // it was drawn.
-func (s *State) scrollTo(c *ui.Ctx, h ui.Handle, to float32) {
+func (s *State) scrollTo(c *ui.Ctx, h ui.Node, to float32) {
 	s.field.wheel.Cancel()
 	to = max(s.field.lo, min(to, s.field.hi))
 	if s.field.rest != nil && s.field.next.depth != stageSwap {

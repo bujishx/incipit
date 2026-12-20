@@ -153,7 +153,7 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 		ResetIcon:   components.IconUndo.SVG(),
 		Control: func() {
 			overlay.Popover(c, &slot.openSt,
-				func(c *ui.Ctx, trigH ui.Handle, opened bool) {
+				func(c *ui.Ctx, trigH ui.Node, opened bool) {
 					if opened && !slot.wasOpen {
 						s.fontPicker.query = ""
 						s.fontPicker.active = 0
@@ -435,13 +435,13 @@ func (s *State) fontPickerOption(
 			row = row.Bg(semantic.GhostElement.Hover)
 		default:
 			row = row.Interactive(ui.Interactive{
-				Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+				Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
 				Spring: components.HoverInSpring(animate),
 			})
 		}
 		if highlighted && s.fontPicker.revealActive {
 			s.fontPicker.revealActive = false
-			rowRef.ScrollIntoView(ui.ScrollIntoOpts{Margin: ui.PadAll(4)})
+			rowRef.ScrollIntoView(ui.ScrollIntoOpts{Margin: ui.EdgeAll(4)})
 		}
 
 		row.Body(func() {

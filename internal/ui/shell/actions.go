@@ -220,7 +220,7 @@ func (s *State) actionsButton(c *ui.Ctx, semantic theme.Theme, acts []fieldActio
 	open := followHandle(c, end, "open", boolFloat(s.field.acting), components.MotionQuick, animate)
 	face := max(float32(0), pillH-2*(pillBorder+pad))
 	end.Body(func() {
-		hover := end.HoverFloat(components.HoverInSpring(animate))
+		hover := end.HoverChannel(components.HoverInSpring(animate))
 		restBg := components.Blend(semantic.GhostElement.Background, semantic.Surface.Chosen, open)
 		ui.Row(c).Size(ui.Px(face), ui.Px(face)).Shrink(0).Radius(face/2).
 			Align(ui.AlignCenter, ui.AlignCenter).Justify(ui.AlignCenter).PassThrough().
@@ -251,13 +251,13 @@ func (s *State) actionsView(c *ui.Ctx, semantic theme.Theme, acts []fieldAction,
 	}
 	standing := s.actionsStand() && len(acts) > 0
 	if s.field.acting && !standing {
-		ui.Box(c).Float().Pos(0, 0).Size(ui.Px(w), ui.Px(s.field.viewH)).
+		ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(w), ui.Px(s.field.viewH)).
 			PreserveFocus().Cursor(input.CursorDefault).
 			Access(ui.Access{Role: input.RoleButton, Label: locales.CloseActions(), Actions: input.ActionPress}).
 			OnClick(func(*ui.InputEvent) { s.toggleActions() })
 	}
 	h := ribbonH * k
-	box := ui.Box(c).Float().Pos(0, 0).TranslateY(r.Y)
+	box := ui.Box(c).Absolute().Pos(0, 0).TranslateY(r.Y)
 	if standing && !s.field.acting {
 		box.Opacity(1 - s.field.told)
 		if s.field.told > 0.5 {
@@ -339,7 +339,7 @@ func (s *State) actionCapsule(c *ui.Ctx, semantic theme.Theme, a fieldAction, x,
 		shift = 8 * k
 	}
 
-	renderCapsule := func(c *ui.Ctx, btn ui.Handle, onClick func()) {
+	renderCapsule := func(c *ui.Ctx, btn ui.Node, onClick func()) {
 		btn.Size(ui.Px(w), ui.Px(h)).PadXY(ribbonStart*k, 0).Gap(6*k).
 			Align(ui.AlignStart, ui.AlignCenter).Radius(h/2).PreserveFocus().Cursor(input.CursorPointer).
 			Access(ui.Access{Role: input.RoleButton, Label: label, Actions: input.ActionPress})
@@ -362,17 +362,17 @@ func (s *State) actionCapsule(c *ui.Ctx, semantic theme.Theme, a fieldAction, x,
 	mounted := false
 	ui.Key(c, a.id, func() {
 		spec := ribbonPresenceSpec(animate)
-		spec.From = ui.Style{}.Opacity(0).Scale(0.93).TranslateY(shift)
+		spec.From = ui.Visual{}.Opacity(0).Scale(0.93).TranslateY(shift)
 		ui.Presence(c, visible, spec, func(c *ui.Ctx, _ ui.PresenceState) {
 			mounted = true
-			outer := ui.Box(c).Float().Pos(x, y).
+			outer := ui.Box(c).Absolute().Pos(x, y).
 				TransformOrigin(0.5, originY)
 			if !visible {
 				outer.PassThrough().Disabled(true)
 			}
 			outer.Body(func() {
 				if a.menu != nil {
-					components.AttachMenu(c, semantic, label, a.menu, func(c *ui.Ctx, h ui.Handle, _ bool, toggle func()) {
+					components.AttachMenu(c, semantic, label, a.menu, func(c *ui.Ctx, h ui.Node, _ bool, toggle func()) {
 						renderCapsule(c, h, toggle)
 					})
 					return

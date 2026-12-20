@@ -87,7 +87,7 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 		bottom = top + held
 	}
 	ui.Key(c, spec.key, func() {
-	strip := ui.Box(c).Float().InsetLeft(0).InsetTop(top).H(ui.Px(bottom - top)).
+	strip := ui.Box(c).Absolute().InsetLeft(0).InsetTop(top).H(ui.Px(bottom - top)).
 			Access(ui.Access{Role: input.RoleGroup, Label: locales.Contents()})
 		if spec.disabled {
 			spec.state.over = false
@@ -142,7 +142,7 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 						baseW = spec.tickWidth(i)
 					}
 					ui.Key(c, i, func() {
-						btn := ui.Row(c).Float().InsetLeft(0).InsetRight(0).InsetTop(at).H(ui.Px(step)).
+						btn := ui.Row(c).Absolute().InsetLeft(0).InsetRight(0).InsetTop(at).H(ui.Px(step)).
 							Align(ui.AlignStart, ui.AlignCenter).Pad(ui.Edge{Left: spec.left}).
 							Access(ui.Access{Role: input.RoleButton, Label: locales.GoTo(spec.label(i)), Actions: input.ActionPress}).
 							OnClick(func(*ui.InputEvent) {
@@ -173,7 +173,7 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 		cardW = railCard * k
 	}
 	cardTop := max(spec.top, min(y-24*k, max(spec.top, spec.bottom-72*k)))
-	card := ui.Col(c).Float().Pos(spec.left+(railLong+12)*k, cardTop).W(ui.Px(cardW)).
+	card := ui.Col(c).Absolute().Pos(spec.left+(railLong+12)*k, cardTop).W(ui.Px(cardW)).
 		PadAll(12*k).Gap(4*k).Radius(12*k).PassThrough().ZOrder(1).
 		Bg(semantic.Surface.Elevated).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Opacity(near)
 	if spec.offset != 0 {

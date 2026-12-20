@@ -17,17 +17,17 @@ import (
 )
 
 type settingsTester struct {
-	tv  *uitest.TestView
+	tv  *uitest.TestRoot
 	rev *ui.State[uint64]
 }
 
 func newTester(t testing.TB, build func(*ui.Ctx), w, h int) *settingsTester {
 	t.Helper()
 	rev := ui.NewState[uint64](0)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = rev.Get(c)
 		build(c)
-	}, uitest.TestViewOptions{
+	}, uitest.TestRootOpts{
 		Width:   w,
 		Height:  h,
 		Scale:   1,
@@ -156,7 +156,7 @@ func (st *settingsTester) Texts() []string {
 		add(n.Text)
 		add(n.Label)
 	}
-	for _, info := range st.tv.View().Dev().TreeSnapshot() {
+	for _, info := range st.tv.Root().Dev().TreeSnapshot() {
 		add(info.Text)
 		add(info.Label)
 	}

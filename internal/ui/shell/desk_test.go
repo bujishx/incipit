@@ -542,7 +542,7 @@ func TestEmptyDeskAndHorizonStatsVisibleInBounds(t *testing.T) {
 		settle(tester)
 	}
 
-	nodes := tester.tv.View().Dev().TreeSnapshot()
+	nodes := tester.tv.Root().Dev().TreeSnapshot()
 	var sawSheetUnit, sawWordUnit, sawDigitInStats bool
 	var statsY float64 = -1
 	var textDump []string

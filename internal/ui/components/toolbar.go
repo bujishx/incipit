@@ -101,7 +101,7 @@ func toolShapeOf(groups []ToolGroup) string {
 	return b.String()
 }
 
-func (b ToolBar) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (b ToolBar) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	tools := b.Groups
 	var settleWait time.Duration
 	if b.Settle != nil {
@@ -183,7 +183,7 @@ func (b ToolBar) capView(c *ui.Ctx, semantic theme.Theme, key string, shown bool
 		scaleVal = 1
 	}
 	Keycaps(c, style, []string{key}, "").
-		Float().
+		Absolute().
 		InsetRight(-3*unit).
 		InsetBottom(-3*unit).
 		PassThrough().
@@ -215,7 +215,7 @@ func (b ToolBar) choice(c *ui.Ctx, semantic theme.Theme, g ToolGroup) {
 
 		ui.Box(c).Shrink(0).Body(func() {
 			overlay.Popover(c, &slot.open,
-				func(c *ui.Ctx, trigH ui.Handle, opened bool) {
+				func(c *ui.Ctx, trigH ui.Node, opened bool) {
 					if opened && !slot.wasOpen && b.Open != nil {
 						*b.Open = g.Key
 					} else if !opened && slot.wasOpen && b.Open != nil && *b.Open == g.Key {
@@ -258,7 +258,7 @@ func (b ToolBar) choice(c *ui.Ctx, semantic theme.Theme, g ToolGroup) {
 	})
 }
 
-func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Handle, ps overlay.OverlayState, g ToolGroup) {
+func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Node, ps overlay.OverlayState, g ToolGroup) {
 	scale := UIFontSize(c)
 	pad := theme.Space04.DIPs(scale)
 	row := theme.DefaultControls.Scaled(scale).Height
@@ -315,7 +315,7 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Handle, ps overl
 							item = item.Opacity(DisabledOpacity)
 						} else {
 							item = item.Interactive(ui.Interactive{
-								Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover).HoverOut(HoverOutSpring(b.Animate)),
+								Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover).HoverOut(HoverOutSpring(b.Animate)),
 								Spring: HoverInSpring(b.Animate),
 							})
 						}

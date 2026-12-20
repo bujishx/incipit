@@ -15,7 +15,7 @@ func TestTextFieldAutoFocusAndClearPreserveTextInput(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 	value := "hello"
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			TextField{
 				Key:       "test-field",
@@ -25,7 +25,7 @@ func TestTextFieldAutoFocusAndClearPreserveTextInput(t *testing.T) {
 				AutoFocus: true,
 			}.View(c, semantic)
 		})
-	}, uitest.TestViewOptions{Width: 320, Height: 80, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 320, Height: 80, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestTextFieldExternalSyncIsSilent(t *testing.T) {
 	semantic := settings.Semantic()
 	value := ui.NewState("initial")
 	changes := 0
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		v := value.Get(c)
 		theme.Provide(c, settings, semantic, func() {
 			TextField{
@@ -72,7 +72,7 @@ func TestTextFieldExternalSyncIsSilent(t *testing.T) {
 				Changed:   func() { changes++ },
 			}.View(c, semantic)
 		})
-	}, uitest.TestViewOptions{Width: 320, Height: 80, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 320, Height: 80, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestTextFieldClickOuterPaddingOrIconFocusesInput(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 	value := ""
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			ui.Col(c).Fill().Body(func() {
 				TextField{
@@ -112,7 +112,7 @@ func TestTextFieldClickOuterPaddingOrIconFocusesInput(t *testing.T) {
 				}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 320, Height: 80, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 320, Height: 80, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}

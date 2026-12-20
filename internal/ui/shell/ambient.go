@@ -86,7 +86,7 @@ func (n note) drawsLive(*State) bool {
 	return false
 }
 
-func (n note) view(_ *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, _ stageFrame, sh shape, _ bool, m blockMetrics, animate bool) {
+func (n note) view(_ *State, c *ui.Ctx, semantic theme.Theme, box ui.Node, _ stageFrame, sh shape, _ bool, m blockMetrics, animate bool) {
 	box.Gap(m.headGap).Body(func() {
 		cardHead(c, semantic, n.icon, n.title, m)
 		cardRows(c, sh, m, func(r row) {
@@ -94,7 +94,7 @@ func (n note) view(_ *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, _ s
 				moreLabel(c, semantic, sh.more, r.h, m)
 				return
 			}
-			drawLine := func(ink ui.Color, line ui.Handle) {
+			drawLine := func(ink ui.Color, line ui.Node) {
 				line.H(ui.Px(r.h)).W(ui.Pct(1)).PadXY(rowPad(m.scale), 0).Gap(8*m.k).
 					Align(ui.AlignStart, ui.AlignCenter).Body(func() {
 					components.CenteredLabel(c, r.line.text, theme.TextSmall, ink).W(ui.Flex(1)).MinW(ui.Px(0))
@@ -111,7 +111,7 @@ func (n note) view(_ *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, _ s
 						OnClick(func(*ui.InputEvent) { run() }).
 						Radius(6 * m.k).
 						Interactive(ui.Interactive{
-							Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+							Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
 							Spring: components.HoverInSpring(animate),
 						})
 					drawLine(semantic.Text.Default, btn)

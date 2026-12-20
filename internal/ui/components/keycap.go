@@ -67,7 +67,7 @@ func (k Keycap) Lift() float32 { return capLiftSys(k.textSys(), k.scale) }
 
 // Keycaps is a run of caps as an element, labelled for assistive
 // technology as label.
-func Keycaps(c *ui.Ctx, style Keycap, keys []string, label string) ui.Handle {
+func Keycaps(c *ui.Ctx, style Keycap, keys []string, label string) ui.Node {
 	if c != nil && c.TextSystem() != nil {
 		style.sys = c.TextSystem()
 	}

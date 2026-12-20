@@ -85,7 +85,7 @@ func (el *Element) selectionToolsView(c *ui.Ctx, pl *pageLayout, focused bool) {
 		if pl != nil {
 			trackH = cur.top + pl.height + cur.viewH
 		}
-		track := ui.Box(c).Float().Pos(0, 0).
+		track := ui.Box(c).Absolute().Pos(0, 0).
 			Size(ui.Px(cur.viewW), ui.Px(trackH)).
 			PassThrough().
 			ZOrder(1)
@@ -120,7 +120,7 @@ func (el *Element) selectionToolsView(c *ui.Ctx, pl *pageLayout, focused bool) {
 				}
 			}
 
-			holder := ui.Row(c).Float().Pos(0, 0).
+			holder := ui.Row(c).Absolute().Pos(0, 0).
 				Size(ui.Px(cur.viewW), ui.Px(trackH)).
 				Align(ui.AlignStart, ui.AlignStart).PassThrough()
 			if size.W <= 0 {

@@ -17,7 +17,7 @@ type Switch struct {
 	Action   func(bool)
 }
 
-func (s Switch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (s Switch) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	scale := UIFontSize(c)
 	metrics := theme.DefaultControls.Scaled(scale)
 	k := scale / theme.DefaultUIFontSize
@@ -26,7 +26,7 @@ func (s Switch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	thumb := height - 6*k
 	outerWidth := width + 12*k
 
-	var h ui.Handle
+	var h ui.Node
 	ui.Key(c, s.Key, func() {
 		checkedSt := ui.UseState(c, s.Selected)
 		if checkedSt.Peek() != s.Selected {
@@ -37,7 +37,7 @@ func (s Switch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 		margin := (height - thumb) / 2
 		travel := width - thumb - 2*margin
 
-		h = control.Switch(c, checkedSt, func(c *ui.Ctx, h ui.Handle, on bool) {
+		h = control.Switch(c, checkedSt, func(c *ui.Ctx, h ui.Node, on bool) {
 			animSpring := ui.SpringSpec{Instant: true}
 			if s.Animate && !s.Disabled {
 				animSpring = Glide(MotionNormal)
@@ -73,7 +73,7 @@ func (s Switch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 					Body(func() {
 						ui.Box(c).
 							Pos(margin, margin).
-							Float().
+							Absolute().
 							TranslateX(thumbX).
 							Size(ui.Px(thumb), ui.Px(thumb)).
 							Radius(thumb / 2).

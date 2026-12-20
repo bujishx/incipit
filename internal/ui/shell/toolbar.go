@@ -54,13 +54,13 @@ func (s *State) formatBar(c *ui.Ctx, semantic theme.Theme, room float32) {
 
 // dock floats over the desk's foot: the writing actions, or a sheet's find
 // in their place while it is open.
-func (s *State) dock(c *ui.Ctx, semantic theme.Theme, viewCh ui.Float, flying bool) {
+func (s *State) dock(c *ui.Ctx, semantic theme.Theme, viewCh ui.Channel, flying bool) {
 	scale := s.Settings.UIFontSize
 	animate := s.animate(c)
 	pad := theme.Space16.DIPs(scale)
 	width, _ := viewportSize(c)
 	room := width - 2*pad
-	h := ui.ZStack(c).Float().
+	h := ui.ZStack(c).Absolute().
 		InsetLeft(0).InsetRight(0).
 		InsetBottom(theme.DefaultLayout.DockOffset*scale/theme.DefaultUIFontSize).
 		PadXY(pad, 0).

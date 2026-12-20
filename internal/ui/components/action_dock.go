@@ -81,7 +81,7 @@ func renderActionGroupBody(c *ui.Ctx, present bool, g ActionGroup) {
 	}
 }
 
-func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	scale := UIFontSize(c)
 	metrics := theme.DefaultControls.Scaled(scale)
 	gap := theme.Space06.DIPs(scale)
@@ -98,7 +98,7 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	}
 
 	var st *actionDockState
-	var dock ui.Handle
+	var dock ui.Node
 	ui.Key(c, d.Key, func() {
 		st = ui.Use[actionDockState](c, func(s *actionDockState) {
 			s.prev = map[string]*dockPrevGroup{}
@@ -204,7 +204,7 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 							st.exitRev.Set(st.exitRev.Peek() + 1)
 						})
 						row := ui.Row(c).
-							Float().
+							Absolute().
 							Pos(ex.x, ex.y).
 							PassThrough().
 							Shrink(0).

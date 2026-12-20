@@ -176,7 +176,7 @@ func (s *State) trayView(c *ui.Ctx, semantic theme.Theme, h, k float32, hidden, 
 }
 
 func (s *State) trayCard(c *ui.Ctx, semantic theme.Theme, sh SheetItem, width, shown, k float32, animate bool) {
-	renderCard := func(c *ui.Ctx, btn ui.Handle) {
+	renderCard := func(c *ui.Ctx, btn ui.Node) {
 		btn.W(ui.Px(width)).Shrink(0).PadXY(12*k, 10*k).Gap(4*k).
 			Align(ui.AlignStart, ui.AlignStart).Radius(8*k).PreserveFocus().Cursor(input.CursorPointer).
 			Access(ui.Access{Role: input.RoleButton, Label: sheetTitle(sh), Actions: input.ActionPress}).
@@ -187,7 +187,7 @@ func (s *State) trayCard(c *ui.Ctx, semantic theme.Theme, sh SheetItem, width, s
 			Bg(semantic.Surface.Page).
 			Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
 			Interactive(ui.Interactive{
-				Hover: ui.Style{}.
+				Hover: ui.Visual{}.
 					Bg(components.Blend(semantic.Surface.Page, semantic.GhostElement.Hover, 1)).
 					Border(ui.Border{Width: 1, Color: semantic.Border.Default}),
 				Spring: components.HoverInSpring(animate),

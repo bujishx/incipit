@@ -20,7 +20,7 @@ type chromeButton struct {
 	action              func()
 }
 
-func (b chromeButton) view(c *ui.Ctx, semantic theme.Theme, animate bool) ui.Handle {
+func (b chromeButton) view(c *ui.Ctx, semantic theme.Theme, animate bool) ui.Node {
 	tooltip := b.tooltip
 	if tooltip == "" {
 		tooltip = b.label
@@ -39,8 +39,8 @@ func (b chromeButton) view(c *ui.Ctx, semantic theme.Theme, animate bool) ui.Han
 
 // laneCircleButton is a round field-lane control button sized size wide,
 // its hint, hint and its key binding, standing past it, into the field.
-func laneCircleButton(c *ui.Ctx, semantic theme.Theme, key string, icon components.IconName, label, hint, binding string, selected bool, size float32, animate bool, onClick func()) ui.Handle {
-	var btn ui.Handle
+func laneCircleButton(c *ui.Ctx, semantic theme.Theme, key string, icon components.IconName, label, hint, binding string, selected bool, size float32, animate bool, onClick func()) ui.Node {
+	var btn ui.Node
 	ui.Key(c, key, func() {
 		btn = ui.Box(c).Size(ui.Px(size), ui.Px(size)).Radius(size/2).
 			Align(ui.AlignCenter, ui.AlignCenter).PreserveFocus().Cursor(input.CursorPointer).
@@ -69,7 +69,7 @@ func laneCircleButton(c *ui.Ctx, semantic theme.Theme, key string, icon componen
 		rim := semantic.Border.Variant.ScaleAlpha(1 - on)
 		btn.Bg(ground).
 			Interactive(ui.Interactive{
-				Hover:  ui.Style{}.Bg(components.Blend(ground, semantic.GhostElement.Hover, 1)),
+				Hover:  ui.Visual{}.Bg(components.Blend(ground, semantic.GhostElement.Hover, 1)),
 				Spring: components.HoverInSpring(animate),
 			}).
 			Border(ui.Border{Width: 1, Color: rim})
@@ -90,7 +90,7 @@ func (s *State) miniCloseButton(
 	ink, hoverFill ui.Color,
 	animate bool,
 	onClick func(),
-) ui.Handle {
+) ui.Node {
 	btn := ui.Box(c).Size(ui.Px(size), ui.Px(size)).Radius(size/2).
 		Align(ui.AlignCenter, ui.AlignCenter).Opaque().PreserveFocus().Cursor(input.CursorPointer).
 		Access(ui.Access{
@@ -108,7 +108,7 @@ func (s *State) miniCloseButton(
 	components.Hint(c, semantic, btn, tooltip, "", components.HintAbove)
 	btn.Bg(hoverFill.WithAlpha(0)).
 		Interactive(ui.Interactive{
-			Hover:  ui.Style{}.Bg(hoverFill),
+			Hover:  ui.Visual{}.Bg(hoverFill),
 			Spring: components.HoverInSpring(animate),
 		})
 	btn.Body(func() {

@@ -302,7 +302,7 @@ func (settingsCategoryCard) ground() bool { return true }
 
 func (settingsCategoryCard) drawsLive(*State) bool { return false }
 
-func (sc settingsCategoryCard) view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, fr stageFrame, sh shape, _ bool, m blockMetrics, animate bool) {
+func (sc settingsCategoryCard) view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Node, fr stageFrame, sh shape, _ bool, m blockMetrics, animate bool) {
 	box.Gap(m.headGap).Body(func() {
 		s.settingsCategoryHead(c, semantic, sc, fr, m, animate)
 		cardRows(c, sh, m, func(r row) {
@@ -323,7 +323,7 @@ func (s *State) settingsCategoryHead(c *ui.Ctx, semantic theme.Theme, sc setting
 			OnClick(func(*ui.InputEvent) { s.intoSettings(sc.category, "", fr.Rect) }).
 			Bg(semantic.GhostElement.Background).
 			Interactive(ui.Interactive{
-				Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+				Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
 				Spring: components.HoverInSpring(animate),
 			})
 		head.Body(func() {
@@ -393,7 +393,7 @@ func (settingsCard) ground() bool { return false }
 
 func (settingsCard) drawsLive(*State) bool { return true }
 
-func (sc settingsCard) view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, fr stageFrame, sh shape, current bool, m blockMetrics, animate bool) {
+func (sc settingsCard) view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Node, fr stageFrame, sh shape, current bool, m blockMetrics, animate bool) {
 	// Pressed in its category's card, it is marked a moment as it arrives
 	// where it always stands.
 	if a := s.arrivalAt(fr.ID, s.frameNow(c)); a > 0 {
@@ -423,7 +423,7 @@ func (sc settingsCard) view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Ha
 
 // settingsButton puts the settings in the field, or takes them away, a
 // round button size wide, filled while they are shown.
-func (s *State) settingsButton(c *ui.Ctx, semantic theme.Theme, size float32, animate bool) ui.Handle {
+func (s *State) settingsButton(c *ui.Ctx, semantic theme.Theme, size float32, animate bool) ui.Node {
 	shown := s.InSettings()
 	label := map[bool]string{true: locales.HideSettings(), false: locales.ShowSettings()}[shown]
 	wrap := ui.Box(c).Size(ui.Px(size), ui.Px(size))
@@ -431,7 +431,7 @@ func (s *State) settingsButton(c *ui.Ctx, semantic theme.Theme, size float32, an
 		components.AttachContextMenu(c, semantic, label, func(m *components.Menu) {
 			s.verbItem(m, "app.settings", locales.Settings(), components.IconSettings, true, s.ShowSettings)
 			s.verbItem(m, "app.shortcuts", locales.KeyboardShortcuts(), components.IconKeyboard, true, s.ShowShortcuts)
-		}, func(c *ui.Ctx, h ui.Handle) {
+		}, func(c *ui.Ctx, h ui.Node) {
 			btn := laneCircleButton(c, semantic, "settings", components.IconSettings, label, locales.Settings(), s.binding("app.settings"), shown, size, animate, s.ShowSettings)
 			h.Fill().Body(func() {
 				btn.Fill()

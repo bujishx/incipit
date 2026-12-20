@@ -100,7 +100,7 @@ func (s *State) typefaceSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 			Description: locales.ChineseAndJapaneseDescription(),
 			Last:        true,
 		}.View(c, semantic)
-		ui.Col(c).W(ui.Pct(1)).Pad(ui.PadTRBL(0, 0, theme.Space08.DIPs(scale), 0)).Body(func() {
+		ui.Col(c).W(ui.Pct(1)).Pad(ui.EdgeTRBL(0, 0, theme.Space08.DIPs(scale), 0)).Body(func() {
 			s.formsOption(c, semantic, "", nil)
 			for _, lang := range fonts.Languages() {
 				if row := s.row(style, lang.Forms); row != nil {
@@ -131,7 +131,7 @@ func (s *State) latinSection(c *ui.Ctx, semantic theme.Theme) {
 		Description: locales.LatinNotoDescription(),
 		Last:        true,
 	}.View(c, semantic)
-	ui.Col(c).W(ui.Pct(1)).Pad(ui.PadTRBL(0, 0, theme.Space08.DIPs(scale), 0)).Body(func() {
+	ui.Col(c).W(ui.Pct(1)).Pad(ui.EdgeTRBL(0, 0, theme.Space08.DIPs(scale), 0)).Body(func() {
 		f := row.Face
 		note := s.faceNote(*row, f.Family)
 		chosen := row.Wanted || (row.Kept && values.ProseFont == f.Family)
@@ -370,5 +370,5 @@ func (s *State) failureAt(c *ui.Ctx, semantic theme.Theme, why string, lead floa
 	scale := s.Theme.UIFontSize
 	components.Label(c, why, theme.TextSmall, semantic.Status.Danger.Foreground).
 		W(ui.Pct(1)).MinW(ui.Px(0)).
-		Pad(ui.PadTRBL(0, theme.Space16.DIPs(scale), theme.Space12.DIPs(scale), lead))
+		Pad(ui.EdgeTRBL(0, theme.Space16.DIPs(scale), theme.Space12.DIPs(scale), lead))
 }

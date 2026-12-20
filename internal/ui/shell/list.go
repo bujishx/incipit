@@ -182,7 +182,7 @@ func (s *State) listLabel() string {
 // viewSwitch is how the place is shown, as two choices standing together,
 // the field over the list, the one shown filled: both always in sight,
 // so the other view is never a guess. size is a choice's width.
-func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animate bool) ui.Handle {
+func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animate bool) ui.Node {
 	k := s.Settings.UIFontSize / theme.DefaultUIFontSize
 	pad := 2 * k
 	listed := s.listed()
@@ -211,7 +211,7 @@ func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animat
 	}
 	box.Body(func() {
 		inset := components.Rim + pad
-		ui.Box(c).Float().Pos(inset, inset+at*(face+pad)).Size(ui.Px(face), ui.Px(face)).Radius(face / 2).
+		ui.Box(c).Absolute().Pos(inset, inset+at*(face+pad)).Size(ui.Px(face), ui.Px(face)).Radius(face / 2).
 			Bg(semantic.Surface.Inverse).PassThrough().ZOrder(-1)
 		for i, choice := range [...]struct {
 			key, label string
@@ -259,7 +259,7 @@ func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animat
 				btn = btn.Bg(semantic.GhostElement.Hover.WithAlpha(0))
 				if open && !choice.on {
 					btn = btn.Interactive(ui.Interactive{
-						Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+						Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
 						Spring: components.HoverInSpring(animate),
 					})
 				}
@@ -268,7 +268,7 @@ func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animat
 						components.Blend(semantic.Icon.Muted, semantic.Text.OnInverse, on))
 					if marked {
 						dot := 6 * k
-						ui.Box(c).Float().Pos(face-dot, 0).Size(ui.Px(dot), ui.Px(dot)).Radius(dot/2).
+						ui.Box(c).Absolute().Pos(face-dot, 0).Size(ui.Px(dot), ui.Px(dot)).Radius(dot/2).
 							Bg(semantic.Families[theme.Unripe].Foreground).Border(ui.Border{Width: 1, Color: semantic.Surface.Page}).
 							PassThrough().Access(ui.Access{Label: locales.AlwaysShownAsAList()})
 					}
@@ -591,7 +591,7 @@ func (s *State) arrangeTargets(c *ui.Ctx, semantic theme.Theme, drawn []stageFra
 				var over bool
 				ui.Key(c, after, func() {
 					zone := ui.Box(c).
-						Float().Pos(at.X+x, at.Y+fr.Rect.Y-gap/2).Size(ui.Px(half+gap/2), ui.Px(fr.Rect.H+gap))
+						Absolute().Pos(at.X+x, at.Y+fr.Rect.Y-gap/2).Size(ui.Px(half+gap/2), ui.Px(fr.Rect.H+gap))
 					over = s.dragOn(c, zone, takes{sheets: true}, func(v shellDrag) {
 						in := s.carried(v)
 						s.arrange(in, s.Library.SheetGroup(id), s.landingBefore(id, after, in))
@@ -639,7 +639,7 @@ func (s *State) landingBefore(id string, after bool, carried []string) string {
 // left, as tall: it glides to the next gap as the drag moves on, growing
 // as it comes, and fades where it last stood once no gap is under it.
 func (s *State) landingLine(c *ui.Ctx, semantic theme.Theme, r stageRect, landing bool, at stagePoint, m blockMetrics, animate bool) {
-	place := ui.Box(c).Float().Pos(0, 0).PassThrough()
+	place := ui.Box(c).Absolute().Pos(0, 0).PassThrough()
 	shown := boolFloat(landing)
 	x, y, h := r.X, r.Y, r.H
 	if !landing {
@@ -669,14 +669,14 @@ func (s *State) landingLine(c *ui.Ctx, semantic theme.Theme, r stageRect, landin
 	}
 	thin, tall := 4*m.k, h*(0.5+0.5*grow)
 	place.Body(func() {
-		ui.Box(c).Float().Pos(at.X+x-thin/2, at.Y+y+(h-tall)/2).Size(ui.Px(thin), ui.Px(tall)).
+		ui.Box(c).Absolute().Pos(at.X+x-thin/2, at.Y+y+(h-tall)/2).Size(ui.Px(thin), ui.Px(tall)).
 			Radius(thin / 2).Bg(semantic.Accent.Foreground).Opacity(shown)
 	})
 }
 
 // partOf is how far aside the card id stands, easing, to open the gap a
 // sheet dragged in a list would go into.
-func (s *State) partOf(c *ui.Ctx, h ui.Handle, id string, animate bool) float32 {
+func (s *State) partOf(c *ui.Ctx, h ui.Node, id string, animate bool) float32 {
 	to := s.field.parts[id]
 	if !animate {
 		return to

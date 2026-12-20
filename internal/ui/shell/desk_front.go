@@ -25,7 +25,7 @@ import (
 
 // followPointer notes whether the pointer moved over the desk since the
 // last frame (pointed), which only it does.
-func (s *State) followPointer(c *ui.Ctx, desk ui.Handle) {
+func (s *State) followPointer(c *ui.Ctx, desk ui.Node) {
 	s.desk.pointed = s.desk.pointerOver && s.desk.nextPointer != s.desk.pointer
 	s.desk.pointer = s.desk.nextPointer
 	desk.Input(ui.Input{

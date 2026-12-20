@@ -444,9 +444,9 @@ const TooltipDelay = 800 * time.Millisecond
 
 var (
 	// ThemeKey carries the active semantic Theme down the Etch UI tree.
-	ThemeKey = ui.NewContext(DefaultSettings().Semantic())
+	ThemeKey = ui.NewEnvKey(DefaultSettings().Semantic())
 	// SettingsKey carries the active normalized Settings down the Etch UI tree.
-	SettingsKey = ui.NewContext(DefaultSettings())
+	SettingsKey = ui.NewEnvKey(DefaultSettings())
 )
 
 // UseTheme reads the nearest Theme provided on c, falling back to DefaultSettings().Semantic().

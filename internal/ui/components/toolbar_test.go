@@ -63,7 +63,7 @@ func TestPopoverTransitionFlipsWithAttachment(t *testing.T) {
 			{ID: "heading", Label: "Heading 1", Enabled: true},
 		},
 	}}
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			ui.Col(c).Fill().Align(ui.AlignEnd, ui.AlignStart).PadAll(12).Body(func() {
 				ToolBar{
@@ -78,7 +78,7 @@ func TestPopoverTransitionFlipsWithAttachment(t *testing.T) {
 				}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 440, Height: 260, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 440, Height: 260, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}

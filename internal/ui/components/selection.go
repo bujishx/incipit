@@ -80,7 +80,7 @@ type selectionHighlight struct {
 
 // TrackSelection attaches the shared highlight to list. Call it before the
 // list's children; a selected row then marks itself on the returned track.
-func TrackSelection(c *ui.Ctx, list ui.Handle, style SelectionStyle, animate bool) *SelectionTrack {
+func TrackSelection(c *ui.Ctx, list ui.Node, style SelectionStyle, animate bool) *SelectionTrack {
 	track := ui.Use[SelectionTrack](c, func(t *SelectionTrack) {
 		t.rowBounds = make(map[ui.NodeKey]geom.RectF)
 		t.observed = make(map[ui.NodeKey]bool)
@@ -126,7 +126,7 @@ func TrackSelection(c *ui.Ctx, list ui.Handle, style SelectionStyle, animate boo
 	return track
 }
 
-func (t *SelectionTrack) observe(row ui.Handle) {
+func (t *SelectionTrack) observe(row ui.Node) {
 	k := row.Key()
 	if k == 0 || t.observed[k] {
 		return
@@ -146,7 +146,7 @@ func (t *SelectionTrack) requestFrame() {
 }
 
 // Mark records row as the selected one.
-func (t *SelectionTrack) Mark(row ui.Handle) {
+func (t *SelectionTrack) Mark(row ui.Node) {
 	if t == nil {
 		return
 	}
@@ -169,7 +169,7 @@ func (t *SelectionTrack) Hide() {
 }
 
 // HoldMarker brings the marker to row and lengthens it for this frame's press or drag.
-func (t *SelectionTrack) HoldMarker(row ui.Handle) {
+func (t *SelectionTrack) HoldMarker(row ui.Node) {
 	if t != nil {
 		t.observe(row)
 		t.markerHeld, t.marker.marked = true, true
@@ -208,7 +208,7 @@ func (t *selectionHighlight) rect() geom.RectF {
 }
 
 // At reports whether the highlight has reached row.
-func (t *SelectionTrack) At(row ui.Handle) bool {
+func (t *SelectionTrack) At(row ui.Node) bool {
 	if t == nil {
 		return false
 	}
@@ -223,7 +223,7 @@ func (t *SelectionTrack) At(row ui.Handle) bool {
 }
 
 // relative is row's geometry as last laid out, relative to the list.
-func (t *SelectionTrack) relative(row ui.Handle) geom.RectF {
+func (t *SelectionTrack) relative(row ui.Node) geom.RectF {
 	return t.relativeKey(row.Key())
 }
 

@@ -41,7 +41,7 @@ func (el *Element) accessUnits(c *ui.Ctx) {
 		height := max(u.h, 1)
 		ui.Key(c, u.accessKey, func() {
 			ui.Box(c).
-				Float().
+				Absolute().
 				Pos(el.column+u.x, top+u.y).
 				Size(ui.Px(width), ui.Px(height)).
 				PassThrough().

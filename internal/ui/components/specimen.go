@@ -28,7 +28,7 @@ type Specimen struct {
 	Menu     func(m *Menu)
 }
 
-func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handle {
+func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Node {
 	scale := UIFontSize(c)
 	controls := theme.DefaultControls.Scaled(scale)
 	pad := theme.Space08.DIPs(scale)
@@ -37,7 +37,7 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 		ink = semantic.Accent.Foreground
 	}
 
-	var out ui.Handle
+	var out ui.Node
 	ui.Key(c, s.Key, func() {
 		ui.Scope(c, func(c *ui.Ctx) {
 			ringTarget := float32(0)
@@ -48,14 +48,14 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 			if !s.Animate {
 				ringSpec.Instant = true
 			}
-			ring := ui.AnimateFloat(c, ringTarget, ringSpec)
+			ring := ui.AnimateValue(c, ringTarget, ringSpec)
 
 			var states input.AccessStates = input.AccessFocusable
 			if s.Selected {
 				states |= input.AccessChecked | input.AccessSelected
 			}
 
-			renderCard := func(c *ui.Ctx, base ui.Handle) ui.Handle {
+			renderCard := func(c *ui.Ctx, base ui.Node) ui.Node {
 				h := base
 				if h.Key() == 0 {
 					h = control.Button(c, s.Action, control.ButtonOpts{
@@ -93,12 +93,12 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 					Bg(semantic.Surface.Page).
 					Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
 					Interactive(ui.Interactive{
-						Hover: ui.Style{}.
+						Hover: ui.Visual{}.
 							Bg(Blend(semantic.Surface.Page, semantic.Surface.Elevated, 0.5)).
 							Border(ui.Border{Width: 1, Color: semantic.Border.Default}).
 							HoverOut(HoverOutSpring(s.Animate)),
-						Press:  ui.Style{}.Scale(0.988),
-						Focus:  ui.Style{}.Border(ui.Border{Width: 1, Color: semantic.Border.Focused}),
+						Press:  ui.Visual{}.Scale(0.988),
+						Focus:  ui.Visual{}.Border(ui.Border{Width: 1, Color: semantic.Border.Focused}),
 						Spring: HoverInSpring(s.Animate),
 					}).
 					DrawOver(func(cv *ui.Canvas, r geom.RectF) {
@@ -110,7 +110,7 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 				h.Body(func() {
 					ui.Col(c).W(ui.Pct(1)).Gap(theme.Space08.DIPs(scale)).Body(func() {
 						ui.Box(c).W(ui.Pct(1)).Radius(controls.InnerRadius).Clip(ui.ClipRounded).Body(preview)
-						ui.Col(c).W(ui.Pct(1)).Pad(ui.PadTRBL(0, theme.Space04.DIPs(scale), theme.Space02.DIPs(scale), theme.Space04.DIPs(scale))).
+						ui.Col(c).W(ui.Pct(1)).Pad(ui.EdgeTRBL(0, theme.Space04.DIPs(scale), theme.Space02.DIPs(scale), theme.Space04.DIPs(scale))).
 							Gap(theme.Space02.DIPs(scale)).Body(func() {
 							pt := theme.TextDefault.Size(scale)
 							ui.Text(c, s.Title, ui.TextStyle{
@@ -130,12 +130,12 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 
 			if s.Menu != nil {
 				nonFocusable := false
-				AttachContextMenu(c, semantic, s.Title, s.Menu, func(c *ui.Ctx, h ui.Handle) {
+				AttachContextMenu(c, semantic, s.Title, s.Menu, func(c *ui.Ctx, h ui.Node) {
 					out = renderCard(c, h)
 				}, ContextMenuOpts{Focusable: &nonFocusable})
 				return
 			}
-			out = renderCard(c, ui.Handle{})
+			out = renderCard(c, ui.Node{})
 		})
 	})
 	return out

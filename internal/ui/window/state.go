@@ -48,7 +48,7 @@ type AppState struct {
 	// and go through putSession and dropSession.
 	sessionsRev    uint64
 	projected      *projections
-	mainView       *ui.View
+	mainView       *ui.Root
 	mainWindow     *etch.Window
 	mainImageStore page.ImageStore
 	// exporting is the export its window shows, while it is open;
@@ -56,7 +56,7 @@ type AppState struct {
 	// exportFrontMatter whether front matter was last asked for, and
 	// exportPDF whether PDF was.
 	exporting         *exportJob
-	exportUI          *ui.View
+	exportUI          *ui.Root
 	exportWindow      *etch.Window
 	exportDir         string
 	exportFrontMatter bool

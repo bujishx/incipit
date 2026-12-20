@@ -139,7 +139,7 @@ type BrandMark struct{}
 // View renders the mark at width x height in ink, drawn [0..1] using ui.Shader
 // with the AOT-compiled BrandStamp asset, or the vector Paint fallback outside
 // an active texture runtime.
-func (b *BrandMark) View(c *ui.Ctx, width, height float32, ink ui.Color, drawn float32) ui.Handle {
+func (b *BrandMark) View(c *ui.Ctx, width, height float32, ink ui.Color, drawn float32) ui.Node {
 	res := ui.Use[brandResources](c, func(r *brandResources) { r.res = c.Resources() })
 	art, err := brandArtwork()
 	if err != nil || art.w <= 0 || width <= 0 || height <= 0 || drawn <= 0 {

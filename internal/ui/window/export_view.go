@@ -190,7 +190,7 @@ func (a *AppState) exportSummary(job *exportJob) string {
 }
 
 // panel is a bordered surface holding a part of the window.
-func panel(c *ui.Ctx, semantic theme.Theme, m exportMetrics, key string) ui.Handle {
+func panel(c *ui.Ctx, semantic theme.Theme, m exportMetrics, key string) ui.Node {
 	return ui.Col(c).MinW(ui.Px(0)).MinH(ui.Px(0)).Radius(m.radius).
 		Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Bg(semantic.Surface.Page).Clip(ui.ClipRounded)
 }
@@ -247,12 +247,12 @@ func (a *AppState) exportPlace(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 		}
 		m.Separator()
 		m.Item(locales.ChooseFolderEllipsis(), func() { a.chooseExportDir() })
-	}, func(c *ui.Ctx, h ui.Handle, opened bool, toggle func()) {
+	}, func(c *ui.Ctx, h ui.Node, opened bool, toggle func()) {
 		button := h.
 			PreserveFocus().
 			Disabled(job.writing).
 			H(ui.Px(controls.InlineHeight)).
-			Pad(ui.PadTRBL(0, theme.Space06.DIPs(m.scale), 0, theme.Space08.DIPs(m.scale))).
+			Pad(ui.EdgeTRBL(0, theme.Space06.DIPs(m.scale), 0, theme.Space08.DIPs(m.scale))).
 			Radius(m.inner).
 			Align(ui.AlignStart, ui.AlignCenter).
 			Shrink(1).
@@ -266,8 +266,8 @@ func (a *AppState) exportPlace(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 			}
 			button = button.Border(ui.Border{Width: 1.5, Color: ui.Transparent()}).
 				Interactive(ui.Interactive{
-					Hover:  ui.Style{}.Bg(semantic.Element.Hover),
-					Focus:  ui.Style{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
+					Hover:  ui.Visual{}.Bg(semantic.Element.Hover),
+					Focus:  ui.Visual{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
 					Spring: components.HoverInSpring(animate),
 				}).
 				OnClick(func(*ui.InputEvent) { toggle() })
@@ -321,7 +321,7 @@ func (a *AppState) exportRow(c *ui.Ctx, semantic theme.Theme, m exportMetrics, j
 			Label:         f.Name(),
 			PreserveFocus: true,
 		}).W(ui.Pct(1)).H(ui.Px(m.row)).
-			Pad(ui.PadTRBL(0, theme.Space08.DIPs(m.scale), 0, lead)).
+			Pad(ui.EdgeTRBL(0, theme.Space08.DIPs(m.scale), 0, lead)).
 			Gap(theme.Space08.DIPs(m.scale)).
 			Align(ui.AlignStart, ui.AlignCenter).
 			Radius(m.inner)
@@ -329,7 +329,7 @@ func (a *AppState) exportRow(c *ui.Ctx, semantic theme.Theme, m exportMetrics, j
 			row = row.Bg(semantic.Surface.Chosen)
 		} else {
 			row = row.Bg(ui.Transparent()).Interactive(ui.Interactive{
-				Hover:  ui.Style{}.Bg(semantic.Element.Hover),
+				Hover:  ui.Visual{}.Bg(semantic.Element.Hover),
 				Spring: components.HoverInSpring(animate),
 			})
 		}
@@ -467,7 +467,7 @@ func previewText(c *ui.Ctx, semantic theme.Theme, m exportMetrics, plan export.P
 					})
 				}
 				if more > 0 {
-					ui.Row(c).Pad(ui.PadTRBL(4*m.k, 0, 0, gutter+m.inset)).Body(func() {
+					ui.Row(c).Pad(ui.EdgeTRBL(4*m.k, 0, 0, gutter+m.inset)).Body(func() {
 						components.Label(c, locales.ExportMoreLines(more), theme.RowNote, semantic.Text.Muted)
 					})
 				}

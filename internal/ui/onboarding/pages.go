@@ -476,7 +476,7 @@ func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, s
 	pages := s.counted()
 	at := slices.Index(pages, s.at)
 	count := locales.OnboardingStep(fmt.Sprint(at+1), fmt.Sprint(len(pages)))
-	grow := func(key string, el ui.Handle) ui.Handle {
+	grow := func(key string, el ui.Node) ui.Node {
 		if shown < 1 {
 			el.Scale(0.86 + 0.14*shown)
 		}

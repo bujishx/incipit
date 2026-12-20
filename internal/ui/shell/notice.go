@@ -156,7 +156,7 @@ func (s *State) noticeView(c *ui.Ctx, semantic theme.Theme, r stageRect, w, gap,
 		text = locales.Selected(objectsCount(len(s.pickedOf("group:")), len(s.pickedOf("sheet:")), locales.GroupsCount, locales.SheetsCount))
 	}
 	shown := boolFloat(text != "")
-	row := ui.Row(c).Float().Pos(r.X+r.W+gap, 0).H(ui.Px(r.H)).TranslateY(r.Y).
+	row := ui.Row(c).Absolute().Pos(r.X+r.W+gap, 0).H(ui.Px(r.H)).TranslateY(r.Y).
 		MaxW(ui.Px(max(0, w-(r.X+r.W+gap)-gap))).Align(ui.AlignStart, ui.AlignCenter).Gap(6 * k)
 	shown = followHandle(c, row, "shown", shown, components.MotionQuick, animate)
 	s.field.told = shown
@@ -185,7 +185,7 @@ func (s *State) noticeView(c *ui.Ctx, semantic theme.Theme, r stageRect, w, gap,
 			OnClick(func(*ui.InputEvent) { s.undoNotice() }).
 			Bg(semantic.GhostElement.Background).
 			Interactive(ui.Interactive{
-				Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+				Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
 				Spring: components.HoverInSpring(animate),
 			})
 		btn.Body(func() {

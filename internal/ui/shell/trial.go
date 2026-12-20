@@ -51,7 +51,7 @@ func NewTrial(made time.Time) *Trial {
 
 // View draws the card width across at settings' type size, and returns
 // it.
-func (t *Trial) View(c *ui.Ctx, semantic theme.Theme, settings theme.Settings, width float32, animate bool) ui.Handle {
+func (t *Trial) View(c *ui.Ctx, semantic theme.Theme, settings theme.Settings, width float32, animate bool) ui.Node {
 	s := t.s
 	s.Settings = settings
 	// The field's measures, its column the card's width and its rows as

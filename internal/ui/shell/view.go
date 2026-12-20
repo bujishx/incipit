@@ -115,7 +115,7 @@ func (s *State) View(c *ui.Ctx) {
 					}
 					fieldAnimate := animate && !s.field.hidden && !resized && settled
 					fieldLook := stageLook{Scale: 1, Shown: 1}
-					fieldStage := ui.Box(c).Float().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).PassThrough()
+					fieldStage := ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).PassThrough()
 					if s.OnDesk() || flying {
 						fieldStage = fieldStage.PassThroughSubtree()
 					}
@@ -138,7 +138,7 @@ func (s *State) View(c *ui.Ctx) {
 						// The field darkens behind the desk coming up: a veil over it,
 						// so the field is not painted anew each frame of the way.
 						ui.Key(c, "veil", func() {
-							veil := ui.Box(c).Float().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).PassThrough().
+							veil := ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).PassThrough().
 								Bg(semantic.Surface.Background)
 							if flying {
 								veil.Bind().Opacity(ui.Lerp(c, 0, aside.Dim, viewClamped))

@@ -31,7 +31,7 @@ func (s *State) choiceView(c *ui.Ctx, semantic theme.Theme, o choiceOption) {
 	ui.Key(c, o.key, func() {
 		ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Body(func() {
 			ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).Gap(inner).
-				Pad(ui.PadTRBL(0, pad-inner, 0, pad-inner)).Body(func() {
+				Pad(ui.EdgeTRBL(0, pad-inner, 0, pad-inner)).Body(func() {
 				states := input.AccessFocusable
 				if o.chosen {
 					states |= input.AccessChecked
@@ -79,11 +79,11 @@ func (s *State) choiceView(c *ui.Ctx, semantic theme.Theme, o choiceOption) {
 						}
 					})
 				inter := ui.Interactive{
-					Focus:  ui.Style{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
+					Focus:  ui.Visual{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
 					Spring: components.HoverInSpring(animate),
 				}
 				if !o.chosen {
-					inter.Hover = ui.Style{}.Bg(semantic.GhostElement.Hover)
+					inter.Hover = ui.Visual{}.Bg(semantic.GhostElement.Hover)
 				}
 				option = option.Interactive(inter)
 				option.Body(func() {

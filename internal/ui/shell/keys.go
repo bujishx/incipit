@@ -59,7 +59,7 @@ func (s *State) syncCardRowPlaces(card *cardPlace) {
 
 // rowPlace keeps where the row id, drawn as el in the card being drawn,
 // stands in the field, as it was last laid out.
-func (s *State) rowPlace(c *ui.Ctx, el ui.Handle, id string) {
+func (s *State) rowPlace(c *ui.Ctx, el ui.Node, id string) {
 	if id == "" {
 		return
 	}

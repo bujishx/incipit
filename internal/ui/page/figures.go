@@ -531,7 +531,7 @@ type dropLine struct {
 }
 
 // takeDrops makes the page take pictures dragged onto it.
-func (el *Element) takeDrops(box ui.Handle) {
+func (el *Element) takeDrops(box ui.Node) {
 	if el.Editor.Keep == nil {
 		return
 	}

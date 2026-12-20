@@ -86,9 +86,9 @@ func TestTransitionFrameNowUnifiedAcrossViewsAndReopen(t *testing.T) {
 	// (macOS close-and-reopen resets the new ui.View's c.Now() to 0).
 	var v1Got Theme
 	var v1Moving bool
-	tv1, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv1, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		v1Got, v1Moving = colors.At(starfield, colors.FrameNow(c))
-	}, uitest.TestViewOptions{Width: 100, Height: 100, Scale: 1, Backend: "noop"})
+	}, uitest.TestRootOpts{Width: 100, Height: 100, Scale: 1, Backend: "noop"})
 	if err != nil {
 		t.Fatalf("NewTestView(v1): %v", err)
 	}
@@ -104,20 +104,20 @@ func TestTransitionFrameNowUnifiedAcrossViewsAndReopen(t *testing.T) {
 	var nilNow time.Time
 	rev2 := ui.NewState(uint64(0))
 	rev3 := ui.NewState(uint64(0))
-	tv2, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv2, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = rev2.Get(c)
 		nilNow = (*Transition)(nil).FrameNow(c)
 		v2Got, v2Moving = colors.At(daybreak, colors.FrameNow(c))
-	}, uitest.TestViewOptions{Width: 100, Height: 100, Scale: 1, Backend: "noop"})
+	}, uitest.TestRootOpts{Width: 100, Height: 100, Scale: 1, Backend: "noop"})
 	if err != nil {
 		t.Fatalf("NewTestView(v2): %v", err)
 	}
 	defer tv2.Close()
 
-	tv3, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv3, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = rev3.Get(c)
 		v3Got, v3Moving = colors.At(daybreak, colors.FrameNow(c))
-	}, uitest.TestViewOptions{Width: 100, Height: 100, Scale: 1, Backend: "noop"})
+	}, uitest.TestRootOpts{Width: 100, Height: 100, Scale: 1, Backend: "noop"})
 	if err != nil {
 		t.Fatalf("NewTestView(v3): %v", err)
 	}

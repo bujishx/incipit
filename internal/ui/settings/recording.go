@@ -116,7 +116,7 @@ func (s *State) recorder(c *ui.Ctx, semantic theme.Theme, host string, start flo
 		inset := theme.Space16.DIPs(scale)
 		line := s.shortcutCapture(shown.Command, open, shown.Conflict)
 		ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).
-			Pad(ui.PadTRBL(0, inset, theme.Space12.DIPs(scale), start)).Body(func() {
+			Pad(ui.EdgeTRBL(0, inset, theme.Space12.DIPs(scale), start)).Body(func() {
 			s.captureLine(c, semantic, line)
 		})
 	})

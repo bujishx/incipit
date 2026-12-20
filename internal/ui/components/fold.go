@@ -63,8 +63,8 @@ func (f Fold) View(c *ui.Ctx, content func()) float32 {
 			heightTarget = 0
 		}
 
-		alpha = ui.AnimateFloat(c, alphaTarget, alphaSpec)
-		height := ui.AnimateFloat(c, heightTarget, heightSpec)
+		alpha = ui.AnimateValue(c, alphaTarget, alphaSpec)
+		height := ui.AnimateValue(c, heightTarget, heightSpec)
 
 		if !f.Open && alpha <= 0.001 && height <= 0.25 && measured {
 			ui.Col(c).W(ui.Pct(1)).H(ui.Px(0)).Clip(ui.ClipRect)

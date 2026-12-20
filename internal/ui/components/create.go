@@ -32,7 +32,7 @@ type createAreaState struct {
 	ref     ui.Ref
 }
 
-func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	scale := UIFontSize(c)
 	metrics := theme.DefaultControls.Scaled(scale)
 	icon := a.Icon
@@ -44,7 +44,7 @@ func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 		reveal, labelReveal = a.Reveal, a.LabelReveal
 	}
 
-	var area ui.Handle
+	var area ui.Node
 	ui.Key(c, a.Key, func() {
 		st := ui.Use[createAreaState](c)
 		lit := st.hovered.Get(c) || st.ref.IsFocusVisible(c)
@@ -56,7 +56,7 @@ func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 		if !a.Animate {
 			hoverSpec.Instant = true
 		}
-		hover := ui.AnimateFloat(c, hoverTarget, hoverSpec)
+		hover := ui.AnimateValue(c, hoverTarget, hoverSpec)
 		pressSpec := Glide(MotionQuick)
 		if !a.Animate {
 			pressSpec.Instant = true
@@ -79,7 +79,7 @@ func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			Radius(metrics.Radius).
 			Bg(fill).
 			Interactive(ui.Interactive{
-				Press:  ui.Style{}.Scale(0.98),
+				Press:  ui.Visual{}.Scale(0.98),
 				Spring: pressSpec,
 			}).
 			OnHover(func(entered bool) { st.hovered.Set(entered) }).

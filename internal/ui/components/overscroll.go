@@ -136,13 +136,13 @@ func (s OverscrollStyle) profile() motion.Profile {
 
 // BindOverscroll gives a container its edge physics on pointer scroll events.
 func BindOverscroll(
-	scroll ui.Handle,
+	scroll ui.Node,
 	state *motion.ScrollState,
 	over *motion.Overscroll,
 	axis motion.Axis,
 	style OverscrollStyle,
 	viewport, uiFontSize float32,
-) ui.Handle {
+) ui.Node {
 	return scroll.Input(ui.Input{
 		OnScroll: func(ev *ui.InputEvent) {
 			raw := *ev

@@ -337,13 +337,13 @@ func TestActiveFilterRibbonDoesNotOverlapSuggestionRibbons(t *testing.T) {
 	state.ShowField()
 
 	rev := ui.NewState[uint64](0)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = rev.Get(c)
 		semantic := state.Settings.Semantic()
 		theme.Provide(c, state.Settings, semantic, func() {
 			state.View(c)
 		})
-	}, uitest.TestViewOptions{Width: 1260, Height: 850, Scale: 1.25, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 1260, Height: 850, Scale: 1.25, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -431,7 +431,7 @@ func TestNonConditionRibbonExitsSmoothlyInsteadOfPopping(t *testing.T) {
 	t.Parallel()
 	state, _, tester := onField(t, 1260, 850)
 	hasTagInTree := func() bool {
-		for _, info := range tester.tv.View().Dev().TreeSnapshot() {
+		for _, info := range tester.tv.Root().Dev().TreeSnapshot() {
 			if info.Text == "Tag" {
 				return true
 			}

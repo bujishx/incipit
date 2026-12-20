@@ -16,7 +16,7 @@ require (
 )
 
 require (
-	ekesti.dev/etch v0.0.0-20261220093949-de57efc413bc // indirect
+	ekesti.dev/etch v0.0.0-20261220102816-3af5592e8ccd // indirect
 	github.com/RoaringBitmap/roaring/v2 v2.14.5 // indirect
 	github.com/bits-and-blooms/bitset v1.24.2 // indirect
 	github.com/blevesearch/bleve_index_api v1.4.1 // indirect

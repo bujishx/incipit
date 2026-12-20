@@ -781,9 +781,9 @@ func TestOnScrollDoesNotRebuildWhenOnlyOffsetChanges(t *testing.T) {
 		Y:         110,
 		DY:        40,
 		Precise:   true,
-		Timestamp: tt.TestView.View().Now(),
+		Timestamp: tt.TestRoot.Root().Now(),
 	})
-	tt.TestView.StepFrame(16 * time.Millisecond)
+	tt.TestRoot.StepFrame(16 * time.Millisecond)
 	if el.builds != buildsBefore {
 		t.Fatalf("OnScroll triggered full element rebuild: builds %d -> %d", buildsBefore, el.builds)
 	}

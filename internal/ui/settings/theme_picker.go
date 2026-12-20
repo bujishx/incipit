@@ -182,7 +182,7 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 		Control: func() {
 			ui.Key(c, slotKey, func() {
 				overlay.Popover(c, &slot.openSt,
-					func(c *ui.Ctx, trigH ui.Handle, opened bool) {
+					func(c *ui.Ctx, trigH ui.Node, opened bool) {
 						if opened && !slot.wasOpen {
 							s.themePicker = themePickerState{open: true, dark: dark}
 						} else if !opened && slot.wasOpen && s.themePicker.dark == dark {
@@ -229,7 +229,7 @@ func (s *State) customThemesRow(c *ui.Ctx, semantic theme.Theme, scale float32, 
 		Description: locales.CustomThemesDescription(),
 		Footer: func() {
 			ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).
-				Pad(ui.PadTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
+				Pad(ui.EdgeTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
 				Gap(theme.Space08.DIPs(scale)).Body(func() {
 				ui.Wrap(c).W(ui.Pct(1)).MinW(ui.Px(0)).
 					Gap(theme.Space08.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
@@ -504,13 +504,13 @@ func (s *State) themePickerOption(
 				row = row.Bg(semantic.GhostElement.Hover)
 			default:
 				row = row.Interactive(ui.Interactive{
-					Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+					Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
 					Spring: components.HoverInSpring(animate),
 				})
 			}
 			if highlighted && s.themePicker.revealActive {
 				s.themePicker.revealActive = false
-				rowRef.ScrollIntoView(ui.ScrollIntoOpts{Margin: ui.PadAll(4)})
+				rowRef.ScrollIntoView(ui.ScrollIntoOpts{Margin: ui.EdgeAll(4)})
 			}
 
 			row.Body(func() {

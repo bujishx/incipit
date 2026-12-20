@@ -49,8 +49,8 @@ func clearOfControls(c *ui.Ctx, b geom.RectF) (lead, trail float32) {
 // info shows of the column, if anything, and at its end what closes it.
 func (s *State) columnHead(c *ui.Ctx, semantic theme.Theme, key string, lead, trail, shown float32,
 	info func(), close chromeButton, menu func(*components.Menu), animate bool) {
-	renderBand := func(c *ui.Ctx, band ui.Handle) {
-		band.Float().InsetTop(0).InsetLeft(0).InsetRight(0).H(ui.Px(titleLine(c))).
+	renderBand := func(c *ui.Ctx, band ui.Node) {
+		band.Absolute().InsetTop(0).InsetLeft(0).InsetRight(0).H(ui.Px(titleLine(c))).
 			DragWindow().
 			Body(func() {
 				if shown <= 0.001 {

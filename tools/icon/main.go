@@ -133,10 +133,10 @@ func run(src, dst string, full bool) error {
 	x := at + side/2 - aw/2 + layer.Position.Translation[0]*k
 	y := at + side/2 - ah/2 + layer.Position.Translation[1]*k
 
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		ui.Box(c).Fill().Body(func() {
-			ui.Box(c).Float().Pos(at, at).Size(ui.Px(side), ui.Px(side)).Radius(r).Bg(ground)
-			ui.Box(c).Float().Pos(x, y).Size(ui.Px(aw), ui.Px(ah)).Body(func() {
+			ui.Box(c).Absolute().Pos(at, at).Size(ui.Px(side), ui.Px(side)).Radius(r).Bg(ground)
+			ui.Box(c).Absolute().Pos(x, y).Size(ui.Px(aw), ui.Px(ah)).Body(func() {
 				ui.SVG(c, parsed, ui.SVGOpts{
 					Width:        aw,
 					Height:       ah,
@@ -145,7 +145,7 @@ func run(src, dst string, full bool) error {
 				})
 			})
 		})
-	}, uitest.TestViewOptions{
+	}, uitest.TestRootOpts{
 		Width:   canvas,
 		Height:  canvas,
 		Scale:   1,

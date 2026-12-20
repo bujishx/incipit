@@ -383,7 +383,7 @@ func (s *State) View(c *ui.Ctx) {
 			m := newMetrics(c)
 			root := ui.Box(c).Fill().Clip(ui.ClipRect).
 				Bg(semantic.Surface.Background).DragWindow().
-				FocusNode(ui.FocusNode{CaptureShortcuts: true}).
+				Focus(ui.FocusNode{CaptureShortcuts: true}).
 				OnKeyDown(func(ev *ui.InputEvent) {
 					if ev == nil || c.FocusTakesText() || s.finishing {
 						return
@@ -471,7 +471,7 @@ func (s *State) entering(now time.Time, order int, animate bool) float32 {
 
 // enter has el come in at order: rising and clearing as it arrives, from
 // the side the page turned from.
-func (s *State) enter(c *ui.Ctx, el ui.Handle, order int, animate bool) ui.Handle {
+func (s *State) enter(c *ui.Ctx, el ui.Node, order int, animate bool) ui.Node {
 	k := s.entering(time.Unix(0, 0).Add(c.Now()), order, animate)
 	if k < 1 {
 		s.needAnim = true

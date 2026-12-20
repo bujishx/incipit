@@ -33,7 +33,7 @@ type textFieldSlot struct {
 	lastSynced   string
 }
 
-func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	scale := UIFontSize(c)
 	metrics := theme.DefaultControls.Scaled(scale)
 	height, ts, iconSize := metrics.Height, theme.TextSmall, 16*scale/theme.DefaultUIFontSize
@@ -41,7 +41,7 @@ func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 		height, ts, iconSize = metrics.Row, theme.TextDefault, metrics.Icon
 	}
 
-	var field ui.Handle
+	var field ui.Node
 	ui.Key(c, f.Key, func() {
 		slot := ui.Use[textFieldSlot](c, func(s *textFieldSlot) {
 			initVal := ""
@@ -69,7 +69,7 @@ func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			W(ui.Pct(1)).
 			H(ui.Px(height)).
 			MinW(ui.Px(0)).
-			Pad(ui.PadTRBL(0, theme.Space04.DIPs(scale), 0, theme.Space08.DIPs(scale))).
+			Pad(ui.EdgeTRBL(0, theme.Space04.DIPs(scale), 0, theme.Space08.DIPs(scale))).
 			Align(ui.AlignStart, ui.AlignCenter).
 			Gap(theme.Space06.DIPs(scale)).
 			Radius(metrics.Radius).

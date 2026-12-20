@@ -105,13 +105,13 @@ func incipitMenuOpts(semantic theme.Theme, scale float32, label string, transiti
 		FlyoutRadius:     controls.PanelRadius,
 		FlyoutFadeIn:     true,
 		FlyoutSubmenuPad: inset + Rim,
-		RenderContainer: func(c *ui.Ctx, h ui.Handle, st overlay.OverlayState) {
+		RenderContainer: func(c *ui.Ctx, h ui.Node, st overlay.OverlayState) {
 			renderIncipitMenuContainer(c, h, st, semantic, scale)
 		},
 	}
 }
 
-func renderIncipitMenuContainer(c *ui.Ctx, h ui.Handle, st overlay.OverlayState, semantic theme.Theme, scale float32) {
+func renderIncipitMenuContainer(c *ui.Ctx, h ui.Node, st overlay.OverlayState, semantic theme.Theme, scale float32) {
 	k := scale / theme.DefaultUIFontSize
 	controls := theme.DefaultControls.Scaled(scale)
 	inset := theme.Space04.DIPs(scale) + 1
@@ -133,7 +133,7 @@ func renderIncipitMenuContainer(c *ui.Ctx, h ui.Handle, st overlay.OverlayState,
 	}
 }
 
-func renderIncipitMenuItem(c *ui.Ctx, h ui.Handle, it overlay.MenuItem, st overlay.MenuRenderItemState, semantic theme.Theme, scale float32, onClose func()) {
+func renderIncipitMenuItem(c *ui.Ctx, h ui.Node, it overlay.MenuItem, st overlay.MenuRenderItemState, semantic theme.Theme, scale float32, onClose func()) {
 	k := scale / theme.DefaultUIFontSize
 	controls := theme.DefaultControls.Scaled(scale)
 	inset := theme.Space04.DIPs(scale) + 1
@@ -174,9 +174,9 @@ func renderIncipitMenuItem(c *ui.Ctx, h ui.Handle, it overlay.MenuItem, st overl
 		}
 		padY := 6*k - paletteRingOut
 		padEnd := across - paletteRingOut
-		padEdge := ui.PadTRBL(padY, padEnd, padY, lead)
+		padEdge := ui.EdgeTRBL(padY, padEnd, padY, lead)
 		if rtl {
-			padEdge = ui.PadTRBL(padY, lead, padY, padEnd)
+			padEdge = ui.EdgeTRBL(padY, lead, padY, padEnd)
 		}
 		h.Pad(padEdge).
 			Align(ui.AlignStart, ui.AlignCenter).

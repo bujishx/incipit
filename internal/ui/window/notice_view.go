@@ -32,7 +32,7 @@ func (n *NoticeCenter) View(c *ui.Ctx, semantic theme.Theme, animate bool, botto
 		PassThrough().
 		Portal(ui.PortalOpts{ZOrder: 150}).
 		Align(ui.AlignEnd, ui.AlignEnd).
-		Pad(ui.PadTRBL(margin, margin, bottom+margin, margin)).
+		Pad(ui.EdgeTRBL(margin, margin, bottom+margin, margin)).
 		Body(func() {
 			ui.Scope(c, func(c *ui.Ctx) {
 				n.stateRev().Get(c)
@@ -58,7 +58,7 @@ func (n *NoticeCenter) View(c *ui.Ctx, semantic theme.Theme, animate bool, botto
 							entry := entry
 							ui.Key(c, fmt.Sprintf("notice-%s-%d", entry.id, entry.seq), func() {
 								if !animate {
-									noticeToastCard(c, n, entry, semantic, scale, animate, false, ui.Float{})
+									noticeToastCard(c, n, entry, semantic, scale, animate, false, ui.Channel{})
 									return
 								}
 								ui.Presence(c, !entry.exiting, noticeTransition(animate), func(c *ui.Ctx, ps ui.PresenceState) {
@@ -152,7 +152,7 @@ func noticeToastCard(
 	scale float32,
 	animate bool,
 	entering bool,
-	progress ui.Float,
+	progress ui.Channel,
 ) {
 	k := scale / theme.DefaultUIFontSize
 	shown := entry.notice
@@ -165,7 +165,7 @@ func noticeToastCard(
 		MaxW(ui.Pct(1)).
 		Align(ui.AlignStart, ui.AlignStart).
 		Gap(theme.Space08.DIPs(scale)).
-		Pad(ui.PadTRBL(theme.Space12.DIPs(scale), theme.Space08.DIPs(scale), theme.Space12.DIPs(scale), theme.Space12.DIPs(scale))).
+		Pad(ui.EdgeTRBL(theme.Space12.DIPs(scale), theme.Space08.DIPs(scale), theme.Space12.DIPs(scale), theme.Space12.DIPs(scale))).
 		Access(ui.Access{Role: input.RoleAlert, Label: shown.Title})
 	if animate {
 		root = root.Animate(ui.Anim{Key: windowFLIPKey(fmt.Sprintf("notice-%s-%d", entry.id, entry.seq)), Layout: true, Spring: toastSpring})
@@ -191,7 +191,7 @@ func noticeToastCard(
 			if shown.Action == "" {
 				return
 			}
-			ui.Row(c).Pad(ui.PadTRBL(theme.Space06.DIPs(scale), 0, 0, 0)).Body(func() {
+			ui.Row(c).Pad(ui.EdgeTRBL(theme.Space06.DIPs(scale), 0, 0, 0)).Body(func() {
 				components.Button{
 					Key:     "action",
 					Label:   shown.Action,

@@ -261,7 +261,7 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 	tr := ui.PresenceSpec{
 		Enter: ui.SpringSpec{Instant: true},
 		Exit:  ui.SpringSpec{Instant: true},
-		From:  ui.Style{}.Opacity(0).TranslateY(rise),
+		From:  ui.Visual{}.Opacity(0).TranslateY(rise),
 	}
 	if animate {
 		glide := components.Glide(components.MotionNormal)
@@ -290,10 +290,10 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 		if !animate {
 			sp.Instant = true
 		}
-		animHeight := ui.AnimateFloat(c, height, sp)
-		chosenTop := ui.AnimateFloat(c, pad+float32(tp.chosen)*row, sp)
+		animHeight := ui.AnimateValue(c, height, sp)
+		chosenTop := ui.AnimateValue(c, pad+float32(tp.chosen)*row, sp)
 		left := max(0, min(r.X-border-pad-inset-chipPad, el.viewport.W-width))
-		panel := ui.Col(c).Float().
+		panel := ui.Col(c).Absolute().
 			W(ui.Px(width)).H(ui.Px(animHeight)).PadAll(pad).Clip(ui.ClipRect).
 			Access(ui.Access{Role: input.RoleList, Label: locales.Tags()})
 		if tp.above {
@@ -321,7 +321,7 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 			})
 		panel.Body(func() {
 			// The chosen row's fill, under the rows, sliding as the choice moves.
-			ui.Box(c).Float().
+			ui.Box(c).Absolute().
 				InsetLeft(pad).InsetRight(pad).InsetTop(chosenTop).H(ui.Px(row)).
 				Radius(metrics.PanelRadius - pad).Bg(semantic.GhostElement.Hover).ZOrder(-1)
 			slide := components.Settle(components.MotionNormal).ForDIP()

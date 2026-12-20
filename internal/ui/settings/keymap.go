@@ -137,7 +137,7 @@ func (s *State) changedKeys(c *ui.Ctx, semantic theme.Theme) {
 	inset := theme.Space16.DIPs(scale)
 	changed := s.customized()
 	ui.Wrap(c).W(ui.Pct(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space08.DIPs(scale)).
-		Pad(ui.PadTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).Body(func() {
+		Pad(ui.EdgeTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).Body(func() {
 		components.Label(c, locales.ResetKeysDescription(), theme.TextSmall, semantic.Text.Muted).
 			W(ui.Flex(1)).MinW(ui.Px(180 * scale / theme.DefaultUIFontSize)).MaxW(ui.Pct(1))
 		components.Button{
@@ -203,7 +203,7 @@ func (s *State) shortcutRow(
 			ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).
 				MinH(ui.Px(theme.DefaultControls.Scaled(scale).Row + theme.Space08.DIPs(scale))).
 				Gap(theme.Space12.DIPs(scale)).
-				Pad(ui.PadTRBL(theme.Space08.DIPs(scale), inset, theme.Space08.DIPs(scale), start)).
+				Pad(ui.EdgeTRBL(theme.Space08.DIPs(scale), inset, theme.Space08.DIPs(scale), start)).
 				Body(func() {
 					ui.Row(c).W(ui.Flex(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).
 						Gap(theme.Space08.DIPs(scale)).Body(func() {
@@ -319,7 +319,7 @@ func (s *State) shortcutKeys(c *ui.Ctx, semantic theme.Theme, shortcut appsettin
 		Radius(metrics.Radius).
 		Border(ui.Border{Width: 1, Color: semantic.Border.Focused.ScaleAlpha(ring)}).
 		Interactive(ui.Interactive{
-			Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+			Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
 			Spring: components.HoverInSpring(animate),
 		}).
 		OnFocus(func(bool) { s.Bump() }).
@@ -414,7 +414,7 @@ func (s *State) policyBadge(c *ui.Ctx, semantic theme.Theme, shortcut appsetting
 		Focusable().Cursor(input.CursorPointer).
 		Bg(semantic.Surface.Inset).
 		Interactive(ui.Interactive{
-			Hover:  ui.Style{}.Bg(components.Blend(semantic.Surface.Inset, semantic.Accent.Hint, 1)),
+			Hover:  ui.Visual{}.Bg(components.Blend(semantic.Surface.Inset, semantic.Accent.Hint, 1)),
 			Spring: components.HoverInSpring(animate),
 		}).
 		OnClick(func(*ui.InputEvent) { activate() }).

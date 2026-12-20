@@ -26,7 +26,7 @@ const horizonSide = 140
 func (s *State) horizonView(c *ui.Ctx, semantic theme.Theme, r stageRect, restW float32, rl ribbonLayout, w, k float32, animate bool) {
 	gap := 12 * k
 	// Pressed, Incipit's name goes home, as the field lane's Home does.
-	mark := ui.Row(c).Float().InsetTop(0).InsetRight(w - r.X + gap).H(ui.Px(r.H)).
+	mark := ui.Row(c).Absolute().InsetTop(0).InsetRight(w - r.X + gap).H(ui.Px(r.H)).
 		TranslateY(r.Y).
 		Align(ui.AlignStart, ui.AlignCenter).PreserveFocus().Cursor(input.CursorPointer).
 		Access(ui.Access{
@@ -44,7 +44,7 @@ func (s *State) horizonView(c *ui.Ctx, semantic theme.Theme, r stageRect, restW 
 	s.horizonStats(c, semantic, r, (w-restW)/2-2*gap, gap, animate)
 	// Carry the pill's vertical offset on an unclipped parent so each
 	// ribbon's Scale transition never scales the horizon translation.
-	ui.Box(c).Float().Pos(0, 0).TranslateY(r.Y).Body(func() {
+	ui.Box(c).Absolute().Pos(0, 0).TranslateY(r.Y).Body(func() {
 		s.drawRibbons(c, semantic, rl.places, k, animate)
 	})
 	s.pillView(c, semantic, r, acts, k, animate)
@@ -93,7 +93,7 @@ func (s *State) horizonStats(c *ui.Ctx, semantic theme.Theme, r stageRect, room,
 		needed += 4*spaceW + sepW + measure(locales.ClearWord(), "")
 	}
 	lift := components.UIOpticalLift(c, s.Settings.UIFontSize)
-	row := ui.Row(c).Float().
+	row := ui.Row(c).Absolute().
 		InsetLeft(r.X + r.W + gap).H(ui.Px(r.H)).
 		Pad(ui.Edge{Bottom: 2 * lift}).
 		Align(ui.AlignStart, ui.AlignCenter).
@@ -176,7 +176,7 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 	if s.actionsAtEnd(acts) {
 		rightPad = 0
 	}
-	pill := ui.Row(c).Float().Pos(r.X, 0).Size(ui.Px(r.W), ui.Px(r.H)).
+	pill := ui.Row(c).Absolute().Pos(r.X, 0).Size(ui.Px(r.W), ui.Px(r.H)).
 		TranslateY(r.Y).
 		Radius(r.H/2).Bg(semantic.Surface.Page).
 		Pad(ui.Edge{Left: r.H * 0.4, Right: rightPad}).Gap(pillGap * k).Align(ui.AlignStart, ui.AlignCenter).
@@ -236,7 +236,7 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 				ui.Box(c).W(ui.Pct(1)).MinW(ui.Px(0)).H(ui.Px(lineH)).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect).Body(func() {
 					for i, sr := range st.SelectionRects {
 						ui.Key(c, i, func() {
-							ui.Box(c).Float().Pos(float32(sr.X), float32(sr.Y)).Size(ui.Px(float32(sr.W)), ui.Px(float32(sr.H))).
+							ui.Box(c).Absolute().Pos(float32(sr.X), float32(sr.Y)).Size(ui.Px(float32(sr.W)), ui.Px(float32(sr.H))).
 								Bg(semantic.Accent.Muted).PassThrough()
 						})
 					}
@@ -264,7 +264,7 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 						ui.Key(c, "marked", func() {
 							for i, mr := range st.MarkedRects {
 								ui.Key(c, i, func() {
-									ui.Box(c).Float().
+									ui.Box(c).Absolute().
 										Pos(float32(mr.X), float32(mr.Y+max(mr.H-1.5, 0))).
 										Size(ui.Px(float32(mr.W)), ui.Px(1.5)).
 										Bg(semantic.Accent.Foreground.ScaleAlpha(0.85)).PassThrough()
@@ -274,7 +274,7 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 					}
 					if st.Focused && st.CaretRect.H > 0 {
 						ui.Key(c, "caret", func() {
-							ui.Box(c).Float().
+							ui.Box(c).Absolute().
 								Pos(float32(st.CaretRect.X), float32(st.CaretRect.Y)).
 								Size(ui.Px(max(1.5, float32(st.CaretRect.W))), ui.Px(float32(st.CaretRect.H))).
 								Bg(semantic.Accent.Foreground).PassThrough()

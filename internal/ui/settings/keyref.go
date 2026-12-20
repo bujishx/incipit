@@ -59,7 +59,7 @@ func (s *State) phrase(
 	raw string,
 	size theme.TextSize,
 	color ui.Color,
-) ui.Handle {
+) ui.Node {
 	if !strings.ContainsRune(raw, '{') {
 		return components.Label(c, raw, size, color)
 	}

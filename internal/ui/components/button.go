@@ -12,7 +12,7 @@ import (
 	"ekesti.dev/etch/ui"
 )
 
-var toolbarScopeKey = ui.NewContext[*nav.ToolbarScope](nil)
+var toolbarScopeKey = ui.NewEnvKey[*nav.ToolbarScope](nil)
 
 const DisabledOpacity = float32(0.4)
 
@@ -64,7 +64,7 @@ type ButtonKey struct {
 	Cap  string
 }
 
-func (b Button) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (b Button) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	ink := buttonTextColor(semantic, b.Style, b.Selected)
 	scale := UIFontSize(c)
 	el := buttonElement(c, semantic, buttonOptions{
@@ -96,7 +96,7 @@ func (b Button) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	return el
 }
 
-func (b Button) labelView(c *ui.Ctx, ink ui.Color) ui.Handle {
+func (b Button) labelView(c *ui.Ctx, ink ui.Color) ui.Node {
 	if !b.Animate {
 		return CenteredLabel(c, b.Label, theme.TextSmall, ink)
 	}
@@ -106,7 +106,7 @@ func (b Button) labelView(c *ui.Ctx, ink ui.Color) ui.Handle {
 		*prev = b.Label
 		*fadeLabel = b.Label
 	}
-	var out ui.Handle
+	var out ui.Node
 	ui.Key(c, "label:"+b.Label, func() {
 		lbl := CenteredLabel(c, b.Label, theme.TextSmall, ink).Shrink(0)
 		if *fadeLabel == b.Label {
@@ -147,11 +147,11 @@ type IconButton struct {
 	Action        func()
 }
 
-func (b IconButton) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
-	return iconButtonView(c, semantic, b, ui.Handle{}, false)
+func (b IconButton) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
+	return iconButtonView(c, semantic, b, ui.Node{}, false)
 }
 
-func iconButtonView(c *ui.Ctx, semantic theme.Theme, b IconButton, into ui.Handle, hasInto bool) ui.Handle {
+func iconButtonView(c *ui.Ctx, semantic theme.Theme, b IconButton, into ui.Node, hasInto bool) ui.Node {
 	scale := UIFontSize(c)
 	size := b.Size
 	if size == 0 {
@@ -198,7 +198,7 @@ func iconButtonView(c *ui.Ctx, semantic theme.Theme, b IconButton, into ui.Handl
 }
 
 type buttonOptions struct {
-	handle        ui.Handle
+	handle        ui.Node
 	hasHandle     bool
 	key           string
 	label         string
@@ -233,7 +233,7 @@ func buttonElement(
 	c *ui.Ctx,
 	semantic theme.Theme,
 	options buttonOptions,
-) ui.Handle {
+) ui.Node {
 	if options.style == 0 {
 		options.style = FilledButton
 	}
@@ -253,7 +253,7 @@ func buttonElement(
 		pressBg = Blend(hover, semantic.Text.Muted, 0.35)
 	}
 
-	var btn ui.Handle
+	var btn ui.Node
 	build := func() {
 		btnW := ui.Use[float32](c)
 
@@ -289,9 +289,9 @@ func buttonElement(
 		if !options.disabled {
 			sinkScale := float32(1) - min(0.012, rowSink/max(*btnW, 1))
 			btn = btn.Interactive(ui.Interactive{
-				Hover:  ui.Style{}.Bg(hover).HoverOut(HoverOutSpring(options.animate)),
-				Press:  ui.Style{}.Bg(pressBg).Scale(sinkScale),
-				Focus:  ui.Style{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
+				Hover:  ui.Visual{}.Bg(hover).HoverOut(HoverOutSpring(options.animate)),
+				Press:  ui.Visual{}.Bg(pressBg).Scale(sinkScale),
+				Focus:  ui.Visual{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
 				Spring: HoverInSpring(options.animate),
 			})
 		} else {

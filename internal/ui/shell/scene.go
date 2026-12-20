@@ -100,7 +100,7 @@ func (s *State) ToggleField() {
 
 // viewSpring returns the L1 GPU-driven transition progress [0..1] from Field (0)
 // to Desk (1), its current snapshot value, and whether it has settled at target.
-func (s *State) viewSpring(c *ui.Ctx, root ui.Handle, w float32, animate bool) (ui.Float, float32, bool) {
+func (s *State) viewSpring(c *ui.Ctx, root ui.Node, w float32, animate bool) (ui.Channel, float32, bool) {
 	target := float32(0)
 	if s.OnDesk() {
 		target = 1
@@ -112,7 +112,7 @@ func (s *State) viewSpring(c *ui.Ctx, root ui.Handle, w float32, animate bool) (
 	if !animate {
 		spec.Instant = true
 	}
-	var ch ui.Float
+	var ch ui.Channel
 	var settled bool
 	ui.Key(c, handleAnimKey{node: root.Key(), name: "view"}, func() {
 		ch = ui.Spring(c, target, spec)
@@ -142,15 +142,15 @@ func (s *State) deskRest(w, h float32) stageRect {
 type deskFrame struct {
 	corner, width float32
 	edge          ui.Color
-	cornerCh, widthCh    ui.Float
-	edgeCh               ui.Float
+	cornerCh, widthCh    ui.Channel
+	edgeCh               ui.Channel
 	geomBound, edgeBound bool
 }
 
 // leanDesk stands the desk where the scene says, and returns how it is
 // cut (deskView). Away from the desk, the desk takes no input but a press,
 // which brings it up, or opens a sheet when empty.
-func (s *State) leanDesk(c *ui.Ctx, area ui.Handle, semantic theme.Theme, look stageLook, rest stageRect, viewCh ui.Float, w, h, upright float32, flying bool) deskFrame {
+func (s *State) leanDesk(c *ui.Ctx, area ui.Node, semantic theme.Theme, look stageLook, rest stageRect, viewCh ui.Channel, w, h, upright float32, flying bool) deskFrame {
 	var frame deskFrame
 	if flying {
 		vc := viewCh.Clamp(c, 0, 1)

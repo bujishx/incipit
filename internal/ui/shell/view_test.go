@@ -215,7 +215,7 @@ func TestFloatingToolbarShowsLiveCommandBindingInTooltip(t *testing.T) {
 
 func deskMotionProgress(tester *shellTester, state *State, w float32) float32 {
 	shift := aside.Shift * w
-	for _, n := range tester.tv.View().Dev().TreeSnapshot() {
+	for _, n := range tester.tv.Root().Dev().TreeSnapshot() {
 		if n.Label == locales.Field() && shift > 0 {
 			return (state.laneRoom() - float32(n.ScreenBounds.X)) / shift
 		}
@@ -423,7 +423,7 @@ func TestViewSwitchThumbAlignsWithChoices(t *testing.T) {
 
 	inspect := func(wantList bool) {
 		t.Helper()
-		nodes := tester.tv.View().Dev().TreeSnapshot()
+		nodes := tester.tv.Root().Dev().TreeSnapshot()
 		var group ui.DevNodeInfo
 		var fieldBtn, listBtn, thumb ui.DevNodeInfo
 		var foundGroup, foundField, foundList, foundThumb bool

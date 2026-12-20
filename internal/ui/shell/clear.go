@@ -58,7 +58,7 @@ func (s *State) statsClear(c *ui.Ctx, semantic theme.Theme, size, lineH float32,
 			}).Fg(red.ScaleAlpha(0.8)).NoWrap()
 			if target >= 1 && away <= 0.5 {
 				lbl.Interactive(ui.Interactive{
-					Hover:  ui.Style{}.Fg(red),
+					Hover:  ui.Visual{}.Fg(red),
 					Spring: components.HoverInSpring(animate),
 				})
 			}

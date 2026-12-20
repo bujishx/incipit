@@ -661,7 +661,7 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 	}
 	moves := animate && s.field.offered > 0.001
 
-	drawRibbon := func(c *ui.Ctx, outer ui.Handle, withMenu bool, ps ui.PresenceState) {
+	drawRibbon := func(c *ui.Ctx, outer ui.Node, withMenu bool, ps ui.PresenceState) {
 		shift := -8 * k
 		if above {
 			shift = 8 * k
@@ -674,7 +674,7 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 		}
 		dxState.wasVisible = visible
 		dx := dxState.dx
-		outer.Float().Pos(p.x, p.y).Size(ui.Px(p.w), ui.Px(h)).
+		outer.Absolute().Pos(p.x, p.y).Size(ui.Px(p.w), ui.Px(h)).
 			TransformOrigin(0.5, originY)
 		b := outer.Bind().
 			TranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).
@@ -700,12 +700,12 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 			}
 			if fillA := l.fill.Premul()[3]; fillA > 0 {
 				btn.Bg(l.fill).Interactive(ui.Interactive{
-					Hover:  ui.Style{}.Bg(l.fill.WithAlpha(min(1, fillA+0.1))),
+					Hover:  ui.Visual{}.Bg(l.fill.WithAlpha(min(1, fillA+0.1))),
 					Spring: components.HoverInSpring(animate),
 				})
 			} else {
 				btn.Bg(semantic.GhostElement.Background).Interactive(ui.Interactive{
-					Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+					Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
 					Spring: components.HoverInSpring(animate),
 				})
 			}
@@ -751,7 +751,7 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 			btn.Body(func() {
 				if l.edge == edgeDashed {
 					rim := semantic.Border.Default
-					ui.Box(c).Float().Fill().PassThrough().Draw(func(pt *ui.Canvas, r geom.RectF) {
+					ui.Box(c).Absolute().Fill().PassThrough().Draw(func(pt *ui.Canvas, r geom.RectF) {
 						components.DashedOutline(pt, r, h/2, 1, rim)
 					})
 				}
@@ -785,7 +785,7 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 			hasCondMenu := p.kind == ribbonCondition && !(s.InSettings() && (conditionKey(p.text) == "settings" || conditionKey(p.text) == "in"))
 			if hasCondMenu {
 				ui.Key(c, "menu", func() {
-					components.AttachContextMenu(c, semantic, l.label, s.ribbonMenu(p.text), func(c *ui.Ctx, h ui.Handle) {
+					components.AttachContextMenu(c, semantic, l.label, s.ribbonMenu(p.text), func(c *ui.Ctx, h ui.Node) {
 						drawRibbon(c, h, true, ps)
 					}, passiveContextMenuOpts())
 				})

@@ -34,7 +34,7 @@ type pickBlock struct {
 const pickInset = 6
 
 // Pick records row, in the list's order, by id and whether it is picked.
-func (t *SelectionTrack) Pick(row ui.Handle, id string, picked bool) {
+func (t *SelectionTrack) Pick(row ui.Node, id string, picked bool) {
 	if t == nil {
 		return
 	}
@@ -50,7 +50,7 @@ func (t *SelectionTrack) Ring(ids []string) {
 }
 
 // Covers is how strongly the picked rows' fill is over row, 0 to 1.
-func (t *SelectionTrack) Covers(row ui.Handle) float32 {
+func (t *SelectionTrack) Covers(row ui.Node) float32 {
 	if t == nil {
 		return 0
 	}
@@ -66,7 +66,7 @@ func (t *SelectionTrack) Covers(row ui.Handle) float32 {
 }
 
 // Beneath fills row in color under the picked rows' fill.
-func (t *SelectionTrack) Beneath(row ui.Handle, color ui.Color) {
+func (t *SelectionTrack) Beneath(row ui.Node, color ui.Color) {
 	if t == nil || color.Premul()[3] == 0 {
 		return
 	}

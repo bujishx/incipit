@@ -34,10 +34,10 @@ func TestMotionEnabledCombinesWindowAndDesktopPolicy(t *testing.T) {
 	t.Parallel()
 	enabled := ui.NewState(true)
 	var got bool
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		got = MotionEnabled(c, enabled.Get(c))
 		ui.Box(c).Fill()
-	}, uitest.TestViewOptions{Width: 100, Height: 100, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 100, Height: 100, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,23 +75,23 @@ func TestProvideReducedMotionScopedPerView(t *testing.T) {
 	reducedB := ui.NewState(false)
 	var gotA, gotB, enabledA, enabledB bool
 
-	tvA, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tvA, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		ProvideReducedMotion(c, reducedA.Get(c), func() {
 			gotA = ReducedMotion(c)
 			enabledA = MotionEnabled(c, true)
 			ui.Box(c).Fill()
 		})
-	}, uitest.TestViewOptions{Width: 100, Height: 100, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 100, Height: 100, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tvB, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tvB, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		ProvideReducedMotion(c, reducedB.Get(c), func() {
 			gotB = ReducedMotion(c)
 			enabledB = MotionEnabled(c, true)
 			ui.Box(c).Fill()
 		})
-	}, uitest.TestViewOptions{Width: 100, Height: 100, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 100, Height: 100, Scale: 1, Backend: "software"})
 	if err != nil {
 		tvA.Close()
 		t.Fatal(err)
@@ -130,11 +130,11 @@ func TestProvideReducedMotionScopedPerView(t *testing.T) {
 func TestFoldOpensClosesAndReopensSmoothly(t *testing.T) {
 	t.Parallel()
 	open := ui.NewState(false)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		Fold{Key: "fold", Open: open.Get(c), Animate: true}.View(c, func() {
 			ui.Box(c).W(ui.Px(200)).H(ui.Px(100))
 		})
-	}, uitest.TestViewOptions{Width: 240, Height: 200, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 240, Height: 200, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestFoldOpensClosesAndReopensSmoothly(t *testing.T) {
 	tv.StepFrame(16 * time.Millisecond)
 	tv.StepFrame(32 * time.Millisecond)
 	var foldH float64
-	for _, n := range tv.View().Dev().TreeSnapshot() {
+	for _, n := range tv.Root().Dev().TreeSnapshot() {
 		if n.Bounds.W == 240 && n.Bounds.H > 0 && n.Bounds.H < 100 {
 			foldH = n.Bounds.H
 			break
@@ -171,12 +171,12 @@ func TestRollingNumberPrunesSettledEntries(t *testing.T) {
 	semantic := settings.Semantic()
 	val := ui.NewState(10)
 	var rn RollingNumber
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		v := val.Get(c)
 		theme.Provide(c, settings, semantic, func() {
 			rn.View(c, "rn", v, 14, 20, semantic.Text.Default, true)
 		})
-	}, uitest.TestViewOptions{Width: 200, Height: 60, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 200, Height: 60, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}

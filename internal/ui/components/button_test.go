@@ -16,7 +16,7 @@ func TestButtonsUseSourceGeometryAndActions(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 	var clicked []string
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			ui.Col(c).Gap(8).Body(func() {
 				Button{
@@ -29,7 +29,7 @@ func TestButtonsUseSourceGeometryAndActions(t *testing.T) {
 				}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 400, Height: 160, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 400, Height: 160, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,14 +56,14 @@ func TestDisabledButtonDoesNotAct(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 	acted := false
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			Button{
 				Key: "disabled", Label: "Disabled", Disabled: true,
 				Action: func() { acted = true },
 			}.View(c, semantic)
 		})
-	}, uitest.TestViewOptions{Width: 300, Height: 100, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 300, Height: 100, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestOnlyWordlessButtonsTakeHints(t *testing.T) {
 	t.Parallel()
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			ui.Box(c).Fill().PadAll(20).Body(func() {
 				ui.Row(c).Gap(40).Body(func() {
@@ -91,7 +91,7 @@ func TestOnlyWordlessButtonsTakeHints(t *testing.T) {
 				})
 			})
 		})
-	}, uitest.TestViewOptions{Width: 320, Height: 140, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 320, Height: 140, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,14 +125,14 @@ func TestSwitchToggles(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 	selected := false
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			Switch{
 				Key: "switch", Label: "Enable pairs", Selected: selected,
 				Action: func(value bool) { selected = value },
 			}.View(c, semantic)
 		})
-	}, uitest.TestViewOptions{Width: 200, Height: 80, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 200, Height: 80, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestSwitchThumbGeometryAndKeyboardSpring(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 	selected := ui.NewState(false)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		sel := selected.Get(c)
 		theme.Provide(c, settings, semantic, func() {
 			Switch{
@@ -159,7 +159,7 @@ func TestSwitchThumbGeometryAndKeyboardSpring(t *testing.T) {
 				Action: func(value bool) { selected.Set(value) },
 			}.View(c, semantic)
 		})
-	}, uitest.TestViewOptions{Width: 200, Height: 80, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 200, Height: 80, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestSwitchThumbGeometryAndKeyboardSpring(t *testing.T) {
 	tv.Settle()
 	// Locate the track and float thumb nodes from TreeSnapshot.
 	snapThumb := func() (track, thumb ui.DevNodeInfo, ok bool) {
-		nodes := tv.View().Dev().TreeSnapshot()
+		nodes := tv.Root().Dev().TreeSnapshot()
 		for i := range nodes {
 			nd := nodes[i]
 			if len(nd.Border) > 0 && nd.Border[0] > 0 && nd.Radius[0] > 0 && nd.ChildCount == 1 {
@@ -234,7 +234,7 @@ func TestButtonShortcutPreserveFocusAndMenuButtonAX(t *testing.T) {
 	val := "abc"
 	shortcutCount := 0
 	menuSelected := false
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			ui.Col(c).Gap(8).PadAll(12).Body(func() {
 				TextField{
@@ -256,7 +256,7 @@ func TestButtonShortcutPreserveFocusAndMenuButtonAX(t *testing.T) {
 				}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 400, Height: 240, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 400, Height: 240, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestUnmodifiedButtonShortcutDoesNotHijackTextInput(t *testing.T) {
 	val := ""
 	unmodCount := 0
 	modCount := 0
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			ui.Col(c).Gap(8).PadAll(12).Body(func() {
 				TextField{
@@ -345,7 +345,7 @@ func TestUnmodifiedButtonShortcutDoesNotHijackTextInput(t *testing.T) {
 				}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 400, Height: 200, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 400, Height: 200, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}

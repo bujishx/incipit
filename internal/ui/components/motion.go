@@ -22,7 +22,7 @@ const (
 	settleBounce = 0.25
 )
 
-var reducedMotionCtx = ui.NewContext(false)
+var reducedMotionCtx = ui.NewEnvKey(false)
 
 // ProvideReducedMotion provides the window's effective reduced-motion override
 // (e.g. from Product.Presentation.Motion) to body and any flyout portals opened
@@ -123,7 +123,7 @@ const rowSink = float32(3)
 // PressSink sinks an element while pressed, eased with MotionQuick when animate is true.
 // A row sinks by at most rowSink DIPs total (capped at 1.2% of width) so wide rows do
 // not scale past the drag threshold.
-func PressSink(c *ui.Ctx, el ui.Handle, pressed bool, width float32, animate bool) ui.Handle {
+func PressSink(c *ui.Ctx, el ui.Node, pressed bool, width float32, animate bool) ui.Node {
 	target := float32(0)
 	if pressed {
 		target = 1
@@ -167,7 +167,7 @@ func Follow[K comparable](c *ui.Ctx, key K, target float32, settle time.Duration
 		if !animate {
 			sp.Instant = true
 		}
-		out = ui.AnimateFloat(c, target, sp)
+		out = ui.AnimateValue(c, target, sp)
 	})
 	return out
 }
@@ -183,7 +183,7 @@ func FollowSpec[K comparable](c *ui.Ctx, key K, target float32, spec rtmotion.Sp
 		if !animate {
 			sp.Instant = true
 		}
-		out = ui.AnimateFloat(c, target, sp)
+		out = ui.AnimateValue(c, target, sp)
 	})
 	return out
 }
@@ -198,10 +198,10 @@ func FollowFrom[K comparable](c *ui.Ctx, key K, initial, target float32, settle 
 		if !animate {
 			sp := Glide(settle)
 			sp.Instant = true
-			out = ui.AnimateFloat(c, target, sp)
+			out = ui.AnimateValue(c, target, sp)
 			return
 		}
-		out = ui.AnimateFloat(c, target, Glide(settle), initial)
+		out = ui.AnimateValue(c, target, Glide(settle), initial)
 	})
 	return out
 }
@@ -214,7 +214,7 @@ func Jump[K comparable](c *ui.Ctx, key K, value float32) {
 	ui.Key(c, key, func() {
 		sp := Glide(MotionNormal)
 		sp.Instant = true
-		ui.AnimateFloat(c, value, sp)
+		ui.AnimateValue(c, value, sp)
 	})
 }
 

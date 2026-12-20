@@ -23,7 +23,7 @@ const (
 	FlyoutMenus
 )
 
-var menuStyleKey = ui.NewContext(menuStyleConfig{presentation: menuPresentation})
+var menuStyleKey = ui.NewEnvKey(menuStyleConfig{presentation: menuPresentation})
 
 type menuStyleConfig struct {
 	presentation MenuPresentation
@@ -279,7 +279,7 @@ type ContextMenuOpts struct {
 }
 
 // AttachMenu renders a clickable button trigger wrapped in an overlay.Menu built lazily via build.
-func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu), renderTrigger func(c *ui.Ctx, h ui.Handle, open bool, toggle func())) {
+func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu), renderTrigger func(c *ui.Ctx, h ui.Node, open bool, toggle func())) {
 	cfg := menuStyleKey.Get(c)
 	scale := UIFontSize(c)
 	slot := ui.Use[contextMenuSlot](c)
@@ -326,7 +326,7 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 			slot.overlayToggled = true
 		}
 		overlay.Menu(c, &slot.open, slot.items,
-			func(c *ui.Ctx, h ui.Handle, opened bool) {
+			func(c *ui.Ctx, h ui.Node, opened bool) {
 				h = h.
 					OnLayout(func(bounds, _ geom.RectF) {
 						slot.triggerBounds = bounds
@@ -343,7 +343,7 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 					renderTrigger(c, h, opened, toggle)
 				}
 			},
-			func(c *ui.Ctx, h ui.Handle, it overlay.MenuItem, st overlay.MenuRenderItemState) {
+			func(c *ui.Ctx, h ui.Node, it overlay.MenuItem, st overlay.MenuRenderItemState) {
 				renderIncipitMenuItem(c, h, it, st, semantic, scale, closeMenu)
 			},
 			menuOpts,
@@ -352,7 +352,7 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 }
 
 // AttachContextMenu renders target wrapped in an overlay.ContextMenu built lazily via build.
-func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu), renderTarget func(c *ui.Ctx, h ui.Handle), opts ...ContextMenuOpts) {
+func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu), renderTarget func(c *ui.Ctx, h ui.Node), opts ...ContextMenuOpts) {
 	cfg := menuStyleKey.Get(c)
 	scale := UIFontSize(c)
 	slot := ui.Use[contextMenuSlot](c)
@@ -385,7 +385,7 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 		inset := theme.Space04.DIPs(scale) + 1
 		animate := !ReducedMotion(c) && MotionEnabled(c, true)
 		overlay.ContextMenu(c, slot.items, renderTarget,
-			func(c *ui.Ctx, h ui.Handle, it overlay.MenuItem, st overlay.MenuRenderItemState) {
+			func(c *ui.Ctx, h ui.Node, it overlay.MenuItem, st overlay.MenuRenderItemState) {
 				renderIncipitMenuItem(c, h, it, st, semantic, scale, closeMenu)
 			},
 			overlay.ContextMenuOpts{
@@ -400,7 +400,7 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 				FlyoutRadius:     controls.PanelRadius,
 				FlyoutFadeIn:     true,
 				FlyoutSubmenuPad: inset + Rim,
-				RenderContainer: func(c *ui.Ctx, h ui.Handle, st overlay.OverlayState) {
+				RenderContainer: func(c *ui.Ctx, h ui.Node, st overlay.OverlayState) {
 					renderIncipitMenuContainer(c, h, st, semantic, scale)
 				},
 			},
@@ -470,10 +470,10 @@ func RenderEditContextMenu(semantic theme.Theme) func(*ui.Ctx, edit.TextContextM
 				p.Open.Set(false)
 			}
 		}
-		opts.RenderContainer = func(c *ui.Ctx, h ui.Handle, st overlay.OverlayState) {
+		opts.RenderContainer = func(c *ui.Ctx, h ui.Node, st overlay.OverlayState) {
 			renderIncipitMenuContainer(c, h, st, semantic, scale)
 		}
-		opts.RenderItem = func(c *ui.Ctx, h ui.Handle, it overlay.MenuItem, st overlay.MenuRenderItemState) {
+		opts.RenderItem = func(c *ui.Ctx, h ui.Node, it overlay.MenuItem, st overlay.MenuRenderItemState) {
 			renderIncipitMenuItem(c, h, it, st, semantic, scale, closeMenu)
 		}
 		overlay.PopupContextMenu(c, opts)

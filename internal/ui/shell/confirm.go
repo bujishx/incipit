@@ -18,7 +18,7 @@ const confirmWindow = 4 * time.Second
 // progress (0..1) and danger foreground color for its contents.
 func dangerTone(
 	c *ui.Ctx,
-	btn ui.Handle,
+	btn ui.Node,
 	semantic theme.Theme,
 	armed, keyed, animate bool,
 	restGround, restBorder ui.Color,
@@ -37,11 +37,11 @@ func dangerTone(
 		base = hoverGround
 	}
 	inter := ui.Interactive{
-		Focus:  ui.Style{}.Border(ui.Border{Width: 1, Color: semantic.Border.Focused}),
+		Focus:  ui.Visual{}.Border(ui.Border{Width: 1, Color: semantic.Border.Focused}),
 		Spring: components.HoverInSpring(animate),
 	}
 	if !keyed {
-		inter.Hover = ui.Style{}.Bg(components.Blend(hoverGround, danger.Background, amount))
+		inter.Hover = ui.Visual{}.Bg(components.Blend(hoverGround, danger.Background, amount))
 	}
 	btn = btn.Bg(components.Blend(base, danger.Background, amount)).
 		Border(ui.Border{Width: 1, Color: components.Blend(restBorder, danger.Border, amount)}).
@@ -91,7 +91,7 @@ func (s *State) confirmButton(
 		spec := ui.PresenceSpec{
 			Enter: components.Settle(components.MotionQuick),
 			Exit:  components.Settle(components.MotionQuick),
-			From:  ui.Style{}.Opacity(0).Scale(0.92),
+			From:  ui.Visual{}.Opacity(0).Scale(0.92),
 		}
 		if !animate {
 			snap := ui.SpringSpec{Instant: true}

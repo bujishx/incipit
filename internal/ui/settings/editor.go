@@ -91,7 +91,7 @@ func (s *State) policyHeader(c *ui.Ctx, semantic theme.Theme, card appsettings.P
 	defer s.recorder(c, semantic, host, inset)
 	ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).
 		Gap(theme.Space16.DIPs(scale)).
-		Pad(ui.PadTRBL(theme.Space16.DIPs(scale), inset, theme.Space16.DIPs(scale), inset)).
+		Pad(ui.EdgeTRBL(theme.Space16.DIPs(scale), inset, theme.Space16.DIPs(scale), inset)).
 		Body(func() {
 			ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
 				pt := theme.TextDefault.Size(scale)
@@ -134,7 +134,7 @@ func (s *State) policyShowcase(c *ui.Ctx, semantic theme.Theme, card appsettings
 	if s.Theme.ProseFamily != "" {
 		prose.Family = s.Theme.ProseFamily
 	}
-	ui.Row(c).W(ui.Pct(1)).Pad(ui.PadTRBL(0, inset, inset, inset)).Body(func() {
+	ui.Row(c).W(ui.Pct(1)).Pad(ui.EdgeTRBL(0, inset, inset, inset)).Body(func() {
 		ShowcaseStage{
 			Key:     "showcase-" + card.ID,
 			Script:  *card.Showcase,

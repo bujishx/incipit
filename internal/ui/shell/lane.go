@@ -41,7 +41,7 @@ func (s *State) laneRest(w, h float32) stageRect {
 	return stageRect{X: w - visible, Y: h/2 - ph/2, W: pw, H: ph}
 }
 
-func (s *State) laneIcon(c *ui.Ctx, semantic theme.Theme, key string, icon components.IconName, name string, count int, rest stageRect, left bool, k float32) ui.Handle {
+func (s *State) laneIcon(c *ui.Ctx, semantic theme.Theme, key string, icon components.IconName, name string, count int, rest stageRect, left bool, k float32) ui.Node {
 	inset, gap, iconSize := 10*k, 4*k, 14*k
 	w, _ := viewportSize(c)
 	size := theme.TextXSmall.Size(components.UIFontSize(c))
@@ -51,9 +51,9 @@ func (s *State) laneIcon(c *ui.Ctx, semantic theme.Theme, key string, icon compo
 	}
 	wordsW, _ := measureText(c, 0, words, text.Style{Family: theme.UIFontFamily, Size: size, Features: "tnum"})
 	named := inset+iconSize+gap+wordsW+4*k <= s.fieldMargin(w, k)
-	var row ui.Handle
+	var row ui.Node
 	ui.Key(c, key, func() {
-		row = ui.Row(c).Float().InsetTop(rest.Y-24*k).Gap(gap).Align(ui.AlignStart, ui.AlignCenter).
+		row = ui.Row(c).Absolute().InsetTop(rest.Y-24*k).Gap(gap).Align(ui.AlignStart, ui.AlignCenter).
 			Access(ui.Access{Role: input.RoleGroup, Label: name})
 		if left {
 			row.InsetLeft(inset)
@@ -88,9 +88,9 @@ func (s *State) laneView(c *ui.Ctx, semantic theme.Theme, w, h float32, hidden, 
 	if hidden {
 		return
 	}
-	ui.Box(c).Float().InsetTop(0).InsetRight(0).Size(ui.Px(s.laneRoom()), ui.Px(h)).
+	ui.Box(c).Absolute().InsetTop(0).InsetRight(0).Size(ui.Px(s.laneRoom()), ui.Px(h)).
 		Body(func() {
-			ui.Box(c).Float().InsetTop(0).InsetLeft(0).InsetRight(0).H(ui.Px(titleLine(c))).DragWindow()
+			ui.Box(c).Absolute().InsetTop(0).InsetLeft(0).InsetRight(0).H(ui.Px(titleLine(c))).DragWindow()
 		})
 	s.laneIcon(c, semantic, "desk-label", components.IconDesk, locales.Desk(), len(s.Open), s.lane.preview, false, k)
 	s.trayView(c, semantic, h, k, hidden, animate)

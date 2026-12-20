@@ -102,7 +102,7 @@ func (s *State) updateStatusRow(
 				MinH(ui.Px(metrics.Row+theme.Space12.DIPs(scale))).
 				Align(ui.AlignSpaceBetween, ui.AlignCenter).
 				Gap(theme.Space16.DIPs(scale)).
-				Pad(ui.PadTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
+				Pad(ui.EdgeTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
 				Body(func() {
 					ui.Row(c).W(ui.Flex(1)).MinW(ui.Px(180*k)).MaxW(ui.Pct(1)).
 						Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space12.DIPs(scale)).Body(func() {
@@ -449,7 +449,7 @@ func (s *State) updateProgressFooter(
 	ui.Key(c, "updates-progress-footer", func() {
 		ui.Col(c).
 			W(ui.Pct(1)).MinW(ui.Px(0)).
-			Pad(ui.PadTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
+			Pad(ui.EdgeTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
 			Gap(theme.Space06.DIPs(scale)).
 			Body(func() {
 				indeterminate := snap.Status == appupdater.StatusInstalling
@@ -558,12 +558,12 @@ func (s *State) updateNotesRow(
 					W(ui.Pct(1)).MinW(ui.Px(0)).
 					MinH(ui.Px(metrics.Row+theme.Space08.DIPs(scale))).
 					Align(ui.AlignSpaceBetween, ui.AlignCenter).
-					Pad(ui.PadTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
+					Pad(ui.EdgeTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
 					Border(ui.Border{Width: 1, Color: ui.Transparent()}).
 					Bg(semantic.GhostElement.Background).
 					Interactive(ui.Interactive{
-						Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
-						Focus:  ui.Style{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
+						Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
+						Focus:  ui.Visual{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
 						Spring: components.HoverInSpring(animate),
 					}).
 					Body(func() {
@@ -589,12 +589,12 @@ func (s *State) updateNotesRow(
 				ui.Key(c, "updates-notes-body", func() {
 					ui.Col(c).
 						W(ui.Pct(1)).MinW(ui.Px(0)).
-						Pad(ui.PadTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
+						Pad(ui.EdgeTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
 						Body(func() {
 							ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).
 								Bg(semantic.Surface.Inset).
 								Radius(metrics.InnerRadius).
-								Pad(ui.PadTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
+								Pad(ui.EdgeTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
 								Gap(theme.Space06.DIPs(scale)).
 								Body(func() {
 									renderReleaseNotes(c, semantic, rel.LocalizedNotes(i18n.Locale()), scale)
@@ -658,7 +658,7 @@ func releaseNotesBlock(c *ui.Ctx, semantic theme.Theme, n *doc.Node, scale float
 
 // releaseNotesLine sets an inline slot of the notes as rich text at size
 // in ink, at weight where its runs are not strong (0 is the face's own).
-func releaseNotesLine(c *ui.Ctx, semantic theme.Theme, slot doc.Slot, size theme.TextSize, ink ui.Color, weight int) ui.Handle {
+func releaseNotesLine(c *ui.Ctx, semantic theme.Theme, slot doc.Slot, size theme.TextSize, ink ui.Color, weight int) ui.Node {
 	scale := components.UIFontSize(c)
 	pt := size.Size(scale)
 	var spans []ui.TextSpan

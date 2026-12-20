@@ -17,7 +17,7 @@ func TestBrandMarkProgressiveInkSoak(t *testing.T) {
 	}
 	settings := theme.DefaultSettings()
 	drawn := ui.NewState(float32(0))
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		semantic := settings.Semantic()
 		theme.Provide(c, settings, semantic, func() {
 			ui.Box(c).Fill().Bg(semantic.Surface.Background).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
@@ -25,7 +25,7 @@ func TestBrandMarkProgressiveInkSoak(t *testing.T) {
 				mark.View(c, 120, 120, semantic.Text.Default, drawn.Get(c))
 			})
 		})
-	}, uitest.TestViewOptions{Width: 160, Height: 160, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 160, Height: 160, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestBrandMarkFallbackRendersVisibly(t *testing.T) {
 	t.Parallel()
 	settings := theme.DefaultSettings()
 	drawn := ui.NewState(float32(0))
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		semantic := settings.Semantic()
 		theme.Provide(c, settings, semantic, func() {
 			ui.Box(c).Fill().Bg(semantic.Surface.Background).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
@@ -100,7 +100,7 @@ func TestBrandMarkFallbackRendersVisibly(t *testing.T) {
 				})
 			})
 		})
-	}, uitest.TestViewOptions{Width: 160, Height: 160, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 160, Height: 160, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestBrandMarkViewScopedResourceDisposal(t *testing.T) {
 	settings := theme.DefaultSettings()
 	show := ui.NewState(true)
 	size := ui.NewState(float32(60))
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		semantic := settings.Semantic()
 		theme.Provide(c, settings, semantic, func() {
 			ui.Box(c).Fill().Bg(semantic.Surface.Background).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
@@ -140,7 +140,7 @@ func TestBrandMarkViewScopedResourceDisposal(t *testing.T) {
 				}
 			})
 		})
-	}, uitest.TestViewOptions{Width: 200, Height: 200, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 200, Height: 200, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}

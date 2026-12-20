@@ -167,7 +167,7 @@ func (n IconName) SVG() *svg.Doc {
 }
 
 // Icon renders an SVG icon document at size with color tinting via ui.SVG.
-func Icon(c *ui.Ctx, doc *svg.Doc, size float32, color ui.Color) ui.Handle {
+func Icon(c *ui.Ctx, doc *svg.Doc, size float32, color ui.Color) ui.Node {
 	return ui.SVG(c, doc, ui.SVGOpts{
 		Width:        size,
 		Height:       size,

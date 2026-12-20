@@ -14,7 +14,7 @@ import (
 
 const notebookStorageKey = "storage"
 
-func choicePopoverTrigger(c *ui.Ctx, h ui.Handle, semantic theme.Theme, label string, selected, animate bool) ui.Handle {
+func choicePopoverTrigger(c *ui.Ctx, h ui.Node, semantic theme.Theme, label string, selected, animate bool) ui.Node {
 	scale := components.UIFontSize(c)
 	k := scale / theme.DefaultUIFontSize
 	metrics := theme.DefaultControls.Scaled(scale)
@@ -32,16 +32,16 @@ func choicePopoverTrigger(c *ui.Ctx, h ui.Handle, semantic theme.Theme, label st
 		PreserveFocus().
 		H(ui.Px(metrics.Height)).
 		Shrink(0).
-		Pad(ui.PadTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space08.DIPs(scale))).
+		Pad(ui.EdgeTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space08.DIPs(scale))).
 		Gap(theme.Space04.DIPs(scale)).
 		Align(ui.AlignStart, ui.AlignCenter).
 		Radius(metrics.Radius).
 		Border(ui.Border{Width: 1, Color: ui.Transparent()}).
 		Bg(rest).
 		Interactive(ui.Interactive{
-			Hover:  ui.Style{}.Bg(hover),
-			Press:  ui.Style{}.Bg(press),
-			Focus:  ui.Style{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
+			Hover:  ui.Visual{}.Bg(hover),
+			Press:  ui.Visual{}.Bg(press),
+			Focus:  ui.Visual{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
 			Spring: components.HoverInSpring(animate),
 		}).
 		Body(func() {
@@ -83,7 +83,7 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 					return
 				}
 				ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).
-					Pad(ui.PadTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
+					Pad(ui.EdgeTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
 					Gap(theme.Space06.DIPs(scale)).Body(func() {
 					ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).
 						Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space08.DIPs(scale)).
@@ -175,7 +175,7 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 					return
 				}
 				overlay.Popover(c, &slot.openSt,
-					func(c *ui.Ctx, trigH ui.Handle, opened bool) {
+					func(c *ui.Ctx, trigH ui.Node, opened bool) {
 						if opened != slot.wasOpen {
 							s.backupsOpen = opened
 							slot.wasOpen = opened
@@ -233,7 +233,7 @@ func (s *State) backupsPanel(c *ui.Ctx, semantic theme.Theme, pop overlay.Popove
 						}
 						s.Bump()
 					}
-					var row ui.Handle
+					var row ui.Node
 					ui.Key(c, i, func() {
 						row = ui.Row(c).
 							Focusable().PreserveFocus().Cursor(input.CursorPointer).
@@ -255,7 +255,7 @@ func (s *State) backupsPanel(c *ui.Ctx, semantic theme.Theme, pop overlay.Popove
 							Gap(theme.Space08.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).
 							Radius(controls.Radius).
 							Interactive(ui.Interactive{
-								Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+								Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
 								Spring: components.HoverInSpring(animate),
 							}).
 							OnKeyDown(func(ev *ui.InputEvent) {

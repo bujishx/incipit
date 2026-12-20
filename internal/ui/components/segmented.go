@@ -24,7 +24,7 @@ type Segmented struct {
 	Options []SegmentOption
 }
 
-func (s Segmented) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (s Segmented) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	scale := UIFontSize(c)
 	metrics := theme.DefaultControls.Scaled(scale)
 	selected := 0
@@ -35,7 +35,7 @@ func (s Segmented) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			selected = index
 		}
 	}
-	var out ui.Handle
+	var out ui.Node
 	ui.Key(c, s.Key, func() {
 		activeSt := ui.UseState(c, selected)
 		if activeSt.Peek() != selected {
@@ -61,7 +61,7 @@ func (s Segmented) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 					Radius(metrics.InnerRadius).
 					Bg(semantic.Surface.Inverse)
 
-				parts.RenderItems(func(c *ui.Ctx, h ui.Handle, idx int, st nav.SegmentedItemState) {
+				parts.RenderItems(func(c *ui.Ctx, h ui.Node, idx int, st nav.SegmentedItemState) {
 					option := s.Options[idx]
 					borderCol := ui.Transparent()
 					if st.FocusVisible {

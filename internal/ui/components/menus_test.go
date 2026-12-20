@@ -143,7 +143,7 @@ func TestIncipitFlyoutMenuPresentationAndSubmenuPad(t *testing.T) {
 	settings.DrawnMenus = true
 	semantic := settings.Semantic()
 
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			Menus(c, semantic, true, func() {
 				AttachMenu(c, semantic, "Actions", func(m *Menu) {
@@ -151,7 +151,7 @@ func TestIncipitFlyoutMenuPresentationAndSubmenuPad(t *testing.T) {
 					m.Submenu("More", func(sub *Menu) {
 						sub.Item("Inside", nil)
 					})
-				}, func(c *ui.Ctx, h ui.Handle, _ bool, toggle func()) {
+				}, func(c *ui.Ctx, h ui.Node, _ bool, toggle func()) {
 					h.Pos(20, 16).Size(ui.Px(80), ui.Px(28)).OnClick(func(*ui.InputEvent) {
 						toggle()
 					}).Body(func() {
@@ -160,7 +160,7 @@ func TestIncipitFlyoutMenuPresentationAndSubmenuPad(t *testing.T) {
 				})
 			})
 		})
-	}, uitest.TestViewOptions{Width: 420, Height: 320, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 420, Height: 320, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -235,13 +235,13 @@ func TestIncipitContextMenuAndMenuButtonFlyout(t *testing.T) {
 	settings.DrawnMenus = true
 	semantic := settings.Semantic()
 
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			Menus(c, semantic, true, func() {
 				ui.Col(c).Size(ui.Fill, ui.Fill).Body(func() {
 					AttachContextMenu(c, semantic, "Target", func(m *Menu) {
 						m.Item("Copy", nil)
-					}, func(c *ui.Ctx, h ui.Handle) {
+					}, func(c *ui.Ctx, h ui.Node) {
 						h.Size(ui.Px(120), ui.Px(40)).Body(func() {
 							ui.Text(c, "RightClickTarget", ui.TextStyle{Size: 13})
 						})
@@ -257,7 +257,7 @@ func TestIncipitContextMenuAndMenuButtonFlyout(t *testing.T) {
 				})
 			})
 		})
-	}, uitest.TestViewOptions{Width: 420, Height: 320, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 420, Height: 320, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -300,7 +300,7 @@ func TestIncipitMenuContainerMaterialAndShadowModes(t *testing.T) {
 	scale := theme.DefaultUIFontSize
 
 	renderSample := func(backdrop ui.Color, st overlay.OverlayState) (insideR, belowR uint8) {
-		tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+		tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 			ui.Box(c).Size(ui.Fill, ui.Fill).Bg(backdrop).Body(func() {
 				h := ui.Col(c).Pos(20, 10).Size(ui.Px(180), ui.Px(80))
 				renderIncipitMenuContainer(c, h, st, semantic, scale)
@@ -308,7 +308,7 @@ func TestIncipitMenuContainerMaterialAndShadowModes(t *testing.T) {
 					ui.Box(c).Size(ui.Px(100), ui.Px(20))
 				})
 			})
-		}, uitest.TestViewOptions{Width: 220, Height: 140, Scale: 1, Backend: "software"})
+		}, uitest.TestRootOpts{Width: 220, Height: 140, Scale: 1, Backend: "software"})
 		if err != nil {
 			t.Fatalf("NewTestView: %v", err)
 		}
@@ -322,7 +322,7 @@ func TestIncipitMenuContainerMaterialAndShadowModes(t *testing.T) {
 		Open:        true,
 		InFlyout:    true,
 		HasMaterial: true,
-		Progress:    ui.Float{}, // zero in flyout mode — container must still be visible!
+		Progress:    ui.Channel{}, // zero in flyout mode — container must still be visible!
 	}
 	matBlackR, _ := renderSample(ui.Hex(0x000000), flyoutState)
 	matWhiteR, shadowFlyoutR := renderSample(ui.Hex(0xFFFFFF), flyoutState)
@@ -339,7 +339,7 @@ func TestIncipitMenuContainerMaterialAndShadowModes(t *testing.T) {
 		Open:        true,
 		InFlyout:    false,
 		HasMaterial: false,
-		Progress:    ui.Float{}.Add(nil, 1),
+		Progress:    ui.Channel{}.Add(nil, 1),
 	}
 	opBlackR, _ := renderSample(ui.Hex(0x000000), fallbackState)
 	opWhiteR, shadowFallbackR := renderSample(ui.Hex(0xFFFFFF), fallbackState)
@@ -358,7 +358,7 @@ func TestIncipitMenuColumnAlignmentAndPalette(t *testing.T) {
 	semantic := settings.Semantic()
 	pickedSwatch := ""
 
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			Menus(c, semantic, true, func() {
 				AttachMenu(c, semantic, "Menu", func(m *Menu) {
@@ -374,7 +374,7 @@ func TestIncipitMenuColumnAlignmentAndPalette(t *testing.T) {
 					m.Submenu("Sub", func(sub *Menu) {
 						sub.Item("SubChild", nil)
 					}).Shortcut(sysinput.ModSuper, sysinput.KeyD)
-				}, func(c *ui.Ctx, h ui.Handle, _ bool, toggle func()) {
+				}, func(c *ui.Ctx, h ui.Node, _ bool, toggle func()) {
 					h.Pos(16, 12).Size(ui.Px(80), ui.Px(28)).OnClick(func(*ui.InputEvent) {
 						toggle()
 					}).Body(func() {
@@ -383,7 +383,7 @@ func TestIncipitMenuColumnAlignmentAndPalette(t *testing.T) {
 				})
 			})
 		})
-	}, uitest.TestViewOptions{Width: 460, Height: 420, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 460, Height: 420, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -408,7 +408,7 @@ func TestIncipitMenuColumnAlignmentAndPalette(t *testing.T) {
 	// All item label text nodes (Text!="") must share the exact same X
 	// when marks + icons columns are present.
 	textX := map[string]float64{}
-	for _, n := range tv.View().Dev().TreeSnapshot() {
+	for _, n := range tv.Root().Dev().TreeSnapshot() {
 		if n.Text != "" {
 			textX[n.Text] = n.Bounds.X
 		}
@@ -501,7 +501,7 @@ func TestIncipitMenuPaletteArrowNavigation(t *testing.T) {
 	semantic := settings.Semantic()
 	picked := ""
 
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			Menus(c, semantic, true, func() {
 				AttachMenu(c, semantic, "Menu", func(m *Menu) {
@@ -510,7 +510,7 @@ func TestIncipitMenuPaletteArrowNavigation(t *testing.T) {
 						pal.Item("First", func() { picked = "first" }).Swatch(ui.Hex(0xEF4444)).Radio(true)
 						pal.Item("Second", func() { picked = "second" }).Swatch(ui.Hex(0x3B82F6)).Radio(false)
 					})
-				}, func(c *ui.Ctx, h ui.Handle, _ bool, toggle func()) {
+				}, func(c *ui.Ctx, h ui.Node, _ bool, toggle func()) {
 					h.Pos(16, 12).Size(ui.Px(80), ui.Px(28)).OnClick(func(*ui.InputEvent) {
 						toggle()
 					}).Body(func() {
@@ -519,7 +519,7 @@ func TestIncipitMenuPaletteArrowNavigation(t *testing.T) {
 				})
 			})
 		})
-	}, uitest.TestViewOptions{Width: 400, Height: 300, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 400, Height: 300, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -546,7 +546,7 @@ func TestIncipitMenuNearBoundaryFullWidthAndNoShortcutOverlap(t *testing.T) {
 	settings.DrawnMenus = true
 	semantic := settings.Semantic()
 
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			Menus(c, semantic, true, func() {
 				AttachContextMenu(c, semantic, "Sheet", func(m *Menu) {
@@ -556,12 +556,12 @@ func TestIncipitMenuNearBoundaryFullWidthAndNoShortcutOverlap(t *testing.T) {
 					MenuItem(m.Item("Duplicate", nil).Shortcut(sysinput.ModSuper, sysinput.KeyD), IconPin)
 					MenuItem(m.Item("Export...", nil).Shortcut(sysinput.ModSuper|sysinput.ModShift, sysinput.KeyE), IconExport)
 					MenuItem(m.Item("Move to Trash with 8 Sheets", nil).Danger().Shortcut(sysinput.ModSuper, sysinput.KeyBackspace), IconTrash)
-				}, func(c *ui.Ctx, h ui.Handle) {
+				}, func(c *ui.Ctx, h ui.Node) {
 					h.Size(ui.Fill, ui.Fill)
 				})
 			})
 		})
-	}, uitest.TestViewOptions{Width: 480, Height: 320, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 480, Height: 320, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -587,7 +587,7 @@ func TestIncipitMenuNearBoundaryFullWidthAndNoShortcutOverlap(t *testing.T) {
 	}
 
 	// Verify every label and shortcut has positive width and never overlaps.
-	snap := tv.View().Dev().TreeSnapshot()
+	snap := tv.Root().Dev().TreeSnapshot()
 	byText := map[string]geom.RectF{}
 	for _, n := range snap {
 		if n.Kind == "Text" && n.Label != "" {
@@ -747,7 +747,7 @@ func TestMenuButtonLazyBuildAndSystemMenus(t *testing.T) {
 	tick := ui.NewState(0)
 	buildCount := 0
 
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = tick.Get(c)
 		theme.Provide(c, settings, semantic, func() {
 			// Explicitly provide SystemMenus presentation.
@@ -763,7 +763,7 @@ func TestMenuButtonLazyBuildAndSystemMenus(t *testing.T) {
 				}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 300, Height: 200, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 300, Height: 200, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -832,7 +832,7 @@ func TestEditContextMenuLocalizedThemedFlyout(t *testing.T) {
 	val := ui.NewState("Hello")
 
 	// 1. OS flyout mode: localized labels + Incipit flyout spec.
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			Menus(c, semantic, true, func() {
 				ui.Col(c).Size(ui.Fill, ui.Fill).PadAll(12).Body(func() {
@@ -845,7 +845,7 @@ func TestEditContextMenuLocalizedThemedFlyout(t *testing.T) {
 				})
 			})
 		})
-	}, uitest.TestViewOptions{Width: 400, Height: 240, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 400, Height: 240, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -884,7 +884,7 @@ func TestEditContextMenuLocalizedThemedFlyout(t *testing.T) {
 	fl.Close()
 
 	// 2. In-window fallback with dark app theme while OS env is light: verify dark surface color.
-	tv2, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv2, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			Menus(c, semantic, true, func() {
 				ui.Col(c).Size(ui.Fill, ui.Fill).PadAll(12).Body(func() {
@@ -897,7 +897,7 @@ func TestEditContextMenuLocalizedThemedFlyout(t *testing.T) {
 				})
 			})
 		})
-	}, uitest.TestViewOptions{Width: 400, Height: 240, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 400, Height: 240, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -942,7 +942,7 @@ func TestEditContextMenuSystemMenusUsesNativePopup(t *testing.T) {
 	val := ui.NewState("Note")
 	tick := ui.NewState(0)
 
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = tick.Get(c)
 		theme.Provide(c, settings, semantic, func() {
 			ui.Provide(c, menuStyleKey, menuStyleConfig{presentation: SystemMenus, semantic: semantic, scale: UIFontSize(c)}, func() {
@@ -954,7 +954,7 @@ func TestEditContextMenuSystemMenusUsesNativePopup(t *testing.T) {
 				}).Size(ui.Px(200), ui.Px(32))
 			})
 		})
-	}, uitest.TestViewOptions{Width: 320, Height: 180, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 320, Height: 180, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -1007,17 +1007,17 @@ func TestEmptyContextMenuDoesNotOpenFlyoutOrOverlay(t *testing.T) {
 	settings.DrawnMenus = true
 	semantic := settings.Semantic()
 
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			Menus(c, semantic, true, func() {
-				AttachContextMenu(c, semantic, "EmptyTarget", func(*Menu) {}, func(c *ui.Ctx, h ui.Handle) {
+				AttachContextMenu(c, semantic, "EmptyTarget", func(*Menu) {}, func(c *ui.Ctx, h ui.Node) {
 					h.Size(ui.Fill, ui.Fill).Body(func() {
 						ui.Text(c, "EmptyZone", ui.TextStyle{Size: 13})
 					})
 				})
 			})
 		})
-	}, uitest.TestViewOptions{Width: 320, Height: 200, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 320, Height: 200, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -1045,7 +1045,7 @@ func TestSpecimenContextMenuDoesNotAddExtraFocusStop(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			Specimen{
 				Key:   "spec",
@@ -1057,7 +1057,7 @@ func TestSpecimenContextMenuDoesNotAddExtraFocusStop(t *testing.T) {
 				ui.Box(c).H(ui.Px(40))
 			})
 		})
-	}, uitest.TestViewOptions{Width: 320, Height: 200, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 320, Height: 200, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -1098,7 +1098,7 @@ func TestMenuFlyoutLabelDoesNotShrinkAtFractionalDPI(t *testing.T) {
 	ov := menu.overlayItems(nil)
 
 	widthState := ui.NewState[float32](0)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			w := widthState.Get(c)
 			col := ui.Col(c)
@@ -1113,7 +1113,7 @@ func TestMenuFlyoutLabelDoesNotShrinkAtFractionalDPI(t *testing.T) {
 				}
 			})
 		})
-	}, uitest.TestViewOptions{Width: 640, Height: 400, Scale: 1.25, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 640, Height: 400, Scale: 1.25, Backend: "software"})
 	if err != nil {
 		t.Fatalf("NewTestView: %v", err)
 	}
@@ -1121,7 +1121,7 @@ func TestMenuFlyoutLabelDoesNotShrinkAtFractionalDPI(t *testing.T) {
 	tv.StepFrame(0)
 
 	findMetrics := func() (panelW, labelW, labelRight, shortcutX float64) {
-		for _, n := range tv.View().Dev().TreeSnapshot() {
+		for _, n := range tv.Root().Dev().TreeSnapshot() {
 			if n.Kind == "Col" && panelW == 0 && n.Bounds.W >= 180 {
 				panelW = n.Bounds.W
 			}

@@ -27,7 +27,7 @@ func shiftSpring(d time.Duration) rtmotion.SpringSpec {
 // comeHome brings the field to where it goes home, at once or on the
 // element's spring, taking the field from the wheel's notches still on
 // their way.
-func (s *State) comeHome(c *ui.Ctx, el ui.Handle, animate bool) {
+func (s *State) comeHome(c *ui.Ctx, el ui.Node, animate bool) {
 	if !s.field.home {
 		return
 	}
@@ -51,7 +51,7 @@ func (s *State) comeHome(c *ui.Ctx, el ui.Handle, animate bool) {
 // shift moves the field to frames, the layout at rest of what f found: at
 // once, or from what it drew on one spring, the change taking over from
 // wherever one under way has got to.
-func (s *State) shift(c *ui.Ctx, field ui.Handle, frames []stageFrame, f found, shapes []shape, visTop, visBot float32, animate bool) []stageFrame {
+func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, shapes []shape, visTop, visBot float32, animate bool) []stageFrame {
 	if s.field.shown == nil {
 		s.field.shown, s.field.shownShape = map[string]card{}, map[string]shape{}
 	}
@@ -217,7 +217,7 @@ func rest(t, t0 float32) float32 {
 
 // along is what goes along with the field's change, named key, standing
 // at now and going to target.
-func (s *State) along(c *ui.Ctx, el ui.Handle, key string, now, target float32) float32 {
+func (s *State) along(c *ui.Ctx, el ui.Node, key string, now, target float32) float32 {
 	if t := s.field.changeT; t >= 0 {
 		if s.field.now.depth == stageSwap {
 			t = components.GlideEase(t)

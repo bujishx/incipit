@@ -134,14 +134,14 @@ func (s *State) moveStrip(to float32, animate bool) {
 // columns, its overview, and the statistics of the sheet in front. Seen
 // from the field it stands in its corner, what it holds taking no input
 // (leanDesk).
-func (s *State) deskView(c *ui.Ctx, semantic theme.Theme, layout theme.Layout, scene stageScene, rest stageRect, viewCh ui.Float, settled bool, w, h float32, animate bool) {
+func (s *State) deskView(c *ui.Ctx, semantic theme.Theme, layout theme.Layout, scene stageScene, rest stageRect, viewCh ui.Channel, settled bool, w, h float32, animate bool) {
 	k := s.Settings.UIFontSize / theme.DefaultUIFontSize
 	gutter := layout.ContentGutter * k
 	on := s.OnDesk()
 	flying := !settled
 	deskHovered := ui.Use[bool](c)
-	renderArea := func(c *ui.Ctx, area ui.Handle) {
-		area.Float().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).Bg(semantic.Surface.Background)
+	renderArea := func(c *ui.Ctx, area ui.Node) {
+		area.Absolute().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).Bg(semantic.Surface.Background)
 		frame := s.leanDesk(c, area, semantic, scene.Desk, rest, viewCh, w, h, scene.Upright, flying)
 		if on && settled {
 			s.followPointer(c, area)
@@ -199,8 +199,8 @@ func (s *State) deskView(c *ui.Ctx, semantic theme.Theme, layout theme.Layout, s
 				s.deskDrops(c, semantic, area, scene.Desk.Scale, animate)
 				if len(s.Open) > 0 {
 					ui.Key(c, "desk-ctx", func() {
-						components.AttachContextMenu(c, semantic, locales.GoToDesk(), s.openSheetsMenu, func(c *ui.Ctx, h ui.Handle) {
-							h.Float().Fill()
+						components.AttachContextMenu(c, semantic, locales.GoToDesk(), s.openSheetsMenu, func(c *ui.Ctx, h ui.Node) {
+							h.Absolute().Fill()
 						}, passiveContextMenuOpts())
 					})
 				}
@@ -215,7 +215,7 @@ func (s *State) deskView(c *ui.Ctx, semantic theme.Theme, layout theme.Layout, s
 // deskDrops makes the desk, resting in its lane at scale, take sheets
 // dropped on it, or the tray whole: they open on it beside the sheet in
 // front, the field staying in front. It is ringed while they are over it.
-func (s *State) deskDrops(c *ui.Ctx, semantic theme.Theme, area ui.Handle, scale float32, animate bool) {
+func (s *State) deskDrops(c *ui.Ctx, semantic theme.Theme, area ui.Node, scale float32, animate bool) {
 	over := s.dragOn(c, area, takes{sheets: true}, func(dropped shellDrag) {
 		for _, id := range s.carried(dropped) {
 			s.Library.OpenSheet(id, true)
@@ -226,7 +226,7 @@ func (s *State) deskDrops(c *ui.Ctx, semantic theme.Theme, area ui.Handle, scale
 	if lit > 0.001 {
 		k := s.Settings.UIFontSize / theme.DefaultUIFontSize
 		width, ring := 2/max(scale, 0.01), semantic.Accent.Foreground.ScaleAlpha(lit)
-		ui.Box(c).Float().Fill().PassThrough().
+		ui.Box(c).Absolute().Fill().PassThrough().
 			Radius(laneRadius * k / max(scale, 0.01)).
 			Border(ui.Border{Width: width, Color: ring})
 	}
@@ -240,7 +240,7 @@ func (s *State) deskEmpty(c *ui.Ctx, semantic theme.Theme, hovered bool, w, h, k
 		inv := max(w, 1) / max(rest.W, 1)
 		visible := max(0, w-rest.X) * inv
 		radius := deskCorner(k, 1-s.view) * inv
-		box := ui.Row(c).Float().Pos(0, 0).Size(ui.Px(w), ui.Px(h))
+		box := ui.Row(c).Absolute().Pos(0, 0).Size(ui.Px(w), ui.Px(h))
 		hover := hoverAmount(c, box, hovered, animate)
 		line := components.Blend(semantic.Border.Default, semantic.Accent.Foreground, hover)
 		box.Pad(ui.Edge{Right: max(0, w-visible)}).Align(ui.AlignCenter, ui.AlignCenter).
@@ -254,10 +254,10 @@ func (s *State) deskEmpty(c *ui.Ctx, semantic theme.Theme, hovered bool, w, h, k
 func emptySpec(animate bool) ui.PresenceSpec {
 	if !animate {
 		snap := ui.SpringSpec{Instant: true}
-		return ui.PresenceSpec{Enter: snap, Exit: snap, From: ui.Style{}.Opacity(0)}
+		return ui.PresenceSpec{Enter: snap, Exit: snap, From: ui.Visual{}.Opacity(0)}
 	}
 	sp := components.Glide(components.MotionScene)
-	return ui.PresenceSpec{Enter: sp, Exit: sp, From: ui.Style{}.Opacity(0)}
+	return ui.PresenceSpec{Enter: sp, Exit: sp, From: ui.Visual{}.Opacity(0)}
 }
 
 // deskStrip draws the strip's columns.
@@ -387,7 +387,7 @@ func (s *State) room(c *ui.Ctx, semantic theme.Theme, key string, at int, last b
 			if at > 0 {
 				ui.Box(c).W(ui.Px(columnGap)).H(ui.Pct(1)).Bg(line)
 			}
-			ui.Box(c).Float().InsetTop(0).InsetLeft(0).InsetRight(0).H(ui.Px(titleLine(c))).DragWindow()
+			ui.Box(c).Absolute().InsetTop(0).InsetLeft(0).InsetRight(0).H(ui.Px(titleLine(c))).DragWindow()
 		})
 	default:
 		room.Bg(line)
@@ -396,7 +396,7 @@ func (s *State) room(c *ui.Ctx, semantic theme.Theme, key string, at int, last b
 
 // pan has a drag on el move the strip, and a drag let go carry it on, to
 // pin at a column's start it comes near.
-func (s *State) pan(el ui.Handle) {
+func (s *State) pan(el ui.Node) {
 	el.OnPan(ui.PanOpts{
 		Slop:       4,
 		Cursor:     input.CursorDefault,
@@ -464,7 +464,7 @@ func (s *State) magnet(c *ui.Ctx, k float32, animate bool) {
 // across where they meet, on el, while its sheet is set at once at the
 // width it comes to (settled): its text is set again once, not on every
 // frame of the way, and the column clips it as it opens out or closes up.
-func (s *State) columnWidth(c *ui.Ctx, el ui.Handle, columns []deskColumn, inner, k float32, animate bool) (shown, settled float32) {
+func (s *State) columnWidth(c *ui.Ctx, el ui.Node, columns []deskColumn, inner, k float32, animate bool) (shown, settled float32) {
 	page := s.Settings.Prose().Column() + 2*sheetPad*k
 	n := float32(stagePerWindow(len(columns), inner, page, columnGap))
 	settled = stageColumnWidth(inner, n, columnGap)
@@ -483,7 +483,7 @@ func (s *State) columnWidth(c *ui.Ctx, el ui.Handle, columns []deskColumn, inner
 // frame before; its place is counted for the magnet and the scrubber, and
 // it is brought into view where asked (bringInView). origin is where the
 // strip's columns start in the window.
-func (s *State) column(c *ui.Ctx, of deskColumn, w, settled, origin float32, interactive, animate bool) (ui.Handle, *ui.Ref, bool, bool, geom.RectF) {
+func (s *State) column(c *ui.Ctx, of deskColumn, w, settled, origin float32, interactive, animate bool) (ui.Node, *ui.Ref, bool, bool, geom.RectF) {
 	key := of.key()
 	colHovered := ui.Use[bool](c)
 	colRef := ui.Use[ui.Ref](c)
@@ -560,7 +560,7 @@ const columnDim = 0.55
 
 // columnShows is how far what a column holds shows, as it comes in front
 // or goes from it. A column alone on the desk is always in front.
-func (s *State) columnShows(c *ui.Ctx, col ui.Handle, front, animate bool) float32 {
+func (s *State) columnShows(c *ui.Ctx, col ui.Node, front, animate bool) float32 {
 	target := float32(columnDim)
 	if front || len(s.desk.columns) == 1 {
 		target = 1
@@ -588,7 +588,7 @@ func (s *State) statistics(c *ui.Ctx, semantic theme.Theme, layout theme.Layout,
 		return
 	}
 	scale := s.Settings.UIFontSize
-	button := ui.Row(c).Float().InsetRight(gutter).InsetBottom(0).
+	button := ui.Row(c).Absolute().InsetRight(gutter).InsetBottom(0).
 		H(ui.Px(layout.Status*scale/theme.DefaultUIFontSize)).
 		Align(ui.AlignCenter, ui.AlignCenter).PreserveFocus().Cursor(input.CursorPointer).
 		Access(ui.Access{Role: input.RoleButton, Label: s.Statistics, Actions: input.ActionPress}).
@@ -596,7 +596,7 @@ func (s *State) statistics(c *ui.Ctx, semantic theme.Theme, layout theme.Layout,
 	button.Body(func() {
 		components.TabularCenteredLabel(c, s.Statistics, theme.TextXSmall, semantic.Text.Muted).
 			Interactive(ui.Interactive{
-				Hover:  ui.Style{}.Fg(semantic.Text.Default),
+				Hover:  ui.Visual{}.Fg(semantic.Text.Default),
 				Spring: components.HoverInSpring(animate),
 			})
 	})

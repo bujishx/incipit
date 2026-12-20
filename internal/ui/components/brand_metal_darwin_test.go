@@ -14,7 +14,7 @@ import (
 func TestBrandMarkMetalAOTShaderParity(t *testing.T) {
 	settings := theme.DefaultSettings()
 	drawnMetal := ui.NewState(float32(0))
-	tvMetal, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tvMetal, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		semantic := settings.Semantic()
 		theme.Provide(c, settings, semantic, func() {
 			ui.Box(c).Fill().Bg(semantic.Surface.Background).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
@@ -22,14 +22,14 @@ func TestBrandMarkMetalAOTShaderParity(t *testing.T) {
 				mark.View(c, 120, 120, semantic.Text.Default, drawnMetal.Get(c))
 			})
 		})
-	}, uitest.TestViewOptions{Width: 160, Height: 160, Scale: 1, Backend: uitest.BackendMetal})
+	}, uitest.TestRootOpts{Width: 160, Height: 160, Scale: 1, Backend: uitest.BackendMetal})
 	if err != nil {
 		t.Skipf("metal backend unavailable: %v", err)
 	}
 	defer tvMetal.Close()
 
 	drawnSW := ui.NewState(float32(0))
-	tvSW, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tvSW, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		semantic := settings.Semantic()
 		theme.Provide(c, settings, semantic, func() {
 			ui.Box(c).Fill().Bg(semantic.Surface.Background).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
@@ -37,7 +37,7 @@ func TestBrandMarkMetalAOTShaderParity(t *testing.T) {
 				mark.View(c, 120, 120, semantic.Text.Default, drawnSW.Get(c))
 			})
 		})
-	}, uitest.TestViewOptions{Width: 160, Height: 160, Scale: 1, Backend: uitest.BackendSoftware})
+	}, uitest.TestRootOpts{Width: 160, Height: 160, Scale: 1, Backend: uitest.BackendSoftware})
 	if err != nil {
 		t.Fatal(err)
 	}

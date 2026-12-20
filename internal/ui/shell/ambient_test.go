@@ -25,7 +25,7 @@ func (quietCard) drawsLive(*State) bool  { return false }
 func (quietCard) shape(_ *State, _ *ui.Ctx, m blockMetrics) shape {
 	return shape{size: stageSize{W: m.col + 2*m.pad, H: m.head + 2*m.pad}}
 }
-func (q quietCard) view(_ *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, _ stageFrame, _ shape, _ bool, m blockMetrics, _ bool) {
+func (q quietCard) view(_ *State, c *ui.Ctx, semantic theme.Theme, box ui.Node, _ stageFrame, _ shape, _ bool, m blockMetrics, _ bool) {
 	box.Body(func() { cardHead(c, semantic, "", q.name, m) })
 }
 

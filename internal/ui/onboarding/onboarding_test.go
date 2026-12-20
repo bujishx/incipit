@@ -25,17 +25,17 @@ type onboardingRect struct {
 }
 
 type onboardingTester struct {
-	tv  *uitest.TestView
+	tv  *uitest.TestRoot
 	rev *ui.State[uint64]
 }
 
 func newOnboardingTester(t *testing.T, build func(*ui.Ctx), still bool) *onboardingTester {
 	t.Helper()
 	rev := ui.NewState[uint64](0)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = rev.Get(c)
 		build(c)
-	}, uitest.TestViewOptions{
+	}, uitest.TestRootOpts{
 		Width:   1200,
 		Height:  820,
 		Scale:   1,
@@ -412,7 +412,7 @@ func TestBackAnimationTriggersAfterIdle(t *testing.T) {
 		t.Fatalf("expected pageWelcome after Back, got %s", w.at.name())
 	}
 	// Click already stepped the first frame of the Back transition, anchoring s.turned.
-	frameNow := time.Unix(0, 0).Add(w.tester.tv.View().Now())
+	frameNow := time.Unix(0, 0).Add(w.tester.tv.Root().Now())
 	if !w.turned.Equal(frameNow) {
 		t.Fatalf("expected s.turned (%v) to anchor to current frame time (%v)", w.turned, frameNow)
 	}
@@ -424,7 +424,7 @@ func TestBackAnimationTriggersAfterIdle(t *testing.T) {
 	}
 	// After a short advance, the animation progresses smoothly rather than finishing immediately.
 	w.tester.Advance(200 * time.Millisecond)
-	laterNow := time.Unix(0, 0).Add(w.tester.tv.View().Now())
+	laterNow := time.Unix(0, 0).Add(w.tester.tv.Root().Now())
 	if got := w.inkAfter(laterNow, 120*time.Millisecond, 1100*time.Millisecond, true); got <= 0 || got >= 1 {
 		t.Fatalf("expected inkAfter after 200ms to be mid-transition in (0,1), got %v", got)
 	}
@@ -703,10 +703,10 @@ func TestCompactWindowKeepsFooterVisible(t *testing.T) {
 		Holds: func(string) bool { return false },
 	})
 	rev := ui.NewState[uint64](0)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = rev.Get(c)
 		s.View(c)
-	}, uitest.TestViewOptions{
+	}, uitest.TestRootOpts{
 		Width:   860,
 		Height:  620,
 		Scale:   1,

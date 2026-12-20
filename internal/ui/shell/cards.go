@@ -69,7 +69,7 @@ type cardKind interface {
 	drawsLive(s *State) bool
 	// view fills box, the card at its own size, as sh lays it out; current
 	// while the field still shows it, not on its way out.
-	view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, fr stageFrame, sh shape, current bool, m blockMetrics, animate bool)
+	view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Node, fr stageFrame, sh shape, current bool, m blockMetrics, animate bool)
 }
 
 // source answers the field's query text with cards, added to f.
@@ -268,7 +268,7 @@ func (s *State) cardView(c *ui.Ctx, semantic theme.Theme, fr stageFrame, cd card
 			// or less of itself, and is never stretched. It moves by its transform,
 			// never its layout: standing, a translation paints its text as text at
 			// rest, on whole pixels and with subpixel antialiasing.
-			frame := ui.Box(c).Float().Pos(0, 0).Size(ui.Px(fr.Size.W), ui.Px(fr.Rect.H/max(scale, 0.01))).
+			frame := ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(fr.Size.W), ui.Px(fr.Rect.H/max(scale, 0.01))).
 				TransformOrigin(0, 0).ScaleXY(scale, scale).Translate(at.X+fr.Rect.X, at.Y+fr.Rect.Y).
 				Opacity(fr.Shown).Radius(12*m.k).Clip(ui.ClipRounded).Access(ui.Access{Role: input.RoleGroup})
 			// The rim is inside the card's edge and takes room from what it holds:

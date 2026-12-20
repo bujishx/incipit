@@ -361,7 +361,7 @@ func TestExportDestinationPickerLaysOutHorizontallyWithoutOverlap(t *testing.T) 
 	tester := newWindowTester(t, app.exportView, 900, 620)
 	tester.Frame()
 
-	tree := tester.tv.View().Dev().TreeSnapshot()
+	tree := tester.tv.Root().Dev().TreeSnapshot()
 	var btnID uint64
 	for _, n := range tree {
 		if n.Role == input.RoleButton && n.Label == locales.ExportPlace() {
@@ -469,7 +469,7 @@ func TestExportPreviewPagesDoesNotCullPage2WhenScrolled(t *testing.T) {
 	// Scroll preview down well past page 1's height so page 2 is in the viewport
 	// and scrollY > pageBox.Visible.H (the exact condition that previously culled page 2).
 	var previewX, previewY float64
-	for _, n := range tester.tv.View().Dev().TreeSnapshot() {
+	for _, n := range tester.tv.Root().Dev().TreeSnapshot() {
 		if n.Role == input.RoleImage && n.Bounds.W > 100 && n.Bounds.H > 100 {
 			previewX = n.Bounds.X + n.Bounds.W/2
 			previewY = n.Bounds.Y + min(n.Bounds.H/2, 120)

@@ -61,11 +61,11 @@ func TestEdgeFadesMatchGradientMasks(t *testing.T) {
 							el.textSystem = sys
 						}
 						ui.Box(c).Fill().Bg(el.Theme.Surface.Page).Body(func() {
-							ui.Box(c).Float().Pos(0, 0).Size(ui.Px(160), ui.Px(float32(height))).
+							ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(160), ui.Px(float32(height))).
 								Draw(draw).DrawOver(func(p *ui.Canvas, bounds geom.RectF) {
 								paintReferenceEdges(p, bounds, el.Theme.Surface.Page, top, bottom)
 							})
-							ui.Box(c).Float().Pos(160, 0).Size(ui.Px(160), ui.Px(float32(height))).
+							ui.Box(c).Absolute().Pos(160, 0).Size(ui.Px(160), ui.Px(float32(height))).
 								Draw(draw).DrawOver(func(p *ui.Canvas, bounds geom.RectF) {
 								el.paintEdges(p, textRect(bounds))
 							})

@@ -24,7 +24,7 @@ const (
 
 // Hint attaches a delayed hover/focus tooltip in the shell's raised hairline
 // material to el via Etch's overlay.AttachTooltip without disturbing focus or layout.
-func Hint(c *ui.Ctx, semantic theme.Theme, el ui.Handle, label, binding string, side HintSide) ui.Handle {
+func Hint(c *ui.Ctx, semantic theme.Theme, el ui.Node, label, binding string, side HintSide) ui.Node {
 	if label == "" || c == nil || el.Key() == 0 {
 		return el
 	}
@@ -47,7 +47,7 @@ func Hint(c *ui.Ctx, semantic theme.Theme, el ui.Handle, label, binding string, 
 	animate := !ReducedMotion(c) && MotionEnabled(c, true)
 
 	return overlay.AttachTooltip(c, el,
-		func(c *ui.Ctx, h ui.Handle, st overlay.OverlayState) {
+		func(c *ui.Ctx, h ui.Node, st overlay.OverlayState) {
 			h = h.PadXY(8*k, 4*k).
 				Shadow(ui.Shadow{OffsetY: 2 * k, Blur: 10 * k, Color: ui.RGBA(0, 0, 0, 0.14)})
 			h.Bind().Opacity(st.Progress)

@@ -17,7 +17,7 @@ func TestActionDockKeepsDocumentTextInputFocus(t *testing.T) {
 	text := ""
 	buf := edit.NewTextBuffer(text)
 	clicked := false
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		semantic := settings.Semantic()
 		theme.Provide(c, settings, semantic, func() {
 			ui.Col(c).Fill().PadAll(12).Body(func() {
@@ -50,7 +50,7 @@ func TestActionDockKeepsDocumentTextInputFocus(t *testing.T) {
 				}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 500, Height: 160, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 500, Height: 160, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestActionDockIsOneKeyboardFocusGroup(t *testing.T) {
 	t.Parallel()
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			ui.Col(c).Fill().PadAll(12).Body(func() {
 				Button{Key: "before", Label: "Before"}.View(c, semantic)
@@ -96,7 +96,7 @@ func TestActionDockIsOneKeyboardFocusGroup(t *testing.T) {
 				Button{Key: "after", Label: "After"}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 500, Height: 220, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 500, Height: 220, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestActionDockGrowsAsAGroupComes(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 	more := ui.NewState(false)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			button := func(key string) func() {
 				return func() {
@@ -147,7 +147,7 @@ func TestActionDockGrowsAsAGroupComes(t *testing.T) {
 				ActionDock{Key: "actions", Label: "Writing actions", Groups: groups, Room: 400, Animate: true}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 500, Height: 160, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 500, Height: 160, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestActionDockShrinksAsFirstGroupLeaves(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 	showFirst := ui.NewState(true)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			renderBtn := func(ctx *ui.Ctx, key string) {
 				IconButton{Key: key, Label: key, Icon: IconBold.SVG(), Style: SubtleButton, Size: MediumButton}.View(ctx, semantic)
@@ -198,7 +198,7 @@ func TestActionDockShrinksAsFirstGroupLeaves(t *testing.T) {
 				ActionDock{Key: "actions", Label: "Writing actions", Groups: groups, Room: 400, Animate: true}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 500, Height: 160, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 500, Height: 160, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestActionDockResizesSmoothlyOnDropdownLabelChange(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 	label := ui.NewState("Text")
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			cur := label.Get(c)
 			groups := []ToolGroup{{
@@ -246,7 +246,7 @@ func TestActionDockResizesSmoothlyOnDropdownLabelChange(t *testing.T) {
 				ToolBar{Key: "writing-actions", Label: "Writing actions", Groups: groups, Room: 460, Animate: true, Move: true}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 500, Height: 160, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 500, Height: 160, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ func TestToolBarShrinkExpandNoOverlap(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 	canShrink := ui.NewState(false)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			groups := []ToolGroup{
 				{Key: "marks", Label: "Marks", Shape: ToolToggles, Tools: []Tool{
@@ -292,7 +292,7 @@ func TestToolBarShrinkExpandNoOverlap(t *testing.T) {
 				ToolBar{Key: "selection-tools-bar", Label: "Selection tools", Groups: groups, Room: 460, Animate: true, Move: true, Size: CompactButton}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 500, Height: 160, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 500, Height: 160, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +321,7 @@ func TestActionDockExitingMiddleGroupStaysInPlaceNoZeroJump(t *testing.T) {
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
 	showKind := ui.NewState(true)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			groups := []ToolGroup{{
 				Key: "insert", Label: "Insert", Shape: ToolActions,
@@ -344,7 +344,7 @@ func TestActionDockExitingMiddleGroupStaysInPlaceNoZeroJump(t *testing.T) {
 				ToolBar{Key: "writing-actions", Label: "Writing actions", Groups: groups, Room: 460, Animate: true, Move: true}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 500, Height: 160, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 500, Height: 160, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +379,7 @@ func TestActionDockEnteringGroupDoesNotSnapOnFrame2(t *testing.T) {
 	semantic := settings.Semantic()
 	more := ui.NewState(false)
 	tick := ui.NewState(0)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = tick.Get(c)
 		theme.Provide(c, settings, semantic, func() {
 			button := func(key string) func() {
@@ -395,7 +395,7 @@ func TestActionDockEnteringGroupDoesNotSnapOnFrame2(t *testing.T) {
 				ActionDock{Key: "actions", Label: "Writing actions", Groups: groups, Room: 400, Animate: true}.View(c, semantic)
 			})
 		})
-	}, uitest.TestViewOptions{Width: 400, Height: 140, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 400, Height: 140, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,7 +447,7 @@ func TestActionDockEnteringGroupDoesNotSnapOnFrame2(t *testing.T) {
 	}
 }
 
-func renderedDockWidth(tv *uitest.TestView) float32 {
+func renderedDockWidth(tv *uitest.TestRoot) float32 {
 	w, h, px := tv.Readback()
 	r0, g0, b0 := px[0], px[1], px[2]
 	minX, maxX := w, -1

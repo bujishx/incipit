@@ -434,13 +434,13 @@ func TestPicturesSetWakeIfNilRaceFree(t *testing.T) {
 }
 
 type countingImageStore struct {
-	*ui.View
+	*ui.Root
 	uploads int
 	deletes int
 }
 
 func (s *countingImageStore) UploadImageBytes(w, h int, data []byte, format gpu.TextureFormat) (gpu.ImageHandle, error) {
-	hnd, err := s.View.UploadImageBytes(w, h, data, format)
+	hnd, err := s.Root.UploadImageBytes(w, h, data, format)
 	if err == nil && hnd.Valid() {
 		s.uploads++
 	}
@@ -448,7 +448,7 @@ func (s *countingImageStore) UploadImageBytes(w, h int, data []byte, format gpu.
 }
 
 func (s *countingImageStore) DeleteImage(h gpu.ImageHandle) bool {
-	if s.View.DeleteImage(h) {
+	if s.Root.DeleteImage(h) {
 		s.deletes++
 		return true
 	}
@@ -475,8 +475,8 @@ func TestPicturesReleaseStore(t *testing.T) {
 	defer v1.Detach()
 	v2 := ui.New(nil)
 	defer v2.Detach()
-	s1 := &countingImageStore{View: v1}
-	s2 := &countingImageStore{View: v2}
+	s1 := &countingImageStore{Root: v1}
+	s2 := &countingImageStore{Root: v2}
 
 	h1, ok := bmp.HandleFor(s1)
 	if !ok || !h1.Valid() {

@@ -20,7 +20,7 @@ func TestMoveToFollowsTheGroupsLevels(t *testing.T) {
 	tester := newShellTester(t, func(c *ui.Ctx) {
 		components.AttachContextMenu(c, semantic, "Here", func(m *components.Menu) {
 			state.moveMenu(m, func(group string) { moved = group }, exclude...)
-		}, func(c *ui.Ctx, h ui.Handle) {
+		}, func(c *ui.Ctx, h ui.Node) {
 			h.PadAll(20).Body(func() { ui.Text(c, "Here", ui.TextStyle{}) })
 		})
 	}, 400, 300)

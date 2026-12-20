@@ -82,13 +82,13 @@ func facePreview(c *ui.Ctx, m metrics, semantic theme.Theme, family string) {
 func menuPreview(c *ui.Ctx, m metrics, semantic theme.Theme, drawn bool) {
 	ui.Box(c).W(ui.Pct(1)).H(ui.Px(previewHeight * 1.05 * m.k)).Bg(semantic.Surface.Page).Clip(ui.ClipRect).Body(func() {
 		// Lines of a page behind it.
-		ui.Col(c).Float().InsetTop(14 * m.k).InsetLeft(14 * m.k).InsetRight(14 * m.k).Gap(9 * m.k).Body(func() {
+		ui.Col(c).Absolute().InsetTop(14 * m.k).InsetLeft(14 * m.k).InsetRight(14 * m.k).Gap(9 * m.k).Body(func() {
 			for _, w := range []float32{0.92, 0.78, 0.86, 0.60} {
 				ui.Box(c).W(ui.Pct(w)).H(ui.Px(5 * m.k)).Radius(3 * m.k).Bg(semantic.Text.Muted.ScaleAlpha(0.22))
 			}
 		})
 		items := []string{locales.Open(), locales.OpenAlongside(), "", locales.Duplicate()}
-		panel := ui.Col(c).Float().InsetLeft(34 * m.k).InsetTop(10 * m.k).W(ui.Px(150 * m.k)).PadAll(5 * m.k)
+		panel := ui.Col(c).Absolute().InsetLeft(34 * m.k).InsetTop(10 * m.k).W(ui.Px(150 * m.k)).PadAll(5 * m.k)
 		dark := semantic.Dark
 		if drawn {
 			components.ElevatedSurface(panel, semantic, m.scale, components.PopoverElevation).

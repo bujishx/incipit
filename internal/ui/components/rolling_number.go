@@ -92,7 +92,7 @@ func (n *RollingNumber) View(c *ui.Ctx, key string, value int, size, lineH float
 		if !animate {
 			wSpec.Instant = true
 		}
-		w = ui.AnimateFloat(c, targetW, wSpec)
+		w = ui.AnimateValue(c, targetW, wSpec)
 		w = max(0, w)
 
 		pruneTick := ui.UseState(c, 0)
@@ -115,8 +115,8 @@ func (n *RollingNumber) View(c *ui.Ctx, key string, value int, size, lineH float
 				if e.mountDir != 0 {
 					initialA = 0
 				}
-				y := ui.Float{}.Add(c, yTarget)
-				a := ui.Float{}.Add(c, aTarget)
+				y := ui.Channel{}.Add(c, yTarget)
+				a := ui.Channel{}.Add(c, aTarget)
 				settled := false
 				ui.Key(c, e.seq, func() {
 					exitSettled := ui.Use[bool](c)
@@ -162,7 +162,7 @@ func AnimatedText(c *ui.Ctx, key, txt string, size, lineH float32, ink ui.Color,
 		if !animate {
 			wSpec.Instant = true
 		}
-		w = ui.AnimateFloat(c, targetW, wSpec)
+		w = ui.AnimateValue(c, targetW, wSpec)
 		w = max(0, w)
 		ui.Box(c).Size(ui.Px(w), ui.Px(lineH)).Shrink(0).Clip(ui.ClipRect).Body(func() {
 			ui.Text(c, txt, ui.TextStyle{

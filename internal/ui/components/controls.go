@@ -14,7 +14,7 @@ import (
 
 // TagChip is a tag as the app shows one beside the page, in the sheet
 // list and the page's tag picker.
-func TagChip(c *ui.Ctx, text string, size theme.TextSize, pad, width float32, fill, ink ui.Color) ui.Handle {
+func TagChip(c *ui.Ctx, text string, size theme.TextSize, pad, width float32, fill, ink ui.Color) ui.Node {
 	scale := UIFontSize(c)
 	return ui.Row(c).
 		H(ui.Px(size.LineHeight(scale)+theme.Space04.DIPs(scale))).
@@ -29,7 +29,7 @@ func TagChip(c *ui.Ctx, text string, size theme.TextSize, pad, width float32, fi
 }
 
 // BadgeFrame gives el a pill badge's geometry at the UI size scale.
-func BadgeFrame(el ui.Handle, scale float32) ui.Handle {
+func BadgeFrame(el ui.Node, scale float32) ui.Node {
 	height := theme.DefaultControls.Scaled(scale).Badge
 	return el.Shrink(0).H(ui.Px(height)).PadXY(theme.Space06.DIPs(scale), 0).
 		Radius(height/2).Align(ui.AlignStart, ui.AlignCenter)
@@ -43,7 +43,7 @@ type Swatch struct {
 	Action   func()
 }
 
-func (s Swatch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (s Swatch) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	scale := UIFontSize(c)
 	size := 22 * scale / theme.DefaultUIFontSize
 	ring := ui.Transparent()
@@ -54,7 +54,7 @@ func (s Swatch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	if s.Selected {
 		states |= input.AccessChecked | input.AccessSelected
 	}
-	var button ui.Handle
+	var button ui.Node
 	ui.Key(c, s.Key, func() {
 		ref := ui.Use[ui.Ref](c)
 		if ref.IsFocusVisible(c) {
@@ -89,13 +89,13 @@ type menuButtonSlot struct {
 	rev           ui.State[uint64]
 	items         []overlay.MenuItem
 	triggerBounds geom.RectF
-	trig          ui.Handle
+	trig          ui.Node
 }
 
-func (b MenuButton) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (b MenuButton) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	cfg := menuStyleKey.Get(c)
 	scale := UIFontSize(c)
-	var trig ui.Handle
+	var trig ui.Node
 	ui.Key(c, b.Key, func() {
 		slot := ui.Use[menuButtonSlot](c)
 		ui.Scope(c, func(c *ui.Ctx) {
@@ -118,7 +118,7 @@ func (b MenuButton) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 				}
 			}
 			overlay.Menu(c, &slot.open, slot.items,
-				func(c *ui.Ctx, h ui.Handle, opened bool) {
+				func(c *ui.Ctx, h ui.Node, opened bool) {
 					h = h.OnLayout(func(bounds, _ geom.RectF) {
 						slot.triggerBounds = bounds
 					})
@@ -133,7 +133,7 @@ func (b MenuButton) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 						Animate:   b.Animate,
 					}, h, true)
 				},
-				func(c *ui.Ctx, h ui.Handle, it overlay.MenuItem, st overlay.MenuRenderItemState) {
+				func(c *ui.Ctx, h ui.Node, it overlay.MenuItem, st overlay.MenuRenderItemState) {
 					renderIncipitMenuItem(c, h, it, st, semantic, scale, func() { slot.open.Set(false) })
 				},
 				menuOpts,
@@ -157,11 +157,11 @@ type ChoiceButton struct {
 	Action   func()
 }
 
-func (b ChoiceButton) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
-	return choiceButtonView(c, semantic, b, ui.Handle{}, false)
+func (b ChoiceButton) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
+	return choiceButtonView(c, semantic, b, ui.Node{}, false)
 }
 
-func choiceButtonView(c *ui.Ctx, semantic theme.Theme, b ChoiceButton, into ui.Handle, hasInto bool) ui.Handle {
+func choiceButtonView(c *ui.Ctx, semantic theme.Theme, b ChoiceButton, into ui.Node, hasInto bool) ui.Node {
 	scale := UIFontSize(c)
 	k := scale / theme.DefaultUIFontSize
 	if b.Size == 0 {
@@ -205,7 +205,7 @@ func choiceButtonView(c *ui.Ctx, semantic theme.Theme, b ChoiceButton, into ui.H
 			content()
 		},
 	}).Shrink(0).
-		Pad(ui.PadTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space08.DIPs(scale))).
+		Pad(ui.EdgeTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space08.DIPs(scale))).
 		Gap(theme.Space04.DIPs(scale)).
 		Align(ui.AlignStart, ui.AlignCenter)
 }
@@ -221,10 +221,10 @@ type NumberField struct {
 	Increase    func()
 }
 
-func (n NumberField) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (n NumberField) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	scale := UIFontSize(c)
 	metrics := theme.DefaultControls.Scaled(scale)
-	var out ui.Handle
+	var out ui.Node
 	ui.Key(c, n.Key, func() {
 		out = ui.Row(c).H(ui.Px(metrics.Height)).Shrink(0).Align(ui.AlignStart, ui.AlignCenter).
 			Gap(theme.Space04.DIPs(scale)).PadXY(theme.Space04.DIPs(scale), 0).

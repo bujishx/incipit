@@ -38,7 +38,7 @@ const (
 // record stands until another folder is chosen.
 func welcome(defaultRoot, userData string, lost *onboarding.Lost, opened func(*AppState)) {
 	var window *etch.Window
-	var view *ui.View
+	var view *ui.Root
 	wakeWindow := func() {
 		if window != nil && !window.IsDestroyed() {
 			window.Invalidate()

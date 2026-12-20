@@ -31,7 +31,7 @@ type testAccessNode struct {
 }
 
 type shellTester struct {
-	tv    *uitest.TestView
+	tv    *uitest.TestRoot
 	rev   *ui.State[uint64]
 	now   time.Time
 	ts    time.Duration
@@ -49,11 +49,11 @@ func newShellTester(t testing.TB, build func(*ui.Ctx), w, h int) *shellTester {
 		vpW: float64(w),
 		vpH: float64(h),
 	}
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = rev.Get(c)
 		build(c)
 		st.now = (*theme.Transition)(nil).FrameNow(c)
-	}, uitest.TestViewOptions{
+	}, uitest.TestRootOpts{
 		Width:   w,
 		Height:  h,
 		Scale:   1,
@@ -306,7 +306,7 @@ func (st *shellTester) Texts() []string {
 		add(n.Text)
 		add(n.Label)
 	}
-	for _, info := range st.tv.View().Dev().TreeSnapshot() {
+	for _, info := range st.tv.Root().Dev().TreeSnapshot() {
 		add(info.Text)
 		add(info.Label)
 	}

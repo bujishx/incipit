@@ -27,10 +27,10 @@ type inlineNameSlot struct {
 
 // inlineNameInput mounts an inline rename TextInput with SelectAll on first mount,
 // Escape to cancel, and Enter/Blur/OutsidePress to commit.
-func inlineNameInput(c *ui.Ctx, semantic theme.Theme, key string, val *string, style text.Style, fg ui.Color, label string, autoFocus bool) (ui.Handle, nameEditAction) {
+func inlineNameInput(c *ui.Ctx, semantic theme.Theme, key string, val *string, style text.Style, fg ui.Color, label string, autoFocus bool) (ui.Node, nameEditAction) {
 	var slot *inlineNameSlot
 	var act nameEditAction
-	var h ui.Handle
+	var h ui.Node
 	var nameRef *ui.Ref
 	ui.Key(c, key, func() {
 		slot = ui.Use[inlineNameSlot](c, func(s *inlineNameSlot) {

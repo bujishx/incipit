@@ -32,14 +32,14 @@ const (
 // ElevatedSurface gives an element the shared flat raised material—crisp
 // border and elevated surface fill—while leaving its contents, interaction,
 // and transition to its owner.
-func ElevatedSurface(element ui.Handle, semantic theme.Theme, scale float32, _ Elevation) ui.Handle {
+func ElevatedSurface(element ui.Node, semantic theme.Theme, scale float32, _ Elevation) ui.Node {
 	return element.Radius(theme.DefaultControls.Scaled(scale).PanelRadius).
 		Border(ui.Border{Width: Rim, Color: semantic.Border.Default}).
 		Bg(semantic.Surface.Elevated)
 }
 
 // OutlinedSurface is the raised material set apart by its border alone.
-func OutlinedSurface(element ui.Handle, semantic theme.Theme, scale float32) ui.Handle {
+func OutlinedSurface(element ui.Node, semantic theme.Theme, scale float32) ui.Node {
 	return element.Radius(theme.DefaultControls.Scaled(scale).PanelRadius).
 		Border(ui.Border{Width: Rim, Color: semantic.Border.Default}).
 		Bg(semantic.Surface.Elevated)
@@ -108,7 +108,7 @@ func HorizontalDivider(
 	c *ui.Ctx,
 	semantic theme.Theme,
 	weight DividerWeight,
-) ui.Handle {
+) ui.Node {
 	return ui.Box(c).W(ui.Pct(1)).H(ui.Px(1)).Shrink(0).
 		Bg(DividerColor(semantic, weight))
 }
@@ -116,7 +116,7 @@ func HorizontalDivider(
 func VerticalDivider(
 	c *ui.Ctx,
 	semantic theme.Theme,
-) ui.Handle {
+) ui.Node {
 	return ui.Box(c).W(ui.Px(1)).H(ui.Px(16 * UIFontSize(c) / theme.DefaultUIFontSize)).
 		Shrink(0).Bg(DividerColor(semantic, DefaultDivider))
 }

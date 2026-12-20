@@ -333,7 +333,7 @@ func (s *State) switchKey(ev *ui.InputEvent, _ string) bool {
 // whatever the scrubber's size on the way, so nothing in it reflows as it
 // grows: its field, and its lists, at most list high, over a rule; the
 // overview and the hint of its keys follow it at the foot (deskFoot).
-func (s *State) switcherView(c *ui.Ctx, semantic theme.Theme, width, list float32, animate bool) ui.Handle {
+func (s *State) switcherView(c *ui.Ctx, semantic theme.Theme, width, list float32, animate bool) ui.Node {
 	sw := &s.desk.switcher
 	scale := s.Settings.UIFontSize
 	metrics := theme.DefaultControls.Scaled(scale)
@@ -549,7 +549,7 @@ func switchMeta(row switchRow, now time.Time) string {
 }
 
 // switchHints are the switcher's keys, at the foot beside the overview.
-func (s *State) switchHints(c *ui.Ctx, semantic theme.Theme) ui.Handle {
+func (s *State) switchHints(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	scale := s.Settings.UIFontSize
 	style := components.KeycapStyle(semantic, scale, true)
 	return ui.Row(c).Shrink(0).Gap(theme.Space04.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).Body(func() {

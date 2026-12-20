@@ -9,9 +9,9 @@ import (
 
 // ProgressRing is a ring size across that fills clockwise from the top as
 // far as done says, from 0 to 1.
-func ProgressRing(c *ui.Ctx, key string, size, width, done float32, track, ink ui.Color, label string) ui.Handle {
+func ProgressRing(c *ui.Ctx, key string, size, width, done float32, track, ink ui.Color, label string) ui.Node {
 	done = max(0, min(done, 1))
-	var out ui.Handle
+	var out ui.Node
 	ui.Key(c, key, func() {
 		out = ui.Box(c).Size(ui.Px(size), ui.Px(size)).Shrink(0).
 			Access(ui.Access{Role: input.RoleImage, Label: label}).

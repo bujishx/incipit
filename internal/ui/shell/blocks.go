@@ -16,7 +16,7 @@ import (
 
 // view is what a block holds: a group's head and rows, taking sheets and
 // groups dropped on it.
-func (b block) view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, fr stageFrame, sh shape, current bool, m blockMetrics, animate bool) {
+func (b block) view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Node, fr stageFrame, sh shape, current bool, m blockMetrics, animate bool) {
 	if b.divider || b.section != "" {
 		s.dividerView(c, semantic, b, box, fr, m, animate)
 		return
@@ -49,7 +49,7 @@ func (b block) view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Handle, fr
 
 // dividerView is a list's divider: a group's head across the list, as the
 // head of its card does, or a sort's step, named.
-func (s *State) dividerView(c *ui.Ctx, semantic theme.Theme, b block, box ui.Handle, fr stageFrame, m blockMetrics, animate bool) {
+func (s *State) dividerView(c *ui.Ctx, semantic theme.Theme, b block, box ui.Node, fr stageFrame, m blockMetrics, animate bool) {
 	// Its head alone, standing where a card's words do.
 	over := m
 	box.PadAll(0).Body(func() {
@@ -82,14 +82,14 @@ func (s *State) blockHead(c *ui.Ctx, semantic theme.Theme, b block, fr stageFram
 			icon = groupIcon(*g)
 			ink = groupInk(semantic, *g, ink)
 		}
-		buildHead := func(c *ui.Ctx, head ui.Handle) {
+		buildHead := func(c *ui.Ctx, head ui.Node) {
 			head = head.W(ui.Pct(1)).H(ui.Pct(1)).PadXY(8*m.k, 0).Gap(8*m.k).
 				Align(ui.AlignStart, ui.AlignCenter).Radius(8 * m.k).PreserveFocus().
 				Access(ui.Access{Role: input.RoleButton, Label: b.name(), Actions: input.ActionPress})
 			if g == nil {
 				head = head.Bg(semantic.GhostElement.Background).
 					Interactive(ui.Interactive{
-						Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover),
+						Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
 						Spring: components.HoverInSpring(animate),
 					})
 			} else {
@@ -145,7 +145,7 @@ func (s *State) blockHead(c *ui.Ctx, semantic theme.Theme, b block, fr stageFram
 		}
 		if g != nil {
 			id := "group:" + g.ID
-			components.AttachContextMenu(c, semantic, b.name(), s.rowMenu(id, s.groupMenu(semantic, *g, b.trashed)), func(c *ui.Ctx, wrap ui.Handle) {
+			components.AttachContextMenu(c, semantic, b.name(), s.rowMenu(id, s.groupMenu(semantic, *g, b.trashed)), func(c *ui.Ctx, wrap ui.Node) {
 				wrap.W(ui.Flex(1)).MinW(ui.Px(0)).H(ui.Pct(1)).Body(func() {
 					buildHead(c, ui.Row(c))
 				})
@@ -215,7 +215,7 @@ func listBadge(c *ui.Ctx, semantic theme.Theme, m blockMetrics) {
 // gives a little. A sheet open on the desk is never a fill, which would
 // read as a hover left behind, but its strip (openMark). It keeps where
 // the row stands, for the arrows (keys.go).
-func (s *State) rowFill(c *ui.Ctx, semantic theme.Theme, el ui.Handle, id string, animate bool) {
+func (s *State) rowFill(c *ui.Ctx, semantic theme.Theme, el ui.Node, id string, animate bool) {
 	base, hover, hasHover := semantic.GhostElement.Background, semantic.GhostElement.Hover, true
 	selection := components.NavigationSelection(c, semantic)
 	switch {
@@ -226,12 +226,12 @@ func (s *State) rowFill(c *ui.Ctx, semantic theme.Theme, el ui.Handle, id string
 	}
 	arrival := s.arrivalAt(id, s.frameNow(c))
 	inter := ui.Interactive{
-		Press:  ui.Style{}.Opacity(0.85),
-		Focus:  ui.Style{}.Border(ui.Border{Width: 1, Color: semantic.Border.Focused}),
+		Press:  ui.Visual{}.Opacity(0.85),
+		Focus:  ui.Visual{}.Border(ui.Border{Width: 1, Color: semantic.Border.Focused}),
 		Spring: components.HoverInSpring(animate),
 	}
 	if hasHover {
-		inter.Hover = ui.Style{}.Bg(components.Blend(hover, semantic.Accent.Tint, arrival))
+		inter.Hover = ui.Visual{}.Bg(components.Blend(hover, semantic.Accent.Tint, arrival))
 	}
 	el = el.Bg(components.Blend(base, semantic.Accent.Tint, arrival)).
 		TransformOrigin(0.5, 0.5).
@@ -243,7 +243,7 @@ func (s *State) rowFill(c *ui.Ctx, semantic theme.Theme, el ui.Handle, id string
 func (s *State) groupRow(c *ui.Ctx, semantic theme.Theme, g GroupItem, fr stageFrame, m blockMetrics, animate bool) {
 	id := "group:" + g.ID
 	ui.Key(c, id, func() {
-		components.AttachContextMenu(c, semantic, g.Title(), s.rowMenu(id, s.groupMenu(semantic, g, false)), func(c *ui.Ctx, wrap ui.Handle) {
+		components.AttachContextMenu(c, semantic, g.Title(), s.rowMenu(id, s.groupMenu(semantic, g, false)), func(c *ui.Ctx, wrap ui.Node) {
 			rowWrap := wrap.W(ui.Pct(1)).H(ui.Px(m.groupRow))
 			if animate {
 				rowWrap = rowWrap.Animate(ui.Anim{Key: shellFLIPKey("group-" + g.ID), Layout: true, Spring: listSpring(animate)})
@@ -307,7 +307,7 @@ func (s *State) entryRow(c *ui.Ctx, semantic theme.Theme, e entry, trashed bool,
 		accStates |= input.AccessSelected
 	}
 	ui.Key(c, id, func() {
-		components.AttachContextMenu(c, semantic, sheetTitle(sh), s.rowMenu(id, s.sheetMenu(sh.ID, sh.Pinned, trashed)), func(c *ui.Ctx, wrap ui.Handle) {
+		components.AttachContextMenu(c, semantic, sheetTitle(sh), s.rowMenu(id, s.sheetMenu(sh.ID, sh.Pinned, trashed)), func(c *ui.Ctx, wrap ui.Node) {
 			entryWrap := wrap.W(ui.Pct(1)).H(ui.Px(h)).Shrink(0).Align(ui.AlignStart, ui.AlignStart)
 			if animate {
 				entryWrap = entryWrap.Animate(ui.Anim{Key: shellFLIPKey("entry-" + sh.ID), Layout: true, Spring: listSpring(animate)})
@@ -369,7 +369,7 @@ func (s *State) entryRow(c *ui.Ctx, semantic theme.Theme, e entry, trashed bool,
 						openMark(c, semantic, h, m)
 					}
 					if at > 0 || sh.Pinned || sh.Tasks.All() > 0 {
-						ui.Row(c).Float().InsetRight(pad).InsetBottom(pad).Gap(4*m.k).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
+						ui.Row(c).Absolute().InsetRight(pad).InsetBottom(pad).Gap(4*m.k).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
 							taskRing(c, semantic, sh.Tasks, m)
 							if sh.Pinned {
 								pinBadge(c, semantic, m)
@@ -432,7 +432,7 @@ func dragCount(c *ui.Ctx, semantic theme.Theme, n int, m blockMetrics) {
 		return
 	}
 	line := theme.TextXSmall.LineHeight(m.scale)
-	ui.Row(c).Float().InsetTop(-line/3).InsetRight(-line/3).H(ui.Px(line)).MinW(ui.Px(line)).
+	ui.Row(c).Absolute().InsetTop(-line/3).InsetRight(-line/3).H(ui.Px(line)).MinW(ui.Px(line)).
 		PadXY(4*m.k, 0).Radius(line/2).Align(ui.AlignCenter, ui.AlignCenter).
 		Bg(semantic.Accent.Foreground).PassThrough().Access(ui.Access{Label: locales.SheetsCount(n)}).Body(func() {
 		components.TabularCenteredLabel(c, fmt.Sprint(n), theme.TextXSmall, semantic.Accent.OnAccent).MaxLines(1)
@@ -481,7 +481,7 @@ func (s *State) deskPlace(id string) int {
 // desk and the number for its column in Halo, stands at the foot's end.
 func openMark(c *ui.Ctx, semantic theme.Theme, h float32, m blockMetrics) {
 	thin, inset := 3*m.k, 6*m.k
-	ui.Box(c).Float().Pos(-m.pad/2-thin/2, inset).Size(ui.Px(thin), ui.Px(h-2*inset)).Radius(thin / 2).
+	ui.Box(c).Absolute().Pos(-m.pad/2-thin/2, inset).Size(ui.Px(thin), ui.Px(h-2*inset)).Radius(thin / 2).
 		Bg(semantic.Accent.Foreground).PassThrough()
 }
 

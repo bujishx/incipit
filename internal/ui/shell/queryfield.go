@@ -122,7 +122,7 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 	}
 
 	s.suggestions(c, semantic, in, slot, curVal, f.Value, f.Animate,
-		func(c *ui.Ctx, field ui.Handle, _ bool) {
+		func(c *ui.Ctx, field ui.Node, _ bool) {
 			field.W(ui.Pct(1)).H(ui.Px(metrics.Height)).MinW(ui.Px(0)).
 				Radius(metrics.Radius).
 				Bg(semantic.Surface.Inset).Cursor(input.CursorText).
@@ -185,7 +185,7 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 								ui.Box(c).W(ui.Pct(1)).MinW(ui.Px(0)).H(ui.Px(lineH)).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect).Body(func() {
 									for i, sr := range st.SelectionRects {
 										ui.Key(c, i, func() {
-											ui.Box(c).Float().Pos(float32(sr.X), float32(sr.Y)).Size(ui.Px(float32(sr.W)), ui.Px(float32(sr.H))).
+											ui.Box(c).Absolute().Pos(float32(sr.X), float32(sr.Y)).Size(ui.Px(float32(sr.W)), ui.Px(float32(sr.H))).
 												Bg(semantic.Accent.Muted).PassThrough()
 										})
 									}
@@ -212,7 +212,7 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 										ui.Key(c, "marked", func() {
 											for i, mr := range st.MarkedRects {
 												ui.Key(c, i, func() {
-													ui.Box(c).Float().
+													ui.Box(c).Absolute().
 														Pos(float32(mr.X), float32(mr.Y+max(mr.H-1.5, 0))).
 														Size(ui.Px(float32(mr.W)), ui.Px(1.5)).
 														Bg(semantic.Accent.Foreground.ScaleAlpha(0.85)).PassThrough()
@@ -221,7 +221,7 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 										})
 									}
 									if st.Focused && st.CaretRect.H > 0 {
-										ui.Box(c).Float().
+										ui.Box(c).Absolute().
 											Pos(float32(st.CaretRect.X), float32(st.CaretRect.Y)).
 											Size(ui.Px(max(1.5, float32(st.CaretRect.W))), ui.Px(float32(st.CaretRect.H))).
 											Bg(semantic.Accent.Foreground).PassThrough()
@@ -290,13 +290,13 @@ func (in *queryInput) completing(text string) bool {
 
 const suggestionsShown = 8
 
-func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slot *queryFieldSlot, curVal string, value *string, animate bool, renderTrigger func(c *ui.Ctx, h ui.Handle, open bool), inputRef *ui.Ref, curValPtr *string, prefix string, scope query.Scope) {
+func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slot *queryFieldSlot, curVal string, value *string, animate bool, renderTrigger func(c *ui.Ctx, h ui.Node, open bool), inputRef *ui.Ref, curValPtr *string, prefix string, scope query.Scope) {
 	scale := s.Settings.UIFontSize
 	metrics := theme.DefaultControls.Scaled(scale)
 	pad := theme.Space04.DIPs(scale)
 	row := metrics.Height
 	overlay.Popover(c, &slot.openSt,
-		func(c *ui.Ctx, h ui.Handle, open bool) {
+		func(c *ui.Ctx, h ui.Node, open bool) {
 			renderTrigger(c, h, open)
 			caret := slot.buf.RuneSelection()[1]
 			s.complete(in, prefix, *curValPtr, byteOffset(*curValPtr, caret), scope)
@@ -369,7 +369,7 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 			panel.Bind().Opacity(p.State.Progress)
 			panel.Body(func() {
 				hlInset := components.Rim + pad
-				hl := ui.Box(c).Float().
+				hl := ui.Box(c).Absolute().
 					InsetLeft(hlInset).InsetRight(hlInset).
 					Pos(hlInset, hlInset+float32(in.suggestion-in.first)*row).H(ui.Px(row)).
 					Radius(metrics.PanelRadius - pad).Bg(semantic.GhostElement.Hover).ZOrder(-1).
@@ -563,7 +563,7 @@ func queryRichSpans(prefix, written string, semantic theme.Theme) []ui.TextSpan 
 	return spans
 }
 
-func (s *State) queryText(c *ui.Ctx, semantic theme.Theme, txt string, size theme.TextSize) ui.Handle {
+func (s *State) queryText(c *ui.Ctx, semantic theme.Theme, txt string, size theme.TextSize) ui.Node {
 	scale := s.Settings.UIFontSize
 	colors := make([]ui.Color, len(txt))
 	for i := range colors {

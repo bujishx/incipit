@@ -67,7 +67,7 @@ func (s *State) openColumn(c *ui.Ctx, semantic theme.Theme, page Page, w, settle
 				s.Sheet(c, page, frame)
 			}
 			if shows < 0.999 {
-				ui.Box(c).Float().Fill().ZOrder(2).PassThrough().Bg(semantic.Surface.Page.ScaleAlpha(1 - shows))
+				ui.Box(c).Absolute().Fill().ZOrder(2).PassThrough().Bg(semantic.Surface.Page.ScaleAlpha(1 - shows))
 			}
 		})
 		if s.OnDesk() && front && page.Column == s.ActiveColumn {

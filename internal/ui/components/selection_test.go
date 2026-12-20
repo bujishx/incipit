@@ -19,7 +19,7 @@ type selectionFixture struct {
 	at       [3]bool
 }
 
-func stepFrames(tv *uitest.TestView, d time.Duration) {
+func stepFrames(tv *uitest.TestRoot, d time.Duration) {
 	for elapsed := time.Duration(0); elapsed < d; elapsed += 16 * time.Millisecond {
 		tv.StepFrame(16 * time.Millisecond)
 	}
@@ -55,7 +55,7 @@ func (f *selectionFixture) view(c *ui.Ctx) {
 func TestSelectionTrackAtFollowsTheVisibleHighlight(t *testing.T) {
 	t.Parallel()
 	fixture := &selectionFixture{selected: 0, rev: ui.NewState(0)}
-	tv, err := uitest.NewTestView(fixture.view, uitest.TestViewOptions{Width: 300, Height: 200, Scale: 1, Backend: "software"})
+	tv, err := uitest.NewTestRoot(fixture.view, uitest.TestRootOpts{Width: 300, Height: 200, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestSegmentedSharesOneSlidingHighlight(t *testing.T) {
 	t.Parallel()
 	settings := theme.DefaultSettings()
 	selected := "Starfield"
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		semantic := settings.Semantic()
 		theme.Provide(c, settings, semantic, func() {
 			options := make([]SegmentOption, 0, 2)
@@ -106,7 +106,7 @@ func TestSegmentedSharesOneSlidingHighlight(t *testing.T) {
 			}
 			Segmented{Key: "theme", Label: "Theme", Options: options, Animate: true}.View(c, semantic)
 		})
-	}, uitest.TestViewOptions{Width: 300, Height: 100, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 300, Height: 100, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestSegmentedArrowsMoveFocusAndChoose(t *testing.T) {
 	t.Parallel()
 	settings := theme.DefaultSettings()
 	selected := "Starfield"
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		semantic := settings.Semantic()
 		theme.Provide(c, settings, semantic, func() {
 			options := make([]SegmentOption, 0, 2)
@@ -168,7 +168,7 @@ func TestSegmentedArrowsMoveFocusAndChoose(t *testing.T) {
 			}
 			Segmented{Key: "theme", Label: "Theme", Options: options}.View(c, semantic)
 		})
-	}, uitest.TestViewOptions{Width: 300, Height: 100, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 300, Height: 100, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestHoverEasesInQuicklyAndOutGently(t *testing.T) {
 	t.Parallel()
 	settings := theme.DefaultSettings()
 	semantic := settings.Semantic()
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		theme.Provide(c, settings, semantic, func() {
 			ui.Col(c).W(ui.Px(240)).PadAll(20).Body(func() {
 				ui.Row(c).
@@ -200,12 +200,12 @@ func TestHoverEasesInQuicklyAndOutGently(t *testing.T) {
 					H(ui.Px(32)).
 					Bg(semantic.GhostElement.Background).
 					Interactive(ui.Interactive{
-						Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover).HoverOut(HoverOutSpring(true)),
+						Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover).HoverOut(HoverOutSpring(true)),
 						Spring: HoverInSpring(true),
 					})
 			})
 		})
-	}, uitest.TestViewOptions{Width: 300, Height: 120, Scale: 1, Backend: "software"})
+	}, uitest.TestRootOpts{Width: 300, Height: 120, Scale: 1, Backend: "software"})
 	if err != nil {
 		t.Fatal(err)
 	}

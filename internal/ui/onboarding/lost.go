@@ -145,7 +145,7 @@ func (s *State) lostView(c *ui.Ctx, semantic theme.Theme, m metrics, animate boo
 // lostFolder is the folder the notebook was in, and what is wrong there:
 // no notebook, or one that would not open, and why; under it what the
 // last look found.
-func (s *State) lostFolder(c *ui.Ctx, semantic theme.Theme, m metrics, lost *Lost) ui.Handle {
+func (s *State) lostFolder(c *ui.Ctx, semantic theme.Theme, m metrics, lost *Lost) ui.Node {
 	return ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).PadXY(22*m.k, 18*m.k).Gap(8*m.k).
 		Radius(m.radius).Bg(semantic.Surface.Page).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Body(func() {
 		ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(10*m.k).Align(ui.AlignStart, ui.AlignCenter).Body(func() {

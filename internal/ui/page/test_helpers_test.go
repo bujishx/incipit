@@ -16,7 +16,7 @@ import (
 )
 
 type pageTester struct {
-	*uitest.TestView
+	*uitest.TestRoot
 	w, h        int
 	rev         *ui.State[uint64]
 	axOn        bool
@@ -29,10 +29,10 @@ type pageTester struct {
 func newTester(t *testing.T, root func(*ui.Ctx), w, h int) *pageTester {
 	t.Helper()
 	rev := ui.NewState[uint64](0)
-	tv, err := uitest.NewTestView(func(c *ui.Ctx) {
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
 		_ = rev.Get(c)
 		root(c)
-	}, uitest.TestViewOptions{
+	}, uitest.TestRootOpts{
 		Width:   w,
 		Height:  h,
 		Scale:   1,
@@ -43,18 +43,18 @@ func newTester(t *testing.T, root func(*ui.Ctx), w, h int) *pageTester {
 	}
 	t.Cleanup(tv.Close)
 	tv.StepFrame(0)
-	return &pageTester{TestView: tv, w: w, h: h, rev: rev}
+	return &pageTester{TestRoot: tv, w: w, h: h, rev: rev}
 }
 
 func (tt *pageTester) SetScale(scale float32) {
-	tt.TestView.Resize(tt.w, tt.h, float64(scale))
+	tt.TestRoot.Resize(tt.w, tt.h, float64(scale))
 }
 
 func (tt *pageTester) Frame() {
 	if tt.rev != nil {
 		tt.rev.Touch()
 	}
-	tt.TestView.StepFrame(0)
+	tt.TestRoot.StepFrame(0)
 }
 
 func (tt *pageTester) Advance(d time.Duration) time.Duration {
@@ -64,30 +64,30 @@ func (tt *pageTester) Advance(d time.Duration) time.Duration {
 	rem := d
 	for rem > 0 {
 		step := min(rem, 16*time.Millisecond)
-		tt.TestView.StepFrame(step)
+		tt.TestRoot.StepFrame(step)
 		rem -= step
 	}
 	return tt.Harness().Advance(0)
 }
 
 func (tt *pageTester) Now() time.Time {
-	return time.Unix(0, 0).Add(tt.TestView.View().Now())
+	return time.Unix(0, 0).Add(tt.TestRoot.Root().Now())
 }
 
 func (tt *pageTester) Move(x, y float32) {
-	tt.TestView.MoveTo(float64(x), float64(y))
+	tt.TestRoot.MoveTo(float64(x), float64(y))
 }
 
 func (tt *pageTester) Scroll(x, y, dx, dy float32) {
-	tt.TestView.Scroll(float64(x), float64(y), float64(dx), float64(dy))
+	tt.TestRoot.Scroll(float64(x), float64(y), float64(dx), float64(dy))
 }
 
 func (tt *pageTester) Type(s string) {
-	tt.TestView.TypeText(s)
+	tt.TestRoot.TypeText(s)
 }
 
 func (tt *pageTester) Image() *image.NRGBA {
-	return tt.TestView.Screenshot()
+	return tt.TestRoot.Screenshot()
 }
 
 func (tt *pageTester) ClickAt(x, y float32) {
@@ -117,23 +117,23 @@ func (tt *pageTester) Release(x, y float32) {
 }
 
 func (tt *pageTester) RightClickAt(x, y float32) {
-	tt.TestView.RightClickAt(float64(x), float64(y))
+	tt.TestRoot.RightClickAt(float64(x), float64(y))
 }
 
 func (tt *pageTester) LookUp(x, y float32) {
-	tt.TestView.LookUp(float64(x), float64(y))
+	tt.TestRoot.LookUp(float64(x), float64(y))
 }
 
 func (tt *pageTester) UseScreenReader() {
 	tt.axOn = true
-	tt.TestView.SetAccessibility(true)
+	tt.TestRoot.SetAccessibility(true)
 }
 
 func (tt *pageTester) AccessByRole(role input.AccessRole, label string) (uitest.AccessNode, bool) {
 	if !tt.axOn {
 		return uitest.AccessNode{}, false
 	}
-	tree := tt.TestView.AccessTree()
+	tree := tt.TestRoot.AccessTree()
 	if tree == nil {
 		return uitest.AccessNode{}, false
 	}
@@ -156,7 +156,7 @@ func (tt *pageTester) Menu() []string {
 func (tt *pageTester) ChooseMenuItem(label string) error {
 	for _, n := range tt.FindAllByRole(input.RoleMenuItem) {
 		if n.Label == label {
-			tt.TestView.Click(n)
+			tt.TestRoot.Click(n)
 			return nil
 		}
 	}
@@ -167,7 +167,7 @@ func (tt *pageTester) SetFocused(focused bool) {
 	if focused {
 		tt.SendEvent(uitest.Event{Kind: uitest.SurfaceFocus})
 	} else {
-		tt.View().Blur()
+		tt.Root().Blur()
 		tt.SendEvent(uitest.Event{Kind: uitest.SurfaceBlur})
 	}
 	tt.StepFrame(16 * time.Millisecond)
@@ -178,21 +178,21 @@ func (tt *pageTester) SetReduceMotion(reduce bool) {
 }
 
 func (tt *pageTester) TextInputActive() (bool, input.TextSelection) {
-	st := tt.TestView.TextInputState()
+	st := tt.TestRoot.TextInputState()
 	return st.Active, input.TextSelection{Range: input.TextRange{Start: st.Start, End: st.End}}
 }
 
 func (tt *pageTester) TextCaret() (geom.RectF, bool) {
-	st := tt.TestView.TextInputState()
+	st := tt.TestRoot.TextInputState()
 	return st.Caret, st.Active
 }
 
 func (tt *pageTester) Key(mods input.Modifiers, key input.Key) {
 	if mods == 0 {
-		tt.TestView.PressKey(key)
+		tt.TestRoot.PressKey(key)
 		return
 	}
-	tt.TestView.PressKey(key, mods)
+	tt.TestRoot.PressKey(key, mods)
 }
 
 func (tt *pageTester) TypeKey(mods input.Modifiers, key input.Key, txt string) {
@@ -207,7 +207,7 @@ func (tt *pageTester) TypeKey(mods input.Modifiers, key input.Key, txt string) {
 }
 
 func (tt *pageTester) findNode(label string) (uitest.Node, bool) {
-	tree := tt.TestView.AccessTree()
+	tree := tt.TestRoot.AccessTree()
 	if tree != nil {
 		for _, n := range tree.Nodes {
 			if n.Label == label {
@@ -215,7 +215,7 @@ func (tt *pageTester) findNode(label string) (uitest.Node, bool) {
 			}
 		}
 	}
-	return tt.TestView.FindByText(label)
+	return tt.TestRoot.FindByText(label)
 }
 
 func (tt *pageTester) Find(label string) (text.Rect, bool) {
@@ -231,13 +231,13 @@ func (tt *pageTester) Click(label string) error {
 	if !ok {
 		return fmt.Errorf("element %q not found", label)
 	}
-	tt.TestView.Click(n)
+	tt.TestRoot.Click(n)
 	return nil
 }
 
 func (tt *pageTester) Texts() []string {
 	var out []string
-	if tree := tt.TestView.AccessTree(); tree != nil {
+	if tree := tt.TestRoot.AccessTree(); tree != nil {
 		for _, n := range tree.Nodes {
 			if n.Label != "" {
 				out = append(out, n.Label)

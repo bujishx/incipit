@@ -14,12 +14,12 @@ func Floating(c *ui.Ctx, fn func()) {
 
 // Reveal brings el into view in the scroll containers around it, with
 // margin room around it.
-func Reveal(c *ui.Ctx, el ui.Handle, margin float32, opts ui.ScrollIntoOpts) {
+func Reveal(c *ui.Ctx, el ui.Node, margin float32, opts ui.ScrollIntoOpts) {
 	if c == nil || el.Key() == 0 {
 		return
 	}
 	if opts.Margin == (ui.Edge{}) && margin > 0 {
-		opts.Margin = ui.PadAll(margin)
+		opts.Margin = ui.EdgeAll(margin)
 	}
 	ref := &ui.Ref{}
 	el.Ref(ref)
@@ -41,11 +41,11 @@ func Settled[K comparable](c *ui.Ctx, key K, natural float32, settle time.Durati
 		if !animate || natural >= *held {
 			*held = natural
 			sp.Instant = true
-			ui.AnimateFloat(c, natural, sp)
+			ui.AnimateValue(c, natural, sp)
 			out = natural
 			return
 		}
-		cur := ui.AnimateFloat(c, natural, sp)
+		cur := ui.AnimateValue(c, natural, sp)
 		*held = cur
 		out = max(cur, natural)
 	})

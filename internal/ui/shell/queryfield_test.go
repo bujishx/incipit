@@ -287,7 +287,7 @@ func TestSwitcherAndFindBarLayoutAndImmediateFocus(t *testing.T) {
 		t.Fatalf("Switcher text field collapsed: bounds=%+v, want W>=250 H>=20", switchField.Bounds)
 	}
 
-	snap := tester.tv.View().Dev().TreeSnapshot()
+	snap := tester.tv.Root().Dev().TreeSnapshot()
 	var rows int
 	for _, n := range snap {
 		if n.Role == input.RoleListItem && n.Bounds.H > 0 {
