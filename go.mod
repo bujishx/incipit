@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	ekesti.dev/etch v1.0.0-alpha.1.0.20261220140323-073d5ed7bd73
-	ekesti.dev/limn v0.10.0
+	ekesti.dev/limn v0.10.1
 	github.com/blevesearch/bleve/v2 v2.6.3
 	github.com/caelyreth/untie v0.5.1
 	github.com/clipperhouse/uax29/v2 v2.7.0
