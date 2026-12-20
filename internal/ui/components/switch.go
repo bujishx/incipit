@@ -28,9 +28,7 @@ func (s Switch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 
 	var h ui.Handle
 	ui.Key(c, s.Key, func() {
-		checkedSt := ui.Use(c, func() *ui.State[bool] {
-			return ui.NewState(s.Selected)
-		})
+		checkedSt := ui.UseState(c, s.Selected)
 		if checkedSt.Peek() != s.Selected {
 			checkedSt.Set(s.Selected)
 		}
@@ -40,25 +38,27 @@ func (s Switch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 		travel := width - thumb - 2*margin
 
 		h = control.Switch(c, checkedSt, func(c *ui.Ctx, h ui.Handle, on bool) {
-			target := float32(0)
-			if on {
-				target = 1
-			}
-			progress := ui.Float{}.Add(c, target)
+			animSpring := ui.SpringSpec{Instant: true}
 			if s.Animate && !s.Disabled {
-				progress = ui.Spring(c, target, Glide(MotionNormal))
+				animSpring = Glide(MotionNormal)
 			}
 
-			trackRef := ui.UseRef(c)
-			trackCol := ui.Mix(c, semantic.Element.Selected, semantic.Accent.Foreground, progress)
-			thumbCol := ui.Mix(c, semantic.Text.Muted, semantic.Accent.OnAccent, progress)
+			trackRef := ui.Use[ui.Ref](c)
+			trackCol := semantic.Element.Selected
+			thumbCol := semantic.Text.Muted
+			thumbX := float32(0)
+			if on {
+				trackCol = semantic.Accent.Foreground
+				thumbCol = semantic.Accent.OnAccent
+				thumbX = travel
+			}
 
 			h = h.Ref(trackRef).Size(ui.Px(outerWidth), ui.Px(metrics.Height)).
 				Align(ui.AlignCenter, ui.AlignCenter)
 			if s.Disabled {
 				h = h.Opacity(DisabledOpacity)
 			}
-			trackFocused := trackRef.IsFocusVisible()
+			trackFocused := trackRef.IsFocusVisible(c)
 			trackBorder := ui.Transparent()
 			if trackFocused {
 				trackBorder = semantic.Border.Focused
@@ -69,14 +69,16 @@ func (s Switch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 					Radius(height / 2).
 					Border(ui.Border{Width: border, Color: trackBorder}).
 					Bg(trackCol).
+					Animate(ui.Anim{Spring: animSpring}).
 					Body(func() {
 						ui.Box(c).
 							Pos(margin, margin).
 							Float().
-							BindTranslateX(ui.Lerp(c, 0, travel, progress)).
+							TranslateX(thumbX).
 							Size(ui.Px(thumb), ui.Px(thumb)).
 							Radius(thumb / 2).
-							Bg(thumbCol)
+							Bg(thumbCol).
+							Animate(ui.Anim{Spring: animSpring})
 					})
 			})
 		}, control.SwitchOpts{

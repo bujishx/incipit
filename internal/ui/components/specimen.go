@@ -28,11 +28,6 @@ type Specimen struct {
 	Menu     func(m *Menu)
 }
 
-type specimenState struct {
-	hovered *ui.State[bool]
-	pressed *ui.State[bool]
-}
-
 func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handle {
 	scale := UIFontSize(c)
 	controls := theme.DefaultControls.Scaled(scale)
@@ -45,12 +40,6 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 	var out ui.Handle
 	ui.Key(c, s.Key, func() {
 		ui.Scope(c, func(c *ui.Ctx) {
-			st := ui.Use(c, func() *specimenState {
-				return &specimenState{
-					hovered: ui.NewState(false),
-					pressed: ui.NewState(false),
-				}
-			})
 			ringTarget := float32(0)
 			if s.Selected {
 				ringTarget = 1
@@ -61,23 +50,12 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 			}
 			ring := ui.AnimateFloat(c, ringTarget, ringSpec)
 
-			pressedVal := float32(0)
-			if st.pressed.Get(c) {
-				pressedVal = 1
-			}
-			pressSpec := Glide(MotionQuick)
-			if !s.Animate {
-				pressSpec.Instant = true
-			}
-			press := ui.AnimateFloat(c, pressedVal, pressSpec)
-
 			var states input.AccessStates = input.AccessFocusable
 			if s.Selected {
 				states |= input.AccessChecked | input.AccessSelected
 			}
 
 			renderCard := func(c *ui.Ctx, base ui.Handle) ui.Handle {
-				ref := ui.UseRef(c)
 				h := base
 				if h.Key() == 0 {
 					h = control.Button(c, s.Action, control.ButtonOpts{
@@ -106,31 +84,23 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Handl
 						States:      states,
 					})
 				}
-				borderCol := semantic.Border.Variant
-				if ref.IsFocusVisible() {
-					borderCol = semantic.Border.Focused
-				}
-				h = h.Ref(ref).
+				h = h.
 					Focusable().
 					Cursor(input.CursorPointer).
 					PadAll(pad).
 					Radius(controls.PanelRadius).
 					W(ui.Flex(1)).Shrink(1).MinW(ui.Px(0)).
 					Bg(semantic.Surface.Page).
-					InteractiveOpts(ui.InteractiveOpts{
-						Hover:    ui.Style{}.Bg(Blend(semantic.Surface.Page, semantic.Surface.Elevated, 0.5)).Border(ui.Border{Width: 1, Color: semantic.Border.Default}),
-						HoverIn:  HoverInSpring(s.Animate),
-						HoverOut: HoverOutSpring(s.Animate),
-						Pressed:  st.pressed.Get(c),
+					Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
+					Interactive(ui.Interactive{
+						Hover: ui.Style{}.
+							Bg(Blend(semantic.Surface.Page, semantic.Surface.Elevated, 0.5)).
+							Border(ui.Border{Width: 1, Color: semantic.Border.Default}).
+							HoverOut(HoverOutSpring(s.Animate)),
+						Press:  ui.Style{}.Scale(0.988),
+						Focus:  ui.Style{}.Border(ui.Border{Width: 1, Color: semantic.Border.Focused}),
+						Spring: HoverInSpring(s.Animate),
 					}).
-					Border(ui.Border{Width: 1, Color: borderCol}).
-					Input(ui.Input{
-						OnPointerHover:  func(entered bool, _ *ui.InputEvent) { st.hovered.Set(entered) },
-						OnPointerDown:   func(_ *ui.InputEvent) { st.pressed.Set(true) },
-						OnPointerUp:     func(_ *ui.InputEvent) { st.pressed.Set(false) },
-						OnPointerCancel: func(_ *ui.InputEvent) { st.pressed.Set(false) },
-					}).
-					Scale(1 - 0.012*press).
 					DrawOver(func(cv *ui.Canvas, r geom.RectF) {
 						if ring <= 0.001 {
 							return

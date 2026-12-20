@@ -264,8 +264,8 @@ func MenuItem(e *MenuEntry, n IconName) *MenuEntry {
 }
 
 type contextMenuSlot struct {
-	open           *ui.State[bool]
-	rev            *ui.State[uint64]
+	open           ui.State[bool]
+	rev            ui.State[uint64]
 	items          []overlay.MenuItem
 	triggerBounds  geom.RectF
 	overlayToggled bool
@@ -282,12 +282,7 @@ type ContextMenuOpts struct {
 func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu), renderTrigger func(c *ui.Ctx, h ui.Handle, open bool, toggle func())) {
 	cfg := menuStyleKey.Get(c)
 	scale := UIFontSize(c)
-	slot := ui.Use(c, func() *contextMenuSlot {
-		return &contextMenuSlot{
-			open: ui.NewState(false),
-			rev:  ui.NewState(uint64(0)),
-		}
-	})
+	slot := ui.Use[contextMenuSlot](c)
 	ui.Scope(c, func(c *ui.Ctx) {
 		slot.rev.Get(c)
 		if slot.open.Get(c) {
@@ -295,7 +290,7 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 			if build != nil {
 				build(&m)
 			}
-			slot.items = m.overlayItems(slot.rev)
+			slot.items = m.overlayItems(&slot.rev)
 			if len(slot.items) == 0 {
 				slot.open.Set(false)
 			}
@@ -315,7 +310,7 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 					slot.open.Set(false)
 					return
 				}
-				if showNativeMenu(c, &m, slot.rev, slot.triggerBounds.X, slot.triggerBounds.Y+slot.triggerBounds.H) {
+				if showNativeMenu(c, &m, &slot.rev, slot.triggerBounds.X, slot.triggerBounds.Y+slot.triggerBounds.H) {
 					slot.open.Set(false)
 					return
 				}
@@ -330,7 +325,7 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 		menuOpts.OnOpenChange = func(bool) {
 			slot.overlayToggled = true
 		}
-		overlay.Menu(c, slot.open, slot.items,
+		overlay.Menu(c, &slot.open, slot.items,
 			func(c *ui.Ctx, h ui.Handle, opened bool) {
 				h = h.
 					OnLayout(func(bounds, _ geom.RectF) {
@@ -360,12 +355,7 @@ func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu)
 func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu), renderTarget func(c *ui.Ctx, h ui.Handle), opts ...ContextMenuOpts) {
 	cfg := menuStyleKey.Get(c)
 	scale := UIFontSize(c)
-	slot := ui.Use(c, func() *contextMenuSlot {
-		return &contextMenuSlot{
-			open: ui.NewState(false),
-			rev:  ui.NewState(uint64(0)),
-		}
-	})
+	slot := ui.Use[contextMenuSlot](c)
 	ui.Scope(c, func(c *ui.Ctx) {
 		slot.rev.Get(c)
 		if slot.open.Get(c) {
@@ -373,7 +363,7 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 			if build != nil {
 				build(&m)
 			}
-			slot.items = m.overlayItems(slot.rev)
+			slot.items = m.overlayItems(&slot.rev)
 			if len(slot.items) == 0 {
 				slot.open.Set(false)
 			}
@@ -387,7 +377,7 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 				if len(m.items) == 0 {
 					return true
 				}
-				return showNativeMenu(c, &m, slot.rev, float64(x), float64(y))
+				return showNativeMenu(c, &m, &slot.rev, float64(x), float64(y))
 			}
 		}
 		closeMenu := func() { slot.open.Set(false) }
@@ -399,7 +389,7 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 				renderIncipitMenuItem(c, h, it, st, semantic, scale, closeMenu)
 			},
 			overlay.ContextMenuOpts{
-				Open:             slot.open,
+				Open:             &slot.open,
 				NonFocusable:     nonFocusable,
 				Label:            label,
 				ZOrder:           240,
@@ -434,7 +424,7 @@ type editContextMenuSlot struct {
 // re-triggering on fallback frames.
 func RenderEditContextMenu(semantic theme.Theme) func(*ui.Ctx, edit.TextContextMenuParts) {
 	return func(c *ui.Ctx, p edit.TextContextMenuParts) {
-		slot := ui.Use(c, func() *editContextMenuSlot { return &editContextMenuSlot{} })
+		slot := ui.Use[editContextMenuSlot](c)
 		cfg := menuStyleKey.Get(c)
 		scale := UIFontSize(c)
 		controls := theme.DefaultControls.Scaled(scale)

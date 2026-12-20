@@ -28,6 +28,7 @@ type TextField struct {
 
 type textFieldSlot struct {
 	buf          *edit.TextBuffer
+	inputRef     ui.Ref
 	didAutoFocus bool
 	lastSynced   string
 }
@@ -42,20 +43,20 @@ func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 
 	var field ui.Handle
 	ui.Key(c, f.Key, func() {
-		slot := ui.Use(c, func() *textFieldSlot {
+		slot := ui.Use[textFieldSlot](c, func(s *textFieldSlot) {
 			initVal := ""
 			if f.Value != nil {
 				initVal = *f.Value
 			}
-			b := edit.NewTextBuffer(initVal)
-			return &textFieldSlot{buf: b, lastSynced: initVal}
+			s.buf = edit.NewTextBuffer(initVal)
+			s.lastSynced = initVal
 		})
 		if f.Value != nil && *f.Value != slot.lastSynced && *f.Value != slot.buf.Text() {
 			slot.buf.SetTextSilent(*f.Value)
 			slot.lastSynced = *f.Value
 		}
 
-		inputRef := ui.UseRef(c)
+		inputRef := &slot.inputRef
 		pt := ts.Size(scale)
 		style := text.Style{
 			Family:     theme.UIFontFamily,
@@ -76,7 +77,7 @@ func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			Bg(semantic.Surface.Inset).
 			Cursor(input.CursorText).
 			OnClick(func(*ui.InputEvent) {
-				if !inputRef.IsFocused() {
+				if !inputRef.IsFocused(nil) {
 					inputRef.Focus(ui.FocusOpts{PreventScroll: true})
 				}
 			})
@@ -147,7 +148,7 @@ func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			slot.didAutoFocus = true
 			inputRef.Focus(ui.FocusOpts{PreventScroll: true})
 		}
-		if inputRef.IsFocused() {
+		if inputRef.IsFocused(c) {
 			field = field.Border(ui.Border{Width: 1, Color: semantic.Border.Focused})
 		}
 	})

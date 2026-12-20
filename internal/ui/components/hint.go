@@ -48,10 +48,11 @@ func Hint(c *ui.Ctx, semantic theme.Theme, el ui.Handle, label, binding string, 
 
 	return overlay.AttachTooltip(c, el,
 		func(c *ui.Ctx, h ui.Handle, st overlay.OverlayState) {
+			h = h.PadXY(8*k, 4*k).
+				Shadow(ui.Shadow{OffsetY: 2 * k, Blur: 10 * k, Color: ui.RGBA(0, 0, 0, 0.14)})
+			h.Bind().Opacity(st.Progress)
 			ElevatedSurface(
-				h.PadXY(8*k, 4*k).
-					Shadow(ui.Shadow{OffsetY: 2 * k, Blur: 10 * k, Color: ui.RGBA(0, 0, 0, 0.14)}).
-					BindOpacity(st.Progress),
+				h,
 				semantic, scale, PopoverElevation,
 			).Radius(8*k).
 				Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).

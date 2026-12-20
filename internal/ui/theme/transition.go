@@ -68,8 +68,8 @@ func (t *Transition) FrameNow(c *ui.Ctx) time.Time {
 		return t.Now()
 	}
 	cNow := c.Now()
-	anchor := ui.Use(c, func() *frameClockAnchor {
-		return &frameClockAnchor{offset: t.Now().Sub(clockStart) - cNow}
+	anchor := ui.Use[frameClockAnchor](c, func(a *frameClockAnchor) {
+		a.offset = t.Now().Sub(clockStart) - cNow
 	})
 	now := clockStart.Add(anchor.offset + cNow)
 	if t == nil {

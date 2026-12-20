@@ -46,7 +46,7 @@ type SelectionTrack struct {
 	selectionHighlight
 	list      geom.RectF
 	animate   bool
-	listRef   *ui.Ref
+	listRef   ui.Ref
 	now       time.Duration
 	scale     float32
 	rowBounds map[ui.NodeKey]geom.RectF
@@ -81,12 +81,9 @@ type selectionHighlight struct {
 // TrackSelection attaches the shared highlight to list. Call it before the
 // list's children; a selected row then marks itself on the returned track.
 func TrackSelection(c *ui.Ctx, list ui.Handle, style SelectionStyle, animate bool) *SelectionTrack {
-	track := ui.Use(c, func() *SelectionTrack {
-		return &SelectionTrack{
-			listRef:   ui.NewRef(),
-			rowBounds: make(map[ui.NodeKey]geom.RectF),
-			observed:  make(map[ui.NodeKey]bool),
-		}
+	track := ui.Use[SelectionTrack](c, func(t *SelectionTrack) {
+		t.rowBounds = make(map[ui.NodeKey]geom.RectF)
+		t.observed = make(map[ui.NodeKey]bool)
 	})
 	if c != nil {
 		track.now = c.Now()
@@ -100,7 +97,7 @@ func TrackSelection(c *ui.Ctx, list ui.Handle, style SelectionStyle, animate boo
 	track.picks, track.beneath, track.ring = track.picks[:0], track.beneath[:0], nil
 	clear(track.observed)
 
-	list.Ref(track.listRef)
+	list.Ref(&track.listRef)
 	list.OnLayout(func(bounds, _ geom.RectF) {
 		track.list = bounds
 		if len(track.rowBounds) > len(track.observed) {
@@ -145,9 +142,7 @@ func (t *SelectionTrack) frameNow() time.Time {
 }
 
 func (t *SelectionTrack) requestFrame() {
-	if t.listRef != nil {
-		t.listRef.RequestDraw()
-	}
+	t.listRef.RequestDraw()
 }
 
 // Mark records row as the selected one.

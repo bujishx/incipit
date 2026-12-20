@@ -56,8 +56,8 @@ func (s Swatch) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	}
 	var button ui.Handle
 	ui.Key(c, s.Key, func() {
-		ref := ui.UseRef(c)
-		if ref.IsFocusVisible() {
+		ref := ui.Use[ui.Ref](c)
+		if ref.IsFocusVisible(c) {
 			ring = semantic.Border.Focused
 		}
 		button = control.Button(c, s.Action, control.ButtonOpts{
@@ -85,8 +85,8 @@ type MenuButton struct {
 }
 
 type menuButtonSlot struct {
-	open          *ui.State[bool]
-	rev           *ui.State[uint64]
+	open          ui.State[bool]
+	rev           ui.State[uint64]
 	items         []overlay.MenuItem
 	triggerBounds geom.RectF
 	trig          ui.Handle
@@ -97,12 +97,7 @@ func (b MenuButton) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	scale := UIFontSize(c)
 	var trig ui.Handle
 	ui.Key(c, b.Key, func() {
-		slot := ui.Use(c, func() *menuButtonSlot {
-			return &menuButtonSlot{
-				open: ui.NewState(false),
-				rev:  ui.NewState(uint64(0)),
-			}
-		})
+		slot := ui.Use[menuButtonSlot](c)
 		ui.Scope(c, func(c *ui.Ctx) {
 			slot.rev.Get(c)
 			if slot.open.Get(c) {
@@ -110,19 +105,19 @@ func (b MenuButton) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 				if b.Build != nil {
 					b.Build(&m)
 				}
-				slot.items = m.overlayItems(slot.rev)
+				slot.items = m.overlayItems(&slot.rev)
 			}
 			menuOpts := incipitMenuOpts(semantic, scale, b.Label, PopoverTransition(scale, b.Animate))
 			menuOpts.OnOpenChange = func(opened bool) {
 				if opened && cfg.presentation == SystemMenus && c != nil && b.Build != nil {
 					var m Menu
 					b.Build(&m)
-					if showNativeMenu(c, &m, slot.rev, slot.triggerBounds.X, slot.triggerBounds.Y+slot.triggerBounds.H) {
+					if showNativeMenu(c, &m, &slot.rev, slot.triggerBounds.X, slot.triggerBounds.Y+slot.triggerBounds.H) {
 						slot.open.Set(false)
 					}
 				}
 			}
-			overlay.Menu(c, slot.open, slot.items,
+			overlay.Menu(c, &slot.open, slot.items,
 				func(c *ui.Ctx, h ui.Handle, opened bool) {
 					h = h.OnLayout(func(bounds, _ geom.RectF) {
 						slot.triggerBounds = bounds
@@ -172,8 +167,8 @@ func choiceButtonView(c *ui.Ctx, semantic theme.Theme, b ChoiceButton, into ui.H
 	if b.Size == 0 {
 		b.Size = CompactButton
 	}
-	prevLabel := ui.Use(c, func() *string { s := b.Label; return &s })
-	fadeLabel := ui.Use(c, func() *string { return new(string) })
+	prevLabel := ui.Use[string](c, func(s *string) { *s = b.Label })
+	fadeLabel := ui.Use[string](c)
 	if b.Animate && *prevLabel != b.Label {
 		*prevLabel = b.Label
 		*fadeLabel = b.Label
@@ -189,7 +184,7 @@ func choiceButtonView(c *ui.Ctx, semantic theme.Theme, b ChoiceButton, into ui.H
 		ui.Key(c, "choice-lbl:"+b.Label, func() {
 			lbl := CenteredLabel(c, b.Label, theme.TextSmall, ink).Shrink(0)
 			if b.Animate && *fadeLabel == b.Label {
-				lbl = lbl.BindOpacity(ui.Transition(c, 1, rtmotion.TransitionSpec{
+				lbl.Bind().Opacity(ui.Transition(c, 1, rtmotion.TransitionSpec{
 					Duration: MotionNormal,
 					Curve:    GlideEase,
 				}, 0))

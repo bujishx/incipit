@@ -100,8 +100,8 @@ func (b Button) labelView(c *ui.Ctx, ink ui.Color) ui.Handle {
 	if !b.Animate {
 		return CenteredLabel(c, b.Label, theme.TextSmall, ink)
 	}
-	prev := ui.Use(c, func() *string { s := b.Label; return &s })
-	fadeLabel := ui.Use(c, func() *string { return new(string) })
+	prev := ui.Use[string](c, func(s *string) { *s = b.Label })
+	fadeLabel := ui.Use[string](c)
 	if *prev != b.Label {
 		*prev = b.Label
 		*fadeLabel = b.Label
@@ -110,7 +110,7 @@ func (b Button) labelView(c *ui.Ctx, ink ui.Color) ui.Handle {
 	ui.Key(c, "label:"+b.Label, func() {
 		lbl := CenteredLabel(c, b.Label, theme.TextSmall, ink).Shrink(0)
 		if *fadeLabel == b.Label {
-			lbl = lbl.BindOpacity(ui.Transition(c, 1, rtmotion.TransitionSpec{
+			lbl.Bind().Opacity(ui.Transition(c, 1, rtmotion.TransitionSpec{
 				Duration: MotionNormal,
 				Curve:    GlideEase,
 			}, 0))
@@ -255,9 +255,7 @@ func buttonElement(
 
 	var btn ui.Handle
 	build := func() {
-		pressed := ui.UseState(c, false)
-		focused := ui.UseState(c, false)
-		btnW := ui.Use(c, func() *float32 { return new(float32) })
+		btnW := ui.Use[float32](c)
 
 		tb := toolbarScopeKey.Get(c)
 		if options.hasHandle {
@@ -277,50 +275,28 @@ func buttonElement(
 		} else {
 			btn = btn.Focusable()
 		}
-		isPressed := !options.disabled && pressed.Get(c)
-		isFocused := !options.disabled && focused.Get(c)
-		bg := rest
 		bdr := ui.Border{Width: 1, Color: border}
-		if isPressed {
-			bg = pressBg
-		}
-		if isFocused {
-			bdr = ui.Border{Width: 1.5, Color: semantic.Border.Focused}
-		}
 		btn = btn.
 			H(ui.Px(height)).
 			Align(ui.AlignCenter, ui.AlignCenter).
 			Radius(theme.DefaultControls.Scaled(scale).Radius).
 			Border(bdr).
-			Bg(bg).
+			Bg(rest).
 			OnLayout(func(bounds, _ geom.RectF) {
 				*btnW = float32(bounds.W)
 			})
 
 		if !options.disabled {
-			btn = btn.
-				InteractiveOpts(ui.InteractiveOpts{
-					Hover:    ui.Style{}.Bg(hover),
-					HoverIn:  HoverInSpring(options.animate),
-					HoverOut: HoverOutSpring(options.animate),
-					Pressed:  isPressed,
-				}).
-				OnFocus(func(visible bool) { focused.Set(visible) }).
-				OnBlur(func() { focused.Set(false) }).
-				Input(ui.Input{
-					OnPointerDown:   func(_ *ui.InputEvent) { pressed.Set(true) },
-					OnPointerUp:     func(_ *ui.InputEvent) { pressed.Set(false) },
-					OnPointerCancel: func(_ *ui.InputEvent) { pressed.Set(false) },
-					OnPointerHover: func(entered bool, _ *ui.InputEvent) {
-						if !entered && pressed.Peek() {
-							pressed.Set(false)
-						}
-					},
-				})
+			sinkScale := float32(1) - min(0.012, rowSink/max(*btnW, 1))
+			btn = btn.Interactive(ui.Interactive{
+				Hover:  ui.Style{}.Bg(hover).HoverOut(HoverOutSpring(options.animate)),
+				Press:  ui.Style{}.Bg(pressBg).Scale(sinkScale),
+				Focus:  ui.Style{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
+				Spring: HoverInSpring(options.animate),
+			})
 		} else {
 			btn = btn.Opacity(DisabledOpacity)
 		}
-		btn = PressSink(c, btn, isPressed, *btnW, options.animate)
 		if options.tooltip != "" {
 			btn = Hint(c, semantic, btn, options.tooltip, options.binding, options.side)
 		}

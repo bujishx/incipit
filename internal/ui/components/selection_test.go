@@ -199,10 +199,9 @@ func TestHoverEasesInQuicklyAndOutGently(t *testing.T) {
 					W(ui.Pct(1)).
 					H(ui.Px(32)).
 					Bg(semantic.GhostElement.Background).
-					InteractiveOpts(ui.InteractiveOpts{
-						Hover:    ui.Style{}.Bg(semantic.GhostElement.Hover),
-						HoverIn:  HoverInSpring(true),
-						HoverOut: HoverOutSpring(true),
+					Interactive(ui.Interactive{
+						Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover).HoverOut(HoverOutSpring(true)),
+						Spring: HoverInSpring(true),
 					})
 			})
 		})

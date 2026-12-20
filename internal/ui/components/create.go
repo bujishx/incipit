@@ -28,9 +28,8 @@ type CreateArea struct {
 }
 
 type createAreaState struct {
-	hovered *ui.State[bool]
-	focused *ui.State[bool]
-	pressed *ui.State[bool]
+	hovered ui.State[bool]
+	ref     ui.Ref
 }
 
 func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
@@ -47,14 +46,8 @@ func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 
 	var area ui.Handle
 	ui.Key(c, a.Key, func() {
-		st := ui.Use(c, func() *createAreaState {
-			return &createAreaState{
-				hovered: ui.NewState(false),
-				focused: ui.NewState(false),
-				pressed: ui.NewState(false),
-			}
-		})
-		lit := st.hovered.Get(c) || st.focused.Get(c)
+		st := ui.Use[createAreaState](c)
+		lit := st.hovered.Get(c) || st.ref.IsFocusVisible(c)
 		hoverTarget := float32(0)
 		if lit {
 			hoverTarget = 1
@@ -64,15 +57,10 @@ func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			hoverSpec.Instant = true
 		}
 		hover := ui.AnimateFloat(c, hoverTarget, hoverSpec)
-		pressTarget := float32(0)
-		if st.pressed.Get(c) {
-			pressTarget = 1
-		}
 		pressSpec := Glide(MotionQuick)
 		if !a.Animate {
 			pressSpec.Instant = true
 		}
-		press := ui.AnimateFloat(c, pressTarget, pressSpec)
 
 		line := Blend(semantic.Border.Default, semantic.Accent.Foreground, hover)
 		fill := Blend(ui.Transparent(), semantic.Accent.Tint, hover)
@@ -82,6 +70,7 @@ func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			Label:         a.Label,
 			PreserveFocus: true,
 		}).
+			Ref(&st.ref).
 			Focusable().
 			W(ui.Pct(1)).H(ui.Px(metrics.Height)).Shrink(0).
 			PadXY(theme.Space08.DIPs(scale), 0).
@@ -89,15 +78,11 @@ func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			Gap(theme.Space06.DIPs(scale)).
 			Radius(metrics.Radius).
 			Bg(fill).
-			Scale(1 - 0.02*press).
-			Input(ui.Input{
-				OnPointerHover:  func(entered bool, _ *ui.InputEvent) { st.hovered.Set(entered) },
-				OnPointerDown:   func(_ *ui.InputEvent) { st.pressed.Set(true) },
-				OnPointerUp:     func(_ *ui.InputEvent) { st.pressed.Set(false) },
-				OnPointerCancel: func(_ *ui.InputEvent) { st.pressed.Set(false) },
+			Interactive(ui.Interactive{
+				Press:  ui.Style{}.Scale(0.98),
+				Spring: pressSpec,
 			}).
-			OnFocus(func(visible bool) { st.focused.Set(visible) }).
-			OnBlur(func() { st.focused.Set(false) }).
+			OnHover(func(entered bool) { st.hovered.Set(entered) }).
 			Draw(func(cv *ui.Canvas, r geom.RectF) {
 				DashedOutline(cv, r, metrics.Radius, 1, line)
 			})

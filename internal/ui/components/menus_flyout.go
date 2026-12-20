@@ -128,8 +128,8 @@ func renderIncipitMenuContainer(c *ui.Ctx, h ui.Handle, st overlay.OverlayState,
 		Border(ui.Border{Width: Rim, Color: rim}).
 		Bg(bg)
 	if !st.InFlyout {
-		h = h.Shadow(ui.Shadow{OffsetY: 6 * k, Blur: 20 * k, Color: ui.RGBA(0, 0, 0, 0.18)}).
-			BindOpacity(st.Progress)
+		h = h.Shadow(ui.Shadow{OffsetY: 6 * k, Blur: 20 * k, Color: ui.RGBA(0, 0, 0, 0.18)})
+		h.Bind().Opacity(st.Progress)
 	}
 }
 

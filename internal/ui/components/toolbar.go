@@ -108,13 +108,7 @@ func (b ToolBar) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 		tools, settleWait = b.Settle.settled(tools, time.Unix(0, 0).Add(c.Now()))
 	}
 	if settleWait > 0 {
-		settleTick := ui.UseState(c, 0)
-		_ = settleTick.Get(c)
-		ui.Key(c, b.Key, func() {
-			ui.After(c, true, settleWait, func() {
-				settleTick.Set(settleTick.Peek() + 1)
-			})
-		})
+		c.WakeAfter(settleWait)
 	}
 	if b.Size == 0 {
 		b.Size = MediumButton
@@ -156,7 +150,7 @@ func (b ToolBar) button(c *ui.Ctx, semantic theme.Theme, t Tool) {
 	}
 	ui.Key(c, t.ID, func() {
 		ui.Box(c).Shrink(0).
-			LayoutTransition(ui.LayoutTransitionOpts{Position: true, Spring: sp}).
+			Animate(ui.Anim{Layout: true, Spring: sp}).
 			Body(func() {
 				IconButton{
 					Key: t.ID, Label: t.Label, Binding: t.Binding, HintSide: b.Side,
@@ -178,21 +172,24 @@ func (b ToolBar) capView(c *ui.Ctx, semantic theme.Theme, key string, shown bool
 	unit := scale / theme.DefaultUIFontSize
 	style := KeycapStyle(semantic, scale, true)
 	style.Height, style.PadX, style.Radius, style.Face = 14*unit, 3*unit, 4*unit, semantic.Surface.Inset
-	target := float32(0)
-	if shown {
-		target = 1
-	}
-	amount := ui.Float{}.Add(c, target)
+	sp := ui.SpringSpec{Instant: true}
 	if b.Animate {
-		amount = ui.Spring(c, target, Glide(MotionQuick))
+		sp = Glide(MotionQuick)
+	}
+	opacity := float32(0)
+	scaleVal := float32(0.8)
+	if shown {
+		opacity = 1
+		scaleVal = 1
 	}
 	Keycaps(c, style, []string{key}, "").
 		Float().
 		InsetRight(-3*unit).
 		InsetBottom(-3*unit).
 		PassThrough().
-		BindOpacity(amount).
-		BindScale(ui.Lerp(c, 0.8, 1.0, amount))
+		Opacity(opacity).
+		Scale(scaleVal).
+		Animate(ui.Anim{Spring: sp})
 }
 
 func (b ToolBar) choice(c *ui.Ctx, semantic theme.Theme, g ToolGroup) {
@@ -205,26 +202,26 @@ func (b ToolBar) choice(c *ui.Ctx, semantic theme.Theme, g ToolGroup) {
 		enabled = enabled || t.Enabled
 	}
 	scale := UIFontSize(c)
+	type toolChoiceSlot struct {
+		open    ui.State[bool]
+		wasOpen bool
+	}
 	ui.Key(c, g.Key, func() {
-		openSt := ui.Use(c, func() *ui.State[bool] {
-			return ui.NewState(b.Open != nil && *b.Open == g.Key)
-		})
+		slot := ui.Use[toolChoiceSlot](c)
 		wantOpen := b.Open != nil && *b.Open == g.Key
-		if openSt.Peek() != wantOpen {
-			openSt.Set(wantOpen)
+		if slot.open.Peek() != wantOpen {
+			slot.open.Set(wantOpen)
 		}
 
-		wasOpen := ui.Use(c, func() *bool { return new(bool) })
-
 		ui.Box(c).Shrink(0).Body(func() {
-			overlay.Popover(c, openSt,
+			overlay.Popover(c, &slot.open,
 				func(c *ui.Ctx, trigH ui.Handle, opened bool) {
-					if opened && !*wasOpen && b.Open != nil {
+					if opened && !slot.wasOpen && b.Open != nil {
 						*b.Open = g.Key
-					} else if !opened && *wasOpen && b.Open != nil && *b.Open == g.Key {
+					} else if !opened && slot.wasOpen && b.Open != nil && *b.Open == g.Key {
 						*b.Open = ""
 					}
-					*wasOpen = opened
+					slot.wasOpen = opened
 					choiceButtonView(c, semantic, ChoiceButton{
 						Key: g.Key, Label: label, Tooltip: g.Label, HintSide: b.Side, Size: b.Size,
 						Disabled: !enabled, Animate: b.Animate, Selected: opened,
@@ -248,13 +245,13 @@ func (b ToolBar) choice(c *ui.Ctx, semantic theme.Theme, g ToolGroup) {
 						if b.Open != nil && *b.Open == g.Key {
 							*b.Open = ""
 						}
-						*wasOpen = false
+						slot.wasOpen = false
 					},
 				},
 			)
 			if b.Keyed && g.OpenCap != "" {
 				ui.Scope(c, func(c *ui.Ctx) {
-					b.capView(c, semantic, g.OpenCap, b.Keyed && b.Armed && enabled && !openSt.Get(c))
+					b.capView(c, semantic, g.OpenCap, b.Keyed && b.Armed && enabled && !slot.open.Get(c))
 				})
 			}
 		})
@@ -268,8 +265,8 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Handle, ps overl
 	container := OutlinedSurface(panel, semantic, scale).
 		PadAll(pad).
 		MinW(ui.Px(220 * scale / theme.DefaultUIFontSize)).
-		BindOpacity(ps.Progress).
 		Access(ui.Access{Role: input.RoleMenu, Label: g.Label})
+	container.Bind().Opacity(ps.Progress)
 	if b.Animate {
 		rise := -theme.Space04.DIPs(scale)
 		if b.Side == HintAbove {
@@ -278,7 +275,7 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Handle, ps overl
 		if ps.Exiting {
 			rise /= 2
 		}
-		container = container.BindTranslateY(ui.Lerp(c, rise, 0, ps.Progress))
+		container.Bind().TranslateY(ui.Lerp(c, rise, 0, ps.Progress))
 	}
 	container.
 		Body(func() {
@@ -317,10 +314,9 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Handle, ps overl
 						if !t.Enabled {
 							item = item.Opacity(DisabledOpacity)
 						} else {
-							item = item.InteractiveOpts(ui.InteractiveOpts{
-								Hover:    ui.Style{}.Bg(semantic.GhostElement.Hover),
-								HoverIn:  HoverInSpring(b.Animate),
-								HoverOut: HoverOutSpring(b.Animate),
+							item = item.Interactive(ui.Interactive{
+								Hover:  ui.Style{}.Bg(semantic.GhostElement.Hover).HoverOut(HoverOutSpring(b.Animate)),
+								Spring: HoverInSpring(b.Animate),
 							})
 						}
 						item.Body(func() {

@@ -21,7 +21,7 @@ func Reveal(c *ui.Ctx, el ui.Handle, margin float32, opts ui.ScrollIntoOpts) {
 	if opts.Margin == (ui.Edge{}) && margin > 0 {
 		opts.Margin = ui.PadAll(margin)
 	}
-	ref := ui.NewRef()
+	ref := &ui.Ref{}
 	el.Ref(ref)
 	ref.ScrollIntoView(opts)
 }
@@ -34,9 +34,8 @@ func RevealMargin(c *ui.Ctx) float32 { return theme.Space08.DIPs(UIFontSize(c)) 
 func Settled[K comparable](c *ui.Ctx, key K, natural float32, settle time.Duration, animate bool) float32 {
 	var out float32
 	ui.Key(c, key, func() {
-		held := ui.Use(c, func() *float32 {
-			v := natural
-			return &v
+		held := ui.Use[float32](c, func(v *float32) {
+			*v = natural
 		})
 		sp := Glide(settle)
 		if !animate || natural >= *held {

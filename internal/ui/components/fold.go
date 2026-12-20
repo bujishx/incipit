@@ -21,8 +21,8 @@ type Fold struct {
 }
 
 type foldState struct {
-	natural     *ui.State[float32]
-	measured    *ui.State[bool]
+	natural     ui.State[float32]
+	measured    ui.State[bool]
 	snapInitial bool
 }
 
@@ -30,12 +30,7 @@ type foldState struct {
 func (f Fold) View(c *ui.Ctx, content func()) float32 {
 	var alpha float32
 	ui.Key(c, f.Key, func() {
-		st := ui.Use(c, func() *foldState {
-			return &foldState{
-				natural:  ui.NewState(float32(0)),
-				measured: ui.NewState(false),
-			}
-		})
+		st := ui.Use[foldState](c)
 		settle := f.Settle
 		if settle == 0 {
 			settle = MotionPanel

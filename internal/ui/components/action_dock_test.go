@@ -21,8 +21,8 @@ func TestActionDockKeepsDocumentTextInputFocus(t *testing.T) {
 		semantic := settings.Semantic()
 		theme.Provide(c, settings, semantic, func() {
 			ui.Col(c).Fill().PadAll(12).Body(func() {
-				didFocus := ui.Use(c, func() *bool { return new(bool) })
-				docRef := ui.UseRef(c)
+				didFocus := ui.Use[bool](c)
+				docRef := ui.Use[ui.Ref](c)
 				doc := edit.TextInput(c, nil, edit.TextInputOpts{
 					Buffer:   buf,
 					Label:    "Document",

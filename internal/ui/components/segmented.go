@@ -37,9 +37,7 @@ func (s Segmented) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	}
 	var out ui.Handle
 	ui.Key(c, s.Key, func() {
-		activeSt := ui.Use(c, func() *ui.State[int] {
-			return ui.NewState(selected)
-		})
+		activeSt := ui.UseState(c, selected)
 		if activeSt.Peek() != selected {
 			activeSt.Set(selected)
 		}

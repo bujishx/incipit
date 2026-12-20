@@ -140,7 +140,7 @@ type BrandMark struct{}
 // with the AOT-compiled BrandStamp asset, or the vector Paint fallback outside
 // an active texture runtime.
 func (b *BrandMark) View(c *ui.Ctx, width, height float32, ink ui.Color, drawn float32) ui.Handle {
-	res := ui.Use(c, func() *brandResources { return &brandResources{res: c.Resources()} })
+	res := ui.Use[brandResources](c, func(r *brandResources) { r.res = c.Resources() })
 	art, err := brandArtwork()
 	if err != nil || art.w <= 0 || width <= 0 || height <= 0 || drawn <= 0 {
 		return ui.Box(c).Size(ui.Px(max(0, width)), ui.Px(max(0, height)))

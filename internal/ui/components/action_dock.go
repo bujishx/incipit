@@ -48,6 +48,7 @@ type dockExitGroup struct {
 }
 
 type actionDockState struct {
+	exitRev      ui.State[uint64]
 	initialized  bool
 	lineW        float32
 	dockX, dockY float32
@@ -99,11 +100,10 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 	var st *actionDockState
 	var dock ui.Handle
 	ui.Key(c, d.Key, func() {
-		exitRev := ui.UseState(c, uint64(0))
-		_ = exitRev.Get(c)
-		st = ui.Use(c, func() *actionDockState {
-			return &actionDockState{prev: map[string]*dockPrevGroup{}}
+		st = ui.Use[actionDockState](c, func(s *actionDockState) {
+			s.prev = map[string]*dockPrevGroup{}
 		})
+		_ = st.exitRev.Get(c)
 		st.wrapped = d.Room > 0 && st.lineW > d.Room
 
 		curKeys := make(map[string]bool, len(d.Groups))
@@ -165,7 +165,7 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 							Shrink(0).
 							Align(ui.AlignStart, ui.AlignCenter).
 							Gap(gap).
-							LayoutTransition(ui.LayoutTransitionOpts{Position: true, Spring: dockSpring}).
+							Animate(ui.Anim{Layout: true, Spring: dockSpring}).
 							OnLayout(func(bounds, _ geom.RectF) {
 								pg.absX, pg.absY, pg.measured = float32(bounds.X), float32(bounds.Y), true
 							})
@@ -175,7 +175,7 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 						if d.Animate && pg.enterFrom < 1 {
 							p := ui.Spring(c, 1, Settle(MotionScene), pg.enterFrom)
 							op := p.Clamp(c, 0, 1)
-							row = row.BindOpacity(op).BindScale(ui.Lerp(c, 0.8, 1.0, op))
+							row.Bind().Opacity(op).Scale(ui.Lerp(c, 0.8, 1.0, op))
 						}
 						row.Body(func() {
 							if index > 0 {
@@ -201,7 +201,7 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 						p := ui.Spring(c, 0, Glide(MotionNormal), 1)
 						ui.OnSettle(c, p, func() {
 							st.exiting = slices.DeleteFunc(st.exiting, func(e dockExitGroup) bool { return e.key == ex.key })
-							exitRev.Set(exitRev.Peek() + 1)
+							st.exitRev.Set(st.exitRev.Peek() + 1)
 						})
 						row := ui.Row(c).
 							Float().
@@ -209,9 +209,8 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 							PassThrough().
 							Shrink(0).
 							Align(ui.AlignStart, ui.AlignCenter).
-							Gap(gap).
-							BindOpacity(p).
-							BindScale(ui.Lerp(c, 0.8, 1.0, p))
+							Gap(gap)
+						row.Bind().Opacity(p).Scale(ui.Lerp(c, 0.8, 1.0, p))
 						if ex.hasDivider {
 							row = row.PadStart(gap)
 						}
@@ -242,7 +241,7 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Handle {
 			Radius(metrics.DockRadius - (room - pad)).
 			Border(ui.Border{Width: keeps, Color: semantic.Border.Variant.ScaleAlpha(keeps)}).
 			Bg(semantic.Surface.Panel).
-			LayoutTransition(ui.LayoutTransitionOpts{Position: d.Move, Size: true, Spring: dockSpring}).
+			Animate(ui.Anim{Layout: d.Move, Size: true, Spring: dockSpring}).
 			OnLayout(func(bounds, _ geom.RectF) {
 				st.dockX, st.dockY, st.dockMeasured = float32(bounds.X), float32(bounds.Y), true
 				if !st.wrapped && bounds.W > 0 {
