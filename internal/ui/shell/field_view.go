@@ -282,9 +282,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 				drawnBelow = max(drawnBelow, fr.Rect.Y+fr.Rect.H)
 			}
 		}
-		topFade, bottomFade := min(top, max(0, drawnAbove-origin)), min(top, max(0, origin+drawnBelow-h))
-		topFade = followHandle(c, view, "top-fade", topFade, components.MotionQuick, animate)
-		bottomFade = followHandle(c, view, "bottom-fade", bottomFade, components.MotionQuick, animate)
+		topFadeTarget, bottomFadeTarget := min(top, max(0, drawnAbove-origin)), min(top, max(0, origin+drawnBelow-h))
 		var stuckTop, stuckFoot float32
 		if listed {
 			stuckTop, stuckFoot = 0, origin+drawnBelow-s.field.viewBottom
@@ -331,17 +329,16 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			ribbonTarget = 1
 			ribbonAnim = components.Settle(components.MotionScene)
 		}
-		ribbonFade := ribbonTarget
-		if animate && !first {
-			ribbonFade = components.FollowSpec(c, handleAnimKey{view.Key(), "backdrop-ribbons"}, ribbonTarget, ribbonAnim, true)
-		} else {
-			jumpHandle(c, view, "backdrop-ribbons", ribbonTarget)
-		}
+		ribbonFadeCh := springHandleSpec(c, view, "backdrop-ribbons", ribbonTarget, ribbonAnim, animate && !first)
+		ribbonFade := ribbonFadeCh.Value()
 		if rawExtra == 0 {
 			flip = 0
 		}
 		ribbonFade = max(0, min(1, max(ribbonFade, flip))) * s.field.offered * (1 - s.field.away[side])
 		shown := max(s.field.stuck, flip*s.field.offered)
+		if shown > 0 && ribbonFadeCh.Active(c) {
+			ui.OnSettle(c, ribbonFadeCh, func() { s.markDirty() })
+		}
 		ribbonSpan := s.field.backdropSpan
 		if ribbonFade <= 0.001 {
 			ribbonFade = 0
@@ -362,6 +359,24 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 				at = stagePoint{X: w/2 + poise.X, Y: s.field.base - (s.field.scroll - s.field.axis.Overscroll())}
 			}
 			s.field.origin = at
+			if s.field.shiftActive {
+				px0, px1 := s.alongRange("poise-x", s.field.poise.X)
+				py0, py1 := s.alongRange("poise-y", s.field.poise.Y)
+				scrollVis := s.field.scroll - s.field.axis.Overscroll()
+				if listed {
+					s.field.shiftOrigin = [2]stagePoint{
+						{X: w/2 + px0, Y: origin},
+						{X: w/2 + px1, Y: origin},
+					}
+				} else {
+					s.field.shiftOrigin = [2]stagePoint{
+						{X: w/2 + px0, Y: h/2 - py0 - scrollVis},
+						{X: w/2 + px1, Y: h/2 - py1 - scrollVis},
+					}
+				}
+				p0, p1 := s.alongRange("pill-y", py)
+				s.field.shiftPillY = [2]float32{p0, p1}
+			}
 			s.bandNames(c, semantic, f, marks, at, m, animate)
 			parting := s.field.parts != nil || s.field.parted
 			s.field.parted = false
@@ -374,11 +389,21 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 				if swapping && !live[fr.ID] {
 					from = s.field.swapFrom
 				}
-				if y := from.Y + fr.Rect.Y; y > h+h/2 || y+fr.Rect.H < -h/2 {
-					if live[fr.ID] {
-						s.unbuilt(cd, fr.Rect)
+				if !s.field.shiftActive {
+					if y := from.Y + fr.Rect.Y; y > h+h/2 || y+fr.Rect.H < -h/2 {
+						if live[fr.ID] {
+							s.unbuilt(cd, fr.Rect)
+						}
+						continue
 					}
-					continue
+				} else if tr, okT := s.field.shiftTracks[fr.ID]; okT {
+					y0, y1 := s.field.shiftOrigin[0].Y+tr.startRect.Y, s.field.shiftOrigin[1].Y+tr.endRect.Y
+					if (y0 > h+h/2 || y0+tr.startRect.H < -h/2) && (y1 > h+h/2 || y1+tr.endRect.H < -h/2) {
+						if live[fr.ID] {
+							s.unbuilt(cd, fr.Rect)
+						}
+						continue
+					}
 				}
 				if parting {
 					from.X += s.partOf(c, view, fr.ID, animate)
@@ -392,22 +417,36 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			} else {
 				s.field.parts = nil
 			}
-			if topFade > 0 || bottomFade > 0 {
-				ground := semantic.Surface.Background
-				ui.Key(c, "field-edges", func() {
-					ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).PassThrough().
-						Draw(func(p *ui.Canvas, r geom.RectF) {
-							s.field.edges.Paint(p, r, ground, topFade, bottomFade)
-						})
+			ui.Key(c, "field-edges", func() {
+				ui.Scope(c, func(c *ui.Ctx) {
+					topFade := followHandle(c, view, "top-fade", topFadeTarget, components.MotionQuick, animate)
+					bottomFade := followHandle(c, view, "bottom-fade", bottomFadeTarget, components.MotionQuick, animate)
+					if topFade > 0 || bottomFade > 0 {
+						ground := semantic.Surface.Background
+						ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).PassThrough().
+							Draw(func(p *ui.Canvas, r geom.RectF) {
+								s.field.edges.Paint(p, r, ground, topFade, bottomFade)
+							})
+					}
 				})
-			}
+			})
 			if shown > 0 {
 				ui.Key(c, "pill-backdrop", func() {
 					s.pillBackdrop(c, semantic, w, edge, backdropFade*k, ribbonFade, shown, atFoot, listed)
 				})
 			}
 			ui.Key(c, "horizon", func() {
-				s.horizonView(c, semantic, stageRect{X: w/2 - pill.W/2, Y: py, W: pill.W, H: pill.H}, targetPillW, rl, w, k, animate)
+				wrap := ui.Box(c).Absolute().Fill().PassThrough()
+				if s.field.shiftActive && abs32(s.field.shiftPillY[1]-s.field.shiftPillY[0]) > 0.25 {
+					u := s.field.shiftCh.Clamp(c, 0, 1)
+					if s.field.changeFrom > 0 {
+						u = s.field.shiftCh.Remap(c, s.field.changeFrom, 1, 0, 1)
+					}
+					wrap.Bind().TranslateY(ui.Lerp(c, s.field.shiftPillY[0]-py, s.field.shiftPillY[1]-py, u))
+				}
+				wrap.Body(func() {
+					s.horizonView(c, semantic, stageRect{X: w/2 - pill.W/2, Y: py, W: pill.W, H: pill.H}, targetPillW, rl, w, k, animate)
+				})
 			})
 		})
 		})

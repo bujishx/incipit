@@ -326,8 +326,17 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 			}
 		},
 	})
-	active := followHandle(c, pill, "focus", boolFloat(focused), components.MotionQuick, animate)
-	pill.Border(ui.Border{Width: pillBorder, Color: components.Blend(semantic.Border.Variant, semantic.Border.Focused, active)})
+	pill.Border(ui.Border{Width: pillBorder, Color: semantic.Border.Variant})
+	activeCh := springHandle(c, pill, "focus", boolFloat(focused), components.MotionQuick, animate)
+	if focused || activeCh.Active(c) || activeCh.Value() > 0.001 {
+		rim := ui.Box(c).Absolute().Pos(r.X, 0).Size(ui.Px(r.W), ui.Px(r.H)).
+			TranslateY(r.Y).Radius(r.H / 2).PassThrough().
+			Border(ui.Border{Width: pillBorder, Color: semantic.Border.Focused})
+		rim.Bind().BorderOpacity(activeCh)
+		if !focused && activeCh.Active(c) {
+			ui.OnSettle(c, activeCh, func() { s.markDirty() })
+		}
+	}
 	})
 }
 

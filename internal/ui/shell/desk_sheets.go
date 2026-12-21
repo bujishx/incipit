@@ -40,12 +40,8 @@ func (s *State) openColumn(c *ui.Ctx, semantic theme.Theme, page Page, w, settle
 	}
 	// Its head floats over the page's reading margin (headShown).
 	lead, trail := clearOfControls(c, shown)
-	head := s.headShown(c, colHovered)
-	if animate {
-		head = followHandle(c, col, "head-shown", head, components.MotionNormal, true)
-	} else {
-		jumpHandle(c, col, "head-shown", head)
-	}
+	headTarget := s.headShown(c, colHovered)
+	headCh := springHandle(c, col, "head-shown", headTarget, components.MotionNormal, animate)
 	side := sheetPad * k
 	prose := s.Settings.Prose()
 	width := max(0, settled-2*side)
@@ -61,19 +57,23 @@ func (s *State) openColumn(c *ui.Ctx, semantic theme.Theme, page Page, w, settle
 		_, colH = viewportSize(c)
 	}
 	col.Body(func() {
-		shows := s.columnShows(c, col, front, animate)
+		showsCh, showsTarget := s.columnShows(c, col, front, animate)
 		ui.Col(c).W(ui.Px(settled)).Shrink(0).AlignSelf(ui.AlignCenter).H(ui.Flex(1)).MinH(ui.Px(0)).PadXY(side, 0).Body(func() {
 			if s.Sheet != nil {
 				s.Sheet(c, page, frame)
 			}
-			if shows < 0.999 {
-				ui.Box(c).Absolute().Fill().ZOrder(2).PassThrough().Bg(semantic.Surface.Page.ScaleAlpha(1 - shows))
+			if showsTarget < 0.999 || showsCh.Active(c) || showsCh.Value() < 0.999 {
+				veil := ui.Box(c).Absolute().Fill().ZOrder(2).PassThrough().Bg(semantic.Surface.Page)
+				veil.Bind().Opacity(ui.Lerp(c, 1, 0, showsCh))
+				if showsTarget >= 0.999 && showsCh.Active(c) {
+					ui.OnSettle(c, showsCh, func() { s.markDirty() })
+				}
 			}
 		})
 		if s.OnDesk() && front && page.Column == s.ActiveColumn {
 			s.pageRail(c, semantic, page.Column, settled, side+frame.Inset, frame.Top, colH-frame.Dock-16*k, k, interactive, animate)
 		}
-		s.sheetHead(c, semantic, page, k, lead, trail, head, animate)
+		s.sheetHead(c, semantic, page, k, lead, trail, headCh, headTarget, animate)
 	})
 }
 
@@ -108,7 +108,7 @@ func (s *State) headShown(c *ui.Ctx, hovered bool) float32 {
 
 // sheetHead is a sheet's head (columnHead): its group's mark and its
 // title, and what closes it, at the type's size k.
-func (s *State) sheetHead(c *ui.Ctx, semantic theme.Theme, page Page, k, lead, trail, shown float32, animate bool) {
+func (s *State) sheetHead(c *ui.Ctx, semantic theme.Theme, page Page, k, lead, trail float32, shownCh ui.Channel, shownTarget float32, animate bool) {
 	group, grouped := s.groupOf(page.ID)
 	ink, muted := groupInk(semantic, group, semantic.Icon.Muted), semantic.Text.Muted
 	info := func() {
@@ -120,7 +120,7 @@ func (s *State) sheetHead(c *ui.Ctx, semantic theme.Theme, page Page, k, lead, t
 		})
 	}
 	// It names its sheet, which its tooltip need not.
-	s.columnHead(c, semantic, "sheet-head", lead, trail, shown, info, chromeButton{
+	s.columnHead(c, semantic, "sheet-head", lead, trail, shownCh, shownTarget, info, chromeButton{
 		key: "sheet-close-" + page.Column, label: locales.CloseNamed(page.Title), tooltip: locales.CloseSheet(),
 		binding: s.binding("page.close"), side: components.HintBelow,
 		action: func() { s.CloseColumn(page.Column) },

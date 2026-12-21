@@ -7,6 +7,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/internal/ui/components"
+	"ekesti.dev/etch/ui"
 )
 
 // The field shows what its sources find for its query (cards.go), the
@@ -221,6 +222,17 @@ type fieldState struct {
 	// was last turned (along), by name.
 	changeT, swapT, changeFrom float32
 	starts                     map[string]alongStart
+	// shiftGen/shiftCh/shiftActive drive non-swap field transitions (group
+	// enter/exit, query changes) on a single L1 ui.Spring channel with zero
+	// L2 rebuilds during flight.
+	shiftGen    uint64
+	shiftCh     ui.Channel
+	shiftActive bool
+	shiftTracks map[string]cardShiftTrack
+	shiftEnter  stageRect
+	shiftExit   stageRect
+	shiftOrigin [2]stagePoint
+	shiftPillY  [2]float32
 	// heldAbove and heldBelow are the room the query's own ribbons take
 	// about the pill, as drawn.
 	heldAbove, heldBelow float32

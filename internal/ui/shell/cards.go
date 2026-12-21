@@ -268,9 +268,39 @@ func (s *State) cardView(c *ui.Ctx, semantic theme.Theme, fr stageFrame, cd card
 			// or less of itself, and is never stretched. It moves by its transform,
 			// never its layout: standing, a translation paints its text as text at
 			// rest, on whole pixels and with subpixel antialiasing.
-			frame := ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(fr.Size.W), ui.Px(fr.Rect.H/max(scale, 0.01))).
-				TransformOrigin(0, 0).ScaleXY(scale, scale).Translate(at.X+fr.Rect.X, at.Y+fr.Rect.Y).
-				Opacity(fr.Shown).Radius(12*m.k).Clip(ui.ClipRounded).Access(ui.Access{Role: input.RoleGroup})
+			var frame ui.Node
+			if s.field.shiftActive {
+				if tr, ok := s.field.shiftTracks[fr.ID]; ok {
+					s0 := tr.startRect.W / max(fr.Size.W, 1)
+					s1 := tr.endRect.W / max(fr.Size.W, 1)
+					h0 := tr.startRect.H / max(s0, 0.01)
+					h1 := tr.endRect.H / max(s1, 0.01)
+					x0, x1 := s.field.shiftOrigin[0].X+tr.startRect.X, s.field.shiftOrigin[1].X+tr.endRect.X
+					y0, y1 := s.field.shiftOrigin[0].Y+tr.startRect.Y, s.field.shiftOrigin[1].Y+tr.endRect.Y
+					u := s.field.shiftCh.Clamp(c, 0, 1)
+					if s.field.changeFrom > 0 {
+						u = s.field.shiftCh.Remap(c, s.field.changeFrom, 1, 0, 1)
+					}
+					frame = ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(fr.Size.W), ui.Px(h1)).
+						TransformOrigin(0, 0).Radius(12*m.k).Clip(ui.ClipRounded).Access(ui.Access{Role: input.RoleGroup})
+					sc := ui.Lerp(c, s0, s1, u)
+					bind := frame.Bind().
+						TranslateX(ui.Lerp(c, x0, x1, u)).
+						TranslateY(ui.Lerp(c, y0, y1, u)).
+						Scale(sc)
+					if tr.startShown != tr.endShown || tr.startShown < 0.999 {
+						bind.Opacity(u.Remap(c, tr.fadeStart, tr.fadeEnd, tr.startShown, tr.endShown))
+					}
+					if abs32(h1-h0) > 0.25 {
+						bind.Height(ui.Div(c, ui.Lerp(c, tr.startRect.H, tr.endRect.H, u), sc))
+					}
+				}
+			}
+			if frame.Key() == 0 {
+				frame = ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(fr.Size.W), ui.Px(fr.Rect.H/max(scale, 0.01))).
+					TransformOrigin(0, 0).ScaleXY(scale, scale).Translate(at.X+fr.Rect.X, at.Y+fr.Rect.Y).
+					Opacity(fr.Shown).Radius(12*m.k).Clip(ui.ClipRounded).Access(ui.Access{Role: input.RoleGroup})
+			}
 			// The rim is inside the card's edge and takes room from what it holds:
 			// the contents stand within it, padded the less, so they are m.pad
 			// from the edge all round.

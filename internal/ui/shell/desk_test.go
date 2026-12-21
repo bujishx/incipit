@@ -445,7 +445,7 @@ func TestTheSheetHeadPutsBackAtItsStartAndCloseAtItsEnd(t *testing.T) {
 			theme.Provide(c, state.Settings, semantic, func() {
 				ui.Col(c).Fill().Body(func() {
 					state.sheetHead(c, semantic, sheetPage("1", "A place to begin"),
-						size/theme.DefaultUIFontSize, 0, 0, 1, false)
+						size/theme.DefaultUIFontSize, 0, 0, ui.ConstChannel(1), 1, false)
 				})
 			})
 		}, 520, 80)

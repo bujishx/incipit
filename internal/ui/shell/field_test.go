@@ -726,3 +726,32 @@ func TestListSortShiftAndSwapCurveHaveNoFinalSnap(t *testing.T) {
 		t.Fatalf("swapOffered(ribbonsOut-0.01) = %v, want smooth near-zero tail (<= 0.03)", got)
 	}
 }
+
+func TestFieldGroupEnterExitUsesL1ChannelsWithoutPerFrameL2Rebuilds(t *testing.T) {
+	t.Parallel()
+	state, _ := libraryState()
+	state.Appearance.Motion = true
+	inFront(state, "7")
+	state.ToggleField()
+	builds := 0
+	tester := newShellTester(t, func(c *ui.Ctx) {
+		builds++
+		state.View(c)
+	}, 1260, 850)
+	settle(tester)
+
+	// Enter the Novel group and step through its animated flight without forcing L2 rev bumps.
+	if err := tester.Click("Novel"); err != nil {
+		t.Fatalf("click Novel: %v", err)
+	}
+	buildsAfterStart := builds
+	for range 30 {
+		tester.tv.StepFrame(16 * time.Millisecond)
+	}
+	midFlightRebuilds := builds - buildsAfterStart
+	// Only the OnSettle cleanup (<= 2 builds) should fire across 30 animated frames,
+	// never a 1-per-frame L2 rebuild storm.
+	if midFlightRebuilds > 4 {
+		t.Fatalf("expected L1-driven Field group enter without per-frame L2 rebuilds; got %d builds across 30 frames", midFlightRebuilds)
+	}
+}

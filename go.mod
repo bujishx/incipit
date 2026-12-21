@@ -3,7 +3,7 @@ module github.com/caelyreth/incipit
 go 1.27.3
 
 require (
-	ekesti.dev/etch v1.0.0-alpha.3.0.20261221130933-c214e0c36431
+	ekesti.dev/etch v1.0.0-alpha.3.0.20261221142342-91cfc8087a70
 	ekesti.dev/limn v0.10.1
 	github.com/blevesearch/bleve/v2 v2.6.3
 	github.com/caelyreth/untie v0.5.1

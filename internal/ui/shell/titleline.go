@@ -47,39 +47,49 @@ func clearOfControls(c *ui.Ctx, b geom.RectF) (lead, trail float32) {
 // on it moving the window, and over it, as far shown as shown, a strip of
 // buttons centred on the window's controls: at the column's start what
 // info shows of the column, if anything, and at its end what closes it.
-func (s *State) columnHead(c *ui.Ctx, semantic theme.Theme, key string, lead, trail, shown float32,
+func (s *State) columnHead(c *ui.Ctx, semantic theme.Theme, key string, lead, trail float32, shownCh ui.Channel, shownTarget float32,
 	info func(), close chromeButton, menu func(*components.Menu), animate bool) {
 	renderBand := func(c *ui.Ctx, band ui.Node) {
 		band.Absolute().InsetTop(0).InsetLeft(0).InsetRight(0).H(ui.Px(titleLine(c))).
 			DragWindow().
 			Body(func() {
-				if shown <= 0.001 {
+				if shownTarget <= 0.001 && !shownCh.Active(c) && shownCh.Value() <= 0.001 {
 					return
 				}
-				ui.Row(c).Fill().
+				if shownTarget <= 0.001 && shownCh.Active(c) {
+					ui.OnSettle(c, shownCh, func() { s.markDirty() })
+				}
+				row := ui.Row(c).Fill().
 					Align(ui.AlignStart, ui.AlignCenter).
-					Pad(ui.Edge{Left: max(chromeInset, lead), Right: max(chromeInset, trail)}).
-					Body(func() {
-						back := chromeButton{key: "back-to-field", label: locales.BackToField(), icon: components.IconBack,
-							binding: s.binding("window.field"), side: components.HintBelow, action: s.returnToField}
-						groups := []components.ActionGroup{{Key: "back", Label: locales.HeadField(), Actions: []func(){func() {
-							back.view(c, semantic, animate)
-						}}}}
-						if info != nil {
-							groups = append(groups, components.ActionGroup{Key: "info", Label: locales.HeadSheet(), Actions: []func(){info}})
-						}
-						ui.Row(c).MinW(ui.Px(0)).Opacity(shown).Body(func() {
-							components.ActionDock{Key: "head-strip", Label: locales.HeadColumn(), Groups: groups, Bare: 1, Joined: true, Animate: animate}.
-								View(c, semantic)
-						})
-						ui.Box(c).W(ui.Flex(1))
-						close.icon = components.IconClose
-						ui.Row(c).Shrink(0).Opacity(shown).Body(func() {
-							components.ActionDock{Key: "head-close", Label: locales.Close(), Groups: []components.ActionGroup{{Key: "close", Label: locales.Close(),
-								Actions: []func(){func() { close.view(c, semantic, animate) }}}}, Bare: 1, Joined: true, Animate: animate}.
-								View(c, semantic)
-						})
+					Pad(ui.Edge{Left: max(chromeInset, lead), Right: max(chromeInset, trail)})
+				if shownTarget <= 0.001 {
+					row = row.PassThroughSubtree()
+				}
+				row.Body(func() {
+					back := chromeButton{key: "back-to-field", label: locales.BackToField(), icon: components.IconBack,
+						binding: s.binding("window.field"), side: components.HintBelow, action: s.returnToField}
+					groups := []components.ActionGroup{{Key: "back", Label: locales.HeadField(), Actions: []func(){func() {
+						back.view(c, semantic, animate)
+					}}}}
+					if info != nil {
+						groups = append(groups, components.ActionGroup{Key: "info", Label: locales.HeadSheet(), Actions: []func(){info}})
+					}
+					left := ui.Row(c).MinW(ui.Px(0))
+					left.Bind().Opacity(shownCh)
+					left.Body(func() {
+						components.ActionDock{Key: "head-strip", Label: locales.HeadColumn(), Groups: groups, Bare: 1, Joined: true, Animate: animate}.
+							View(c, semantic)
 					})
+					ui.Box(c).W(ui.Flex(1))
+					close.icon = components.IconClose
+					right := ui.Row(c).Shrink(0)
+					right.Bind().Opacity(shownCh)
+					right.Body(func() {
+						components.ActionDock{Key: "head-close", Label: locales.Close(), Groups: []components.ActionGroup{{Key: "close", Label: locales.Close(),
+							Actions: []func(){func() { close.view(c, semantic, animate) }}}}, Bare: 1, Joined: true, Animate: animate}.
+							View(c, semantic)
+					})
+				})
 			})
 	}
 	ui.Key(c, key, func() {

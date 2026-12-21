@@ -264,21 +264,21 @@ func (s *State) dragOn(c *ui.Ctx, target ui.Node, t takes, onDrop func(shellDrag
 // dropHighlight lights a target: the accent's hint while something it
 // takes is dragged, its tint and rim while it is over it.
 func (s *State) dropHighlight(c *ui.Ctx, semantic theme.Theme, target ui.Node, takes, over bool, animate bool) {
-	var can, amount float32
-	if takes || over {
-		can = 1
-	}
-	if over {
-		amount = 1
-	}
-	if animate {
-		can = followHandle(c, target, "drop-can", can, components.MotionQuick, animate)
-		amount = followHandle(c, target, "drop", amount, components.MotionQuick, animate)
-	}
-	if can > 0.001 {
-		hint := components.Blend(ui.Transparent(), semantic.Accent.Hint, can)
-		target.Bg(components.Blend(hint, semantic.Accent.Tint, amount))
-		target.Border(ui.Border{Width: 1, Color: components.Blend(ui.Transparent(), semantic.Accent.Foreground, amount)})
+	can := boolFloat(takes || over)
+	amount := boolFloat(over)
+	canCh := springHandle(c, target, "drop-can", can, components.MotionQuick, animate)
+	amountCh := springHandle(c, target, "drop", amount, components.MotionQuick, animate)
+	if takes || over || canCh.Active(c) || canCh.Value() > 0.001 {
+		if over {
+			target.Bg(ui.Mix(c, semantic.Accent.Hint, semantic.Accent.Tint, amountCh))
+		} else {
+			target.Bg(ui.Mix(c, ui.Transparent(), semantic.Accent.Hint, canCh))
+		}
+		target.Border(ui.Border{Width: 1, Color: semantic.Accent.Foreground})
+		target.Bind().BorderOpacity(amountCh)
+		if !takes && !over && canCh.Active(c) {
+			ui.OnSettle(c, canCh, func() { s.markDirty() })
+		}
 	}
 }
 

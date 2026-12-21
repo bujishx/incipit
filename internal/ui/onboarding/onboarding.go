@@ -418,7 +418,7 @@ func (s *State) View(c *ui.Ctx) {
 					if s.at != pageWelcome && s.at != pageLost {
 						foot = 1
 					}
-					foot = components.Follow(c, "foot", foot, components.MotionPanel, animate)
+					footCh := components.SpringChannel(c, "foot", foot, components.MotionPanel, animate)
 					page.Body(func() {
 						bodyH := ui.Use[ui.State[float32]](c)
 						ui.Key(c, s.at, func() {
@@ -448,7 +448,7 @@ func (s *State) View(c *ui.Ctx) {
 									}
 								})
 						})
-						s.foot(c, semantic, m, animate, foot)
+						s.foot(c, semantic, m, animate, footCh, foot)
 					})
 				})
 			})

@@ -128,10 +128,22 @@ func (s *State) View(c *ui.Ctx) {
 						fieldStage = fieldStage.TranslateX(-at * aside.Shift * w)
 					}
 					fieldStage.Body(func() {
-						s.fieldView(c, semantic, fieldLook, s.laneRoom(), w-2*s.laneRoom(), h, hidden, fieldAnimate)
-						s.fieldLaneView(c, semantic, fieldLook, w, h, hidden, fieldAnimate)
+						ui.Key(c, "field-scope", func() {
+							ui.Scope(c, func(c *ui.Ctx) {
+								s.fieldView(c, semantic, fieldLook, s.laneRoom(), w-2*s.laneRoom(), h, hidden, fieldAnimate)
+							})
+						})
+						ui.Key(c, "field-lane-scope", func() {
+							ui.Scope(c, func(c *ui.Ctx) {
+								s.fieldLaneView(c, semantic, fieldLook, w, h, hidden, fieldAnimate)
+							})
+						})
 					})
-					s.laneView(c, semantic, w, h, hidden, fieldAnimate)
+					ui.Key(c, "lane-scope", func() {
+						ui.Scope(c, func(c *ui.Ctx) {
+							s.laneView(c, semantic, w, h, hidden, fieldAnimate)
+						})
+					})
 					rest := s.deskRest(w, h)
 					scene := buildStage(w, h, at, rest, aside)
 					if !hidden && (flying || at > 0.001) {
@@ -148,7 +160,9 @@ func (s *State) View(c *ui.Ctx) {
 						})
 					}
 					ui.Key(c, "desk-view", func() {
-						s.deskView(c, semantic, layout, scene, rest, viewClamped, settled, w, h, animate)
+						ui.Scope(c, func(c *ui.Ctx) {
+							s.deskView(c, semantic, layout, scene, rest, viewClamped, settled, w, h, animate)
+						})
 					})
 					components.Floating(c, func() {
 						if len(s.desk.columns) > 0 && (s.OnDesk() || flying || at > 0.5) {

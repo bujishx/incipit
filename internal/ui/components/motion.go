@@ -128,12 +128,10 @@ func PressSink(c *ui.Ctx, el ui.Node, pressed bool, width float32, animate bool)
 	if pressed {
 		target = 1
 	}
-	press := Follow(c, "press", target, MotionQuick, animate)
-	if press > 0.001 {
-		w := max(width, 1)
-		sink := 1 - min(0.012, rowSink/w)*press
-		el = el.Scale(sink)
-	}
+	w := max(width, 1)
+	sinkDelta := min(0.012, rowSink/w)
+	ch := SpringChannel(c, "press", target, MotionQuick, animate)
+	el.Bind().Scale(ui.Lerp(c, 1, 1-sinkDelta, ch))
 	return el
 }
 
@@ -156,7 +154,46 @@ func GlideEase(t float32) float32 {
 	return 1 - u*u*u
 }
 
-// Follow returns a reactive scope-bound float gliding to target.
+// SpringChannel returns an L1 GPU-driven Channel gliding to target with zero L2 rebuilds.
+func SpringChannel[K comparable](c *ui.Ctx, key K, target float32, settle time.Duration, animate bool) ui.Channel {
+	return SpringChannelSpec(c, key, target, Glide(settle), animate)
+}
+
+// SpringChannelSpec returns an L1 GPU-driven Channel animating to target with spec (zero L2 rebuilds).
+func SpringChannelSpec[K comparable](c *ui.Ctx, key K, target float32, spec rtmotion.SpringSpec, animate bool) ui.Channel {
+	if c == nil {
+		return ui.ConstChannel(target)
+	}
+	var ch ui.Channel
+	ui.Key(c, key, func() {
+		sp := spec
+		if !animate {
+			sp.Instant = true
+		}
+		ch = ui.Spring(c, target, sp)
+	})
+	return ch
+}
+
+// SpringChannelFrom returns an L1 GPU-driven Channel seeded at initial on mount (zero L2 rebuilds).
+func SpringChannelFrom[K comparable](c *ui.Ctx, key K, initial, target float32, settle time.Duration, animate bool) ui.Channel {
+	if c == nil {
+		return ui.ConstChannel(target)
+	}
+	var ch ui.Channel
+	ui.Key(c, key, func() {
+		sp := Glide(settle)
+		if !animate {
+			sp.Instant = true
+			ch = ui.Spring(c, target, sp)
+			return
+		}
+		ch = ui.Spring(c, target, sp, initial)
+	})
+	return ch
+}
+
+// Follow returns a reactive scope-bound float gliding to target (L2 escape hatch).
 func Follow[K comparable](c *ui.Ctx, key K, target float32, settle time.Duration, animate bool) float32 {
 	if c == nil {
 		return target

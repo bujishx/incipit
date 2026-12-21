@@ -572,10 +572,10 @@ func (s *State) updateNotesRow(
 						if !open {
 							rot = -math.Pi / 2
 						}
-						rot = components.Follow(c, "notes-chevron-rot", rot, components.MotionNormal, animate)
+						rotCh := components.SpringChannel(c, "notes-chevron-rot", rot, components.MotionNormal, animate)
 						ui.Key(c, "notes-chevron", func() {
 							components.Icon(c, components.IconChevronDown.SVG(), metrics.InlineIcon, semantic.Icon.Muted).
-								Shrink(0).Rotate(rot)
+								Shrink(0).Bind().Rotate(rotCh)
 						})
 					})
 			})

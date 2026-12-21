@@ -104,6 +104,72 @@ func stageShift(from, to []stageFrame, enter, exit stageRect, d stageDepth, visT
 	return frames
 }
 
+// cardShiftTrack holds the L1 start/end geometry and fade window for one card
+// during a non-swap stageShift transition so cardView can bind it directly to
+// a single L1 Channel without L2 rebuilds.
+type cardShiftTrack struct {
+	startRect, endRect   stageRect
+	startShown, endShown float32
+	fadeStart, fadeEnd   float32
+}
+
+func stageShiftTracks(from, to []stageFrame, enter, exit stageRect, d stageDepth) map[string]cardShiftTrack {
+	in, out := d.scales()
+	was := make(map[string]stageFrame, len(from))
+	for _, f := range from {
+		was[f.ID] = f
+	}
+	stays := make(map[string]bool, len(to))
+	for _, f := range to {
+		stays[f.ID] = true
+	}
+	tracks := make(map[string]cardShiftTrack, len(from)+len(to))
+	for _, f := range from {
+		if stays[f.ID] {
+			continue
+		}
+		end := exit
+		if end.Empty() {
+			end = f.Rect.Scaled(out)
+		}
+		tracks[f.ID] = cardShiftTrack{
+			startRect:  f.Rect,
+			endRect:    end,
+			startShown: f.Shown,
+			endShown:   0,
+			fadeStart:  0,
+			fadeEnd:    0.5,
+		}
+	}
+	for _, f := range to {
+		start, ok := was[f.ID]
+		if ok {
+			tracks[f.ID] = cardShiftTrack{
+				startRect:  start.Rect,
+				endRect:    f.Rect,
+				startShown: start.Shown,
+				endShown:   f.Shown,
+				fadeStart:  0,
+				fadeEnd:    1,
+			}
+			continue
+		}
+		startRect := enter
+		if enter.Empty() {
+			startRect = f.Rect.Scaled(in)
+		}
+		tracks[f.ID] = cardShiftTrack{
+			startRect:  startRect,
+			endRect:    f.Rect,
+			startShown: 0,
+			endShown:   f.Shown,
+			fadeStart:  0.25,
+			fadeEnd:    1,
+		}
+	}
+	return tracks
+}
+
 // The parts of a swap, of its whole way: what was drawn is gone by
 // swapOut; the new cards start coming from swapIn, one after another over
 // swapSpread, the first swapStagger of them each a step later than the

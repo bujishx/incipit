@@ -492,8 +492,8 @@ func (s *State) switchRowView(c *ui.Ctx, semantic theme.Theme, i int, row switch
 		if at && sw.reveal {
 			itemRef.ScrollIntoView(ui.ScrollIntoOpts{})
 		}
-		lit := followHandle(c, item, "lit", boolFloat(at), components.HoverIn, animate)
-		item.Bg(semantic.GhostElement.Hover.ScaleAlpha(lit))
+		litCh := springHandle(c, item, "lit", boolFloat(at), components.HoverIn, animate)
+		item.Bg(ui.Mix(c, semantic.GhostElement.Hover.WithAlpha(0), semantic.GhostElement.Hover, litCh))
 		side := 24 * k
 		item.Body(func() {
 			mark := ui.Box(c).Size(ui.Px(side), ui.Px(side)).Shrink(0).Radius(metrics.InnerRadius).

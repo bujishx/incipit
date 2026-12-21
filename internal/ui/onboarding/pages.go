@@ -467,7 +467,7 @@ func (s *State) summaryLine(c *ui.Ctx, semantic theme.Theme, m metrics, line [2]
 // foot is the way on: the pages as dots along a line, the one shown
 // ringed, and Back and Continue, Escape and Return. It stands shown of the
 // way up, its buttons growing to their size from a little smaller.
-func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, shown float32) {
+func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, shownCh ui.Channel, shownTarget float32) {
 	if s.at == pageWelcome || s.at == pageLost {
 		return
 	}
@@ -477,8 +477,8 @@ func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, s
 	at := slices.Index(pages, s.at)
 	count := locales.OnboardingStep(fmt.Sprint(at+1), fmt.Sprint(len(pages)))
 	grow := func(key string, el ui.Node) ui.Node {
-		if shown < 1 {
-			el.Scale(0.86 + 0.14*shown)
+		if shownTarget < 1 || shownCh.Active(c) {
+			el.Bind().Scale(ui.Lerp(c, 0.86, 1, shownCh))
 		}
 		if animate {
 			return el.Animate(ui.Anim{Key: onboardingFLIPKey(key), Layout: true, Spring: footTransition(animate)})
@@ -486,31 +486,35 @@ func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, s
 		return el
 	}
 	row := ui.Row(c).W(ui.Pct(1)).Align(ui.AlignStart, ui.AlignCenter).Gap(16 * m.k).Pad(ui.Edge{Top: 20 * m.k})
-	if shown < 1 {
-		row.Opacity(shown)
+	if shownTarget < 1 || shownCh.Active(c) {
+		row.Bind().Opacity(shownCh)
 	}
 	row.Body(func() {
 		step := 22 * m.k
-		track := ui.Box(c).Size(ui.Px(float32(len(pages)-1)*step+16*m.k), ui.Px(24*m.k)).Shrink(0).
-			Access(ui.Access{Role: input.RoleImage, Label: count})
-		ring := float32(at)
-		ring = components.Follow(c, "foot-ring", ring, components.MotionScene, animate)
-		track.Draw(func(p *ui.Canvas, r geom.RectF) {
-			cy := float32(r.Y) + float32(r.H)/2
-			x0 := float32(r.X) + 8*m.k
-			p.FillRect(geom.RectF{X: float64(x0), Y: float64(cy - 0.5), W: float64(step * float32(len(pages)-1)), H: 1}, semantic.Text.Muted.ScaleAlpha(0.3))
-			for i := range pages {
-				ink, d := semantic.Text.Muted.ScaleAlpha(0.5), 5*m.k
-				if i <= at {
-					ink, d = semantic.Text.Heading, 6*m.k
-				}
-				var dot svg.PathBuilder
-				dot.Circle(x0+step*float32(i), cy, d/2)
-				p.FillPath(svg.WrapPath(dot.Commands()), svg.FillNonZero, ink)
-			}
-			x := x0 + step*ring
-			components.InkRing(p, geom.RectF{X: float64(x - 6*m.k), Y: float64(cy - 6*m.k), W: float64(12 * m.k), H: float64(12 * m.k)},
-				semantic.Accent.Foreground, 1.6*m.k, float32(at), 1)
+		ui.Key(c, "foot-ring-scope", func() {
+			ui.Scope(c, func(c *ui.Ctx) {
+				track := ui.Box(c).Size(ui.Px(float32(len(pages)-1)*step+16*m.k), ui.Px(24*m.k)).Shrink(0).
+					Access(ui.Access{Role: input.RoleImage, Label: count})
+				ring := float32(at)
+				ring = components.Follow(c, "foot-ring", ring, components.MotionScene, animate)
+				track.Draw(func(p *ui.Canvas, r geom.RectF) {
+					cy := float32(r.Y) + float32(r.H)/2
+					x0 := float32(r.X) + 8*m.k
+					p.FillRect(geom.RectF{X: float64(x0), Y: float64(cy - 0.5), W: float64(step * float32(len(pages)-1)), H: 1}, semantic.Text.Muted.ScaleAlpha(0.3))
+					for i := range pages {
+						ink, d := semantic.Text.Muted.ScaleAlpha(0.5), 5*m.k
+						if i <= at {
+							ink, d = semantic.Text.Heading, 6*m.k
+						}
+						var dot svg.PathBuilder
+						dot.Circle(x0+step*float32(i), cy, d/2)
+						p.FillPath(svg.WrapPath(dot.Commands()), svg.FillNonZero, ink)
+					}
+					x := x0 + step*ring
+					components.InkRing(p, geom.RectF{X: float64(x - 6*m.k), Y: float64(cy - 6*m.k), W: float64(12 * m.k), H: float64(12 * m.k)},
+						semantic.Accent.Foreground, 1.6*m.k, float32(at), 1)
+				})
+			})
 		})
 		ui.Text(c, count, text.Style{
 			Family:     theme.UIFontFamily,

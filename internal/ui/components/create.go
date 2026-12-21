@@ -46,56 +46,58 @@ func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 
 	var area ui.Node
 	ui.Key(c, a.Key, func() {
-		st := ui.Use[createAreaState](c)
-		lit := st.hovered.Get(c) || st.ref.IsFocusVisible(c)
-		hoverTarget := float32(0)
-		if lit {
-			hoverTarget = 1
-		}
-		hoverSpec := Glide(HoverOut)
-		if !a.Animate {
-			hoverSpec.Instant = true
-		}
-		hover := ui.AnimateValue(c, hoverTarget, hoverSpec)
-		pressSpec := Glide(MotionQuick)
-		if !a.Animate {
-			pressSpec.Instant = true
-		}
-
-		line := Blend(semantic.Border.Default, semantic.Accent.Foreground, hover)
-		fill := Blend(ui.Transparent(), semantic.Accent.Tint, hover)
-		ink := Blend(semantic.Text.Muted, semantic.Accent.Foreground, hover)
-
-		area = control.Button(c, a.Action, control.ButtonOpts{
-			Label:         a.Label,
-			PreserveFocus: true,
-		}).
-			Ref(&st.ref).
-			Focusable().
-			W(ui.Pct(1)).H(ui.Px(metrics.Height)).Shrink(0).
-			PadXY(theme.Space08.DIPs(scale), 0).
-			Align(ui.AlignStart, ui.AlignCenter).
-			Gap(theme.Space06.DIPs(scale)).
-			Radius(metrics.Radius).
-			Bg(fill).
-			Interactive(ui.Interactive{
-				Press:  ui.Visual{}.Scale(0.98),
-				Spring: pressSpec,
-			}).
-			OnHover(func(entered bool) { st.hovered.Set(entered) }).
-			Draw(func(cv *ui.Canvas, r geom.RectF) {
-				DashedOutline(cv, r, metrics.Radius, 1, line)
-			})
-		if a.Compact {
-			area = area.PadXY(0, 0).Align(ui.AlignCenter, ui.AlignCenter)
-		}
-		area.Body(func() {
-			Icon(c, icon.SVG(), 16*scale/theme.DefaultUIFontSize, ink).Shrink(0).Opacity(reveal)
-			if a.Compact {
-				return
+		ui.Scope(c, func(c *ui.Ctx) {
+			st := ui.Use[createAreaState](c)
+			lit := st.hovered.Get(c) || st.ref.IsFocusVisible(c)
+			hoverTarget := float32(0)
+			if lit {
+				hoverTarget = 1
 			}
-			CenteredLabel(c, a.Text, theme.TextSmall, ink).MinW(ui.Px(0)).
-				Opacity(labelReveal).TranslateX(a.LabelShift)
+			hoverSpec := Glide(HoverOut)
+			if !a.Animate {
+				hoverSpec.Instant = true
+			}
+			hover := ui.AnimateValue(c, hoverTarget, hoverSpec)
+			pressSpec := Glide(MotionQuick)
+			if !a.Animate {
+				pressSpec.Instant = true
+			}
+
+			line := Blend(semantic.Border.Default, semantic.Accent.Foreground, hover)
+			fill := Blend(ui.Transparent(), semantic.Accent.Tint, hover)
+			ink := Blend(semantic.Text.Muted, semantic.Accent.Foreground, hover)
+
+			area = control.Button(c, a.Action, control.ButtonOpts{
+				Label:         a.Label,
+				PreserveFocus: true,
+			}).
+				Ref(&st.ref).
+				Focusable().
+				W(ui.Pct(1)).H(ui.Px(metrics.Height)).Shrink(0).
+				PadXY(theme.Space08.DIPs(scale), 0).
+				Align(ui.AlignStart, ui.AlignCenter).
+				Gap(theme.Space06.DIPs(scale)).
+				Radius(metrics.Radius).
+				Bg(fill).
+				Interactive(ui.Interactive{
+					Press:  ui.Visual{}.Scale(0.98),
+					Spring: pressSpec,
+				}).
+				OnHover(func(entered bool) { st.hovered.Set(entered) }).
+				Draw(func(cv *ui.Canvas, r geom.RectF) {
+					DashedOutline(cv, r, metrics.Radius, 1, line)
+				})
+			if a.Compact {
+				area = area.PadXY(0, 0).Align(ui.AlignCenter, ui.AlignCenter)
+			}
+			area.Body(func() {
+				Icon(c, icon.SVG(), 16*scale/theme.DefaultUIFontSize, ink).Shrink(0).Opacity(reveal)
+				if a.Compact {
+					return
+				}
+				CenteredLabel(c, a.Text, theme.TextSmall, ink).MinW(ui.Px(0)).
+					Opacity(labelReveal).TranslateX(a.LabelShift)
+			})
 		})
 	})
 	return area

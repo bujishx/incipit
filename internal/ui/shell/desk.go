@@ -220,13 +220,17 @@ func (s *State) deskDrops(c *ui.Ctx, semantic theme.Theme, area ui.Node, scale f
 		}
 		s.delivered(dropped)
 	})
-	lit := followHandle(c, area, "drop", boolFloat(over), components.MotionQuick, animate)
-	if lit > 0.001 {
+	litCh := springHandle(c, area, "drop", boolFloat(over), components.MotionQuick, animate)
+	if over || litCh.Active(c) || litCh.Value() > 0.001 {
 		k := s.Settings.UIFontSize / theme.DefaultUIFontSize
-		width, ring := 2/max(scale, 0.01), semantic.Accent.Foreground.ScaleAlpha(lit)
-		ui.Box(c).Absolute().Fill().PassThrough().
+		width := 2 / max(scale, 0.01)
+		ring := ui.Box(c).Absolute().Fill().PassThrough().
 			Radius(laneRadius * k / max(scale, 0.01)).
-			Border(ui.Border{Width: width, Color: ring})
+			Border(ui.Border{Width: width, Color: semantic.Accent.Foreground})
+		ring.Bind().BorderOpacity(litCh)
+		if !over && litCh.Active(c) {
+			ui.OnSettle(c, litCh, func() { s.markDirty() })
+		}
 	}
 }
 
@@ -551,16 +555,12 @@ const columnDim = 0.55
 
 // columnShows is how far what a column holds shows, as it comes in front
 // or goes from it. A column alone on the desk is always in front.
-func (s *State) columnShows(c *ui.Ctx, col ui.Node, front, animate bool) float32 {
+func (s *State) columnShows(c *ui.Ctx, col ui.Node, front, animate bool) (ui.Channel, float32) {
 	target := float32(columnDim)
 	if front || len(s.desk.columns) == 1 {
 		target = 1
 	}
-	if !animate {
-		jumpHandle(c, col, "column-shows", target)
-		return target
-	}
-	return followHandle(c, col, "column-shows", target, components.MotionNormal, true)
+	return springHandle(c, col, "column-shows", target, components.MotionNormal, animate), target
 }
 
 // bringInView has the strip bring the column keyed key into view as it is

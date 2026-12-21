@@ -317,21 +317,23 @@ func (s *State) bandNames(c *ui.Ctx, semantic theme.Theme, f found, marks []stag
 		}
 		key := name + sideSuffix
 		ui.Key(c, key, func() {
-			label := ui.Box(c).Absolute().H(ui.Px(lineH)).PassThrough().
+			label := ui.Box(c).Absolute().Pos(0, 0).H(ui.Px(lineH)).PassThrough().
 				Access(ui.Access{Role: input.RoleHeading, Label: name})
-			shown := float32(1)
 			named[key] = true
+			tx, ty := at.X+x, at.Y+y
 			if animate {
-				// A name new to the field fades in where it stands.
-				x = components.FollowSpec(c, handleAnimKey{label.Key(), "x"}, x, components.Settle(components.MotionScene), true)
-				y = components.FollowSpec(c, handleAnimKey{label.Key(), "y"}, y, components.Settle(components.MotionScene), true)
-				shown = followHandleFrom(c, label, "shown", 0, 1, components.MotionQuick, true)
+				// A name new to the field fades in where it stands, driven on L1 channels.
+				xCh := springHandleSpec(c, label, "x", tx, components.Settle(components.MotionScene).ForDIP(), true)
+				yCh := springHandleSpec(c, label, "y", ty, components.Settle(components.MotionScene).ForDIP(), true)
+				opCh := springHandleFrom(c, label, "shown", 0, 1, components.MotionQuick, true)
+				label.Bind().TranslateX(xCh).TranslateY(yCh).Opacity(opCh)
 			} else {
-				jumpHandle(c, label, "x", x)
-				jumpHandle(c, label, "y", y)
-				jumpHandle(c, label, "shown", 1)
+				springHandleSpec(c, label, "x", tx, ui.SpringSpec{Instant: true}, false)
+				springHandleSpec(c, label, "y", ty, ui.SpringSpec{Instant: true}, false)
+				springHandleFrom(c, label, "shown", 1, 1, components.MotionQuick, false)
+				label.Translate(tx, ty)
 			}
-			label.Pos(at.X+x, at.Y+y).Opacity(shown).Body(func() {
+			label.Body(func() {
 				components.CenteredLabel(c, name, theme.TextXSmall, semantic.Text.Muted)
 			})
 		})

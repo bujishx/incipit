@@ -49,12 +49,43 @@ func (s *State) comeHome(c *ui.Ctx, el ui.Node, animate bool) {
 	}
 }
 
+type shiftAnimKey struct {
+	node ui.NodeKey
+	gen  uint64
+}
+
 // shift moves the field to frames, the layout at rest of what f found: at
 // once, or from what it drew on one spring, the change taking over from
 // wherever one under way has got to.
 func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, shapes []shape, visTop, visBot float32, animate bool) []stageFrame {
 	if s.field.shown == nil {
 		s.field.shown, s.field.shownShape = map[string]card{}, map[string]shape{}
+	}
+	// If an L1 shift is currently in flight, snapshot its live GPU progress
+	// before deciding whether this build interrupts or retargets it.
+	liveT := float32(-1)
+	if s.field.shiftActive && s.field.from != nil && s.field.now.depth != stageSwap {
+		liveT = max(0, min(1, s.field.shiftCh.Value()))
+		u := rest(liveT, s.field.changeFrom)
+		s.field.drawn = stageShift(s.field.from, s.field.rest, s.field.shiftEnter, s.field.shiftExit, s.field.now.depth, visTop, visBot, u)
+		if st, ok := s.field.starts["poise-x"]; ok {
+			s.field.poise.X = st.from + (st.to-st.from)*rest(liveT, st.t)
+		}
+		if st, ok := s.field.starts["poise-y"]; ok {
+			s.field.poise.Y = st.from + (st.to-st.from)*rest(liveT, st.t)
+		}
+		if st, ok := s.field.starts["pill-y"]; ok {
+			s.field.pillY = st.from + (st.to-st.from)*rest(liveT, st.t)
+		}
+		if st, ok := s.field.starts["held-above"]; ok {
+			s.field.heldAbove = st.from + (st.to-st.from)*rest(liveT, st.t)
+		}
+		if st, ok := s.field.starts["held-below"]; ok {
+			s.field.heldBelow = st.from + (st.to-st.from)*rest(liveT, st.t)
+		}
+		if st, ok := s.field.starts["pin"]; ok {
+			s.field.pin = st.from + (st.to-st.from)*rest(liveT, st.t)
+		}
 	}
 	// The same cards laid out again while a change is under way, with no
 	// action of their own, as the settings measure themselves as they come
@@ -65,6 +96,10 @@ func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, sh
 	moved := !slices.Equal(frames, s.field.rest)
 	retarget := moved && s.field.from != nil && s.field.next == (change{}) &&
 		slices.EqualFunc(frames, s.field.rest, func(a, b stageFrame) bool { return a.ID == b.ID })
+	curProgress := s.field.changeT
+	if liveT >= 0 {
+		curProgress = liveT
+	}
 	switch {
 	case retarget:
 		s.field.rest = frames
@@ -72,17 +107,16 @@ func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, sh
 		case s.field.now.depth == stageSwap:
 			// A swap's cards rise each on its own part of the clock, from
 			// where the swap began.
-		case animate && s.field.changeT > lateTurn:
+		case animate && curProgress > lateTurn:
 			// Turned late, what is left of the clock is too short to carry
 			// them to where they now stand without a leap: the change
 			// begins again from where they are drawn, and what goes along
 			// with it from where it stands.
 			s.field.from, s.field.changeFrom = s.field.drawn, 0
 			s.field.starts = map[string]alongStart{}
-			jumpHandle(c, field, "shift", 0)
-			s.field.hold = true
+			s.field.shiftGen++
 		default:
-			s.field.from, s.field.changeFrom = s.field.drawn, max(0, s.field.changeT)
+			s.field.from, s.field.changeFrom = s.field.drawn, max(0, curProgress)
 		}
 	case moved:
 		// The field's first layout stands at once: there is nothing for it
@@ -136,10 +170,15 @@ func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, sh
 		// What goes along with the change starts from where it stands.
 		s.field.starts = map[string]alongStart{}
 		if first || !animate {
-			jumpHandle(c, field, "shift", 1)
-		} else {
-			jumpHandle(c, field, "shift", 0)
+			s.field.from = nil
+			s.field.shiftActive = false
+			s.field.shiftTracks = nil
+		} else if s.field.now.depth == stageSwap {
 			s.field.hold = true
+			s.field.shiftActive = false
+			s.field.shiftTracks = nil
+		} else {
+			s.field.shiftGen++
 		}
 	default:
 		// An action that brought nothing new to lay out is spent: what is
@@ -153,7 +192,7 @@ func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, sh
 	t := float32(1)
 	switch {
 	case animate && s.field.hold:
-		// Its first frame draws where everything was; the spring starts on
+		// Its first frame draws where everything was; the swap clock starts on
 		// the next, so the time this one takes is not a leap.
 		t = 0
 	case animate && s.field.now.depth == stageSwap:
@@ -165,10 +204,21 @@ func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, sh
 		if t < 1 {
 			c.RequestFrame()
 		}
-	case animate:
-		// A change of the query glides on a spring, which the cards follow
-		// as it goes: unhurried, and never past their places.
-		t = components.FollowSpec(c, handleAnimKey{node: field.Key(), name: "shift"}, 1, shiftSpring(components.MotionScene), animate)
+	case animate && s.field.from != nil:
+		// A change of the query or group glides on a single L1 spring channel;
+		// cards and horizon bind to it directly with zero L2 rebuilds during flight.
+		sp := shiftSpring(components.MotionScene)
+		var ch ui.Channel
+		ui.Key(c, shiftAnimKey{node: field.Key(), gen: s.field.shiftGen}, func() {
+			ch = ui.Spring(c, 1, sp, 0)
+		})
+		s.field.shiftCh = ch
+		t = max(0, min(1, ch.Value()))
+		if !ch.Active(c) && t >= 1-float32(sp.SettleEps) {
+			t = 1
+		} else {
+			ui.OnSettle(c, ch, func() { s.markDirty() })
+		}
 	}
 	s.field.changeT, s.field.swapT = -1, -1
 	if t >= 1 {
@@ -178,18 +228,28 @@ func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, sh
 			s.field.changeT = 1
 		}
 		s.field.from = nil
+		s.field.shiftActive = false
+		s.field.shiftTracks = nil
 		s.field.drawn = frames
 		return frames
 	}
 	s.field.changeT = t
 	if s.field.now.depth == stageSwap {
 		s.field.swapT = t
+		s.field.shiftActive = false
+		s.field.shiftTracks = nil
+	} else {
+		s.field.shiftActive = true
 	}
 	var exit stageRect
 	for _, fr := range frames {
 		if fr.ID == s.field.now.exit {
 			exit = fr.Rect
 		}
+	}
+	s.field.shiftEnter, s.field.shiftExit = s.field.now.enter, exit
+	if s.field.shiftActive {
+		s.field.shiftTracks = stageShiftTracks(s.field.from, frames, s.field.now.enter, exit, s.field.now.depth)
 	}
 	s.field.drawn = stageShift(s.field.from, frames, s.field.now.enter, exit, s.field.now.depth, visTop, visBot, rest(t, s.field.changeFrom))
 	return s.field.drawn
@@ -225,17 +285,26 @@ func (s *State) along(c *ui.Ctx, el ui.Node, key string, now, target float32) fl
 		}
 		st, ok := s.field.starts[key]
 		if !ok || abs32(st.to-target) > 1e-3 {
-			st = alongStart{from: now, to: target, t: t, own: t > lateTurn}
+			st = alongStart{from: now, to: target, t: t, own: !s.field.shiftActive && t > lateTurn}
 			s.field.starts[key] = st
 		}
 		if st.own {
 			return followHandle(c, el, key, target, components.MotionScene, true)
 		}
 		v := st.from + (target-st.from)*rest(t, st.t)
-		jumpHandle(c, el, key, v)
+		if !s.field.shiftActive {
+			jumpHandle(c, el, key, v)
+		}
 		return v
 	}
 	return followHandle(c, el, key, target, components.MotionScene, true)
+}
+
+func (s *State) alongRange(key string, fallback float32) (float32, float32) {
+	if st, ok := s.field.starts[key]; ok {
+		return st.from, st.to
+	}
+	return fallback, fallback
 }
 
 // scopeGroup is the group the field is in, where a sheet may be filed:

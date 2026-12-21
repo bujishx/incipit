@@ -74,13 +74,10 @@ func (s *State) captureLine(c *ui.Ctx, semantic theme.Theme, line captureLine) {
 	case !line.Compact:
 		height += theme.Space08.DIPs(scale)
 	}
-	isWarn := state != captureRecording
-	warnFrac := float32(0)
-	if isWarn {
-		warnFrac = 1
+	edgeCol := semantic.Border.Focused
+	if state != captureRecording {
+		edgeCol = semantic.Status.Warning.Foreground
 	}
-	t := components.Follow(c, "capture-edge-"+line.Key, warnFrac, components.MotionNormal, animate)
-	edgeCol := mixColor(semantic.Border.Focused, semantic.Status.Warning.Foreground, t)
 
 	ui.Key(c, line.Key, func() {
 		slot := ui.Use[captureSlot](c)
@@ -99,6 +96,9 @@ func (s *State) captureLine(c *ui.Ctx, semantic theme.Theme, line captureLine) {
 			Bg(semantic.Surface.Inset).
 			Border(ui.Border{Width: 1, Color: edgeCol}).
 			Clip(ui.ClipRounded)
+		if animate {
+			capH = capH.Animate(ui.Anim{Spring: components.Glide(components.MotionNormal)})
+		}
 
 		if line.Live {
 			capH = capH.Focus(ui.FocusNode{

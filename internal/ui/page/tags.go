@@ -286,16 +286,18 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 			tp.above = r.Y+r.H+gap+most > el.viewport.H && r.Y-gap-most >= 0
 			tp.placed = true
 		}
-		sp := components.Settle(components.MotionNormal)
+		sp := components.Settle(components.MotionNormal).ForDIP()
 		if !animate {
 			sp.Instant = true
 		}
-		animHeight := ui.AnimateValue(c, height, sp)
-		chosenTop := ui.AnimateValue(c, pad+float32(tp.chosen)*row, sp)
+		var heightCh, chosenTopCh ui.Channel
+		ui.Key(c, "tag-height", func() { heightCh = ui.Spring(c, height, sp) })
+		ui.Key(c, "tag-chosen", func() { chosenTopCh = ui.Spring(c, pad+float32(tp.chosen)*row, sp) })
 		left := max(0, min(r.X-border-pad-inset-chipPad, el.viewport.W-width))
 		panel := ui.Col(c).Absolute().
-			W(ui.Px(width)).H(ui.Px(animHeight)).PadAll(pad).Clip(ui.ClipRect).
+			W(ui.Px(width)).H(ui.Px(height)).PadAll(pad).Clip(ui.ClipRect).
 			Access(ui.Access{Role: input.RoleList, Label: locales.Tags()})
+		panel.Bind().Height(heightCh)
 		if tp.above {
 			panel = panel.InsetLeft(left).InsetBottom(el.viewport.H - (r.Y - gap))
 		} else {
@@ -320,10 +322,11 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 				},
 			})
 		panel.Body(func() {
-			// The chosen row's fill, under the rows, sliding as the choice moves.
-			ui.Box(c).Absolute().
-				InsetLeft(pad).InsetRight(pad).InsetTop(chosenTop).H(ui.Px(row)).
+			// The chosen row's fill, under the rows, sliding on L1 as the choice moves.
+			chosenBg := ui.Box(c).Absolute().
+				InsetLeft(pad).InsetRight(pad).InsetTop(0).H(ui.Px(row)).
 				Radius(metrics.PanelRadius - pad).Bg(semantic.GhostElement.Hover).ZOrder(-1)
+			chosenBg.Bind().TranslateY(chosenTopCh)
 			slide := components.Settle(components.MotionNormal).ForDIP()
 			for i, tr := range rows {
 				i, tr := i, tr

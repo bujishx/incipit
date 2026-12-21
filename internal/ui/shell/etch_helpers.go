@@ -115,6 +115,27 @@ func handleKey(h ui.Node, name string) handleAnimKey {
 	return handleAnimKey{node: h.Key(), name: name}
 }
 
+func springHandle(c *ui.Ctx, h ui.Node, name string, target float32, d time.Duration, animate bool) ui.Channel {
+	if c == nil {
+		return ui.ConstChannel(target)
+	}
+	return components.SpringChannel(c, handleAnimKey{node: h.Key(), name: name}, target, d, animate)
+}
+
+func springHandleSpec(c *ui.Ctx, h ui.Node, name string, target float32, spec ui.SpringSpec, animate bool) ui.Channel {
+	if c == nil {
+		return ui.ConstChannel(target)
+	}
+	return components.SpringChannelSpec(c, handleAnimKey{node: h.Key(), name: name}, target, spec, animate)
+}
+
+func springHandleFrom(c *ui.Ctx, h ui.Node, name string, initial, target float32, d time.Duration, animate bool) ui.Channel {
+	if c == nil {
+		return ui.ConstChannel(target)
+	}
+	return components.SpringChannelFrom(c, handleAnimKey{node: h.Key(), name: name}, initial, target, d, animate)
+}
+
 func followHandle(c *ui.Ctx, h ui.Node, name string, target float32, d time.Duration, animate bool) float32 {
 	if c == nil {
 		return target

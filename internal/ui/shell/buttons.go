@@ -61,18 +61,20 @@ func laneCircleButton(c *ui.Ctx, semantic theme.Theme, key string, icon componen
 		if selected {
 			on = 1
 		}
-		if animate {
-			on = followHandle(c, btn, "selected", on, components.MotionQuick, animate)
+		onCh := springHandle(c, btn, "selected", on, components.MotionQuick, animate)
+		ground := ui.Mix(c, semantic.Surface.Page, semantic.Surface.Inverse, onCh)
+		ink := ui.Mix(c, semantic.Icon.Muted, semantic.Text.OnInverse, onCh)
+		restGround := semantic.Surface.Page
+		if selected {
+			restGround = semantic.Surface.Inverse
 		}
-		ground := components.Blend(semantic.Surface.Page, semantic.Surface.Inverse, on)
-		ink := components.Blend(semantic.Icon.Muted, semantic.Text.OnInverse, on)
-		rim := semantic.Border.Variant.ScaleAlpha(1 - on)
 		btn.Bg(ground).
 			Interactive(ui.Interactive{
-				Hover:  ui.Visual{}.Bg(components.Blend(ground, semantic.GhostElement.Hover, 1)),
+				Hover:  ui.Visual{}.Bg(components.Blend(restGround, semantic.GhostElement.Hover, 1)),
 				Spring: components.HoverInSpring(animate),
 			}).
-			Border(ui.Border{Width: 1, Color: rim})
+			Border(ui.Border{Width: 1, Color: semantic.Border.Variant})
+		btn.Bind().BorderOpacity(ui.Lerp(c, 1, 0, onCh))
 		btn.Body(func() {
 			components.Icon(c, icon.SVG(), size/2, ink)
 		})

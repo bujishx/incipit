@@ -177,7 +177,7 @@ func (s *State) shortcutRow(
 		if *hovered && !recording {
 			hoverTarget = 1
 		}
-		hover := components.Follow(c, "sc-hov-f-"+string(shortcut.Command), hoverTarget, components.MotionQuick, animate)
+		hoverCh := components.SpringChannel(c, "sc-hov-f-"+string(shortcut.Command), hoverTarget, components.MotionQuick, animate)
 		block := ui.Col(c).
 			Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0)).
 			OnHover(func(entered bool) {
@@ -228,7 +228,7 @@ func (s *State) shortcutRow(
 						return
 					}
 					swap("keys", 0, func() {
-						s.shortcutActions(c, semantic, shortcut, hover)
+						s.shortcutActions(c, semantic, shortcut, hoverCh)
 						s.shortcutKeys(c, semantic, shortcut, host)
 					})
 				})
@@ -247,13 +247,13 @@ func (s *State) shortcutActions(
 	c *ui.Ctx,
 	semantic theme.Theme,
 	shortcut appsettings.Shortcut,
-	hover float32,
+	hoverCh ui.Channel,
 ) {
 	animate := s.motion(c)
 	command := shortcut.Command
 	ui.Row(c).Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space02.DIPs(s.Theme.UIFontSize)).Body(func() {
 		if len(shortcut.Bindings) > 0 {
-			components.IconButton{
+			clearBtn := components.IconButton{
 				Key: "clear-" + string(command), Label: locales.ClearShortcut(),
 				Icon: components.IconClose.SVG(), Style: components.SubtleButton,
 				Size: components.CompactButton, Animate: animate,
@@ -262,7 +262,8 @@ func (s *State) shortcutActions(
 					s.apply(appsettings.Unbind(command))
 					s.Bump()
 				},
-			}.View(c, semantic).Opacity(hover)
+			}.View(c, semantic)
+			clearBtn.Bind().Opacity(hoverCh)
 		}
 		if shortcut.Overridden {
 			components.IconButton{
