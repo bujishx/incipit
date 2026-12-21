@@ -10,7 +10,6 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/kit/focus"
 	"ekesti.dev/etch/kit/overlay"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
@@ -111,9 +110,7 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 	type fontPickerSlot struct {
 		openSt   ui.State[bool]
 		revSt    ui.State[uint64]
-		wasOpen  bool
 		open     bool
-		seen     bool
 		query    string
 		active   int
 		scale    float32
@@ -122,7 +119,9 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 		items    []fontPickerItem
 	}
 	slot := ui.Use[fontPickerSlot](c)
-	syncPopoverOpen(&slot.openSt, &slot.seen, s.fontPicker.open)
+	if slot.openSt.Peek() != s.fontPicker.open {
+		slot.openSt.Set(s.fontPicker.open)
+	}
 	if s.fontPicker.open {
 		items := s.fontPickerItems()
 		if !slot.open ||
@@ -153,13 +152,6 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 		Control: func() {
 			overlay.Popover(c, &slot.openSt,
 				func(c *ui.Ctx, trigH ui.Node, opened bool) {
-					if opened && !slot.wasOpen {
-						s.fontPicker.query = ""
-						s.fontPicker.active = 0
-					}
-					s.fontPicker.wasOpen = slot.wasOpen
-					s.fontPicker.open = opened
-					slot.wasOpen = opened
 					choicePopoverTrigger(c, trigH, semantic, buttonLabel, opened, animate)
 				},
 				func(c *ui.Ctx, p overlay.PopoverContent) {
@@ -170,7 +162,7 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 				overlay.PopoverOpts{
 					Anchor: ui.AnchorOpts{
 						Side:   ui.AnchorBottom,
-						Align:  ui.AnchorStart,
+						Align:  ui.AnchorEnd,
 						Offset: theme.Space04.DIPs(scale),
 						Margin: 8,
 					},
@@ -178,9 +170,13 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 					HasPopup:   input.PopupDialog,
 					Label:      locales.ProseFont(),
 					Transition: components.PopoverTransition(scale, animate),
-					OnDismiss: func(_ focus.DismissReason) {
-						s.fontPicker.open = false
-						slot.wasOpen = false
+					OnOpenChange: func(opened bool) {
+						s.fontPicker.open = opened
+						s.fontPicker.wasOpen = false
+						if opened {
+							s.fontPicker.query = ""
+							s.fontPicker.active = 0
+						}
 					},
 				},
 			)
@@ -344,6 +340,8 @@ func (s *State) fontPickerPanel(
 	panel.Bind().Opacity(pop.State.Progress)
 
 	panel.Body(func() {
+		autoFocus := !s.fontPicker.wasOpen
+		s.fontPicker.wasOpen = true
 		ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space08.DIPs(scale)).Body(func() {
 			components.TextField{
 				Key:         "font-picker-search",
@@ -353,7 +351,7 @@ func (s *State) fontPickerPanel(
 				Icon:        components.IconSearch.SVG(),
 				ClearIcon:   components.IconClose.SVG(),
 				Animate:     animate,
-				AutoFocus:   !s.fontPicker.wasOpen,
+				AutoFocus:   autoFocus,
 				OnKeyDown:   handleKey,
 				Submit:      pickActive,
 				Changed: func() {

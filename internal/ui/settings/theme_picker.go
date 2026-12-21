@@ -10,7 +10,6 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/kit/focus"
 	"ekesti.dev/etch/kit/overlay"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
@@ -113,9 +112,7 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 	type themePickerSlot struct {
 		openSt     ui.State[bool]
 		revSt      ui.State[uint64]
-		wasOpen    bool
 		open       bool
-		seen       bool
 		dark       bool
 		query      string
 		active     int
@@ -129,7 +126,9 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 	ui.Key(c, slotKey, func() {
 		slot = ui.Use[themePickerSlot](c)
 		wantOpen := s.themePicker.isOpen(dark)
-		syncPopoverOpen(&slot.openSt, &slot.seen, wantOpen)
+		if slot.openSt.Peek() != wantOpen {
+			slot.openSt.Set(wantOpen)
+		}
 		if wantOpen {
 			items := s.themePickerItems(dark, current.Spec.ID)
 			snapItems := make([]themeSnapItem, len(items))
@@ -182,13 +181,6 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 			ui.Key(c, slotKey, func() {
 				overlay.Popover(c, &slot.openSt,
 					func(c *ui.Ctx, trigH ui.Node, opened bool) {
-						if opened && !slot.wasOpen {
-							s.themePicker = themePickerState{open: true, dark: dark}
-						} else if !opened && slot.wasOpen && s.themePicker.dark == dark {
-							s.themePicker.open = false
-						}
-						s.themePicker.wasOpen = slot.wasOpen
-						slot.wasOpen = opened
 						choicePopoverTrigger(c, trigH, semantic, themeDisplayName(current), opened, animate)
 					},
 					func(c *ui.Ctx, p overlay.PopoverContent) {
@@ -199,7 +191,7 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 					overlay.PopoverOpts{
 						Anchor: ui.AnchorOpts{
 							Side:   ui.AnchorBottom,
-							Align:  ui.AnchorStart,
+							Align:  ui.AnchorEnd,
 							Offset: theme.Space04.DIPs(scale),
 							Margin: 8,
 						},
@@ -207,11 +199,13 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 						HasPopup:   input.PopupDialog,
 						Label:      themeDisplayName(current),
 						Transition: components.PopoverTransition(scale, animate),
-						OnDismiss: func(_ focus.DismissReason) {
-							if s.themePicker.dark == dark {
+						OnOpenChange: func(opened bool) {
+							if opened {
+								s.themePicker = themePickerState{open: true, dark: dark}
+							} else if s.themePicker.dark == dark {
 								s.themePicker.open = false
+								s.themePicker.wasOpen = false
 							}
-							slot.wasOpen = false
 						},
 					},
 				)
@@ -410,6 +404,8 @@ func (s *State) themePickerPanel(
 	panel.Bind().Opacity(pop.State.Progress)
 
 	panel.Body(func() {
+		autoFocus := !s.themePicker.wasOpen
+		s.themePicker.wasOpen = true
 		ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space08.DIPs(scale)).Body(func() {
 			components.TextField{
 				Key:         "theme-picker-search",
@@ -419,7 +415,7 @@ func (s *State) themePickerPanel(
 				Icon:        components.IconSearch.SVG(),
 				ClearIcon:   components.IconClose.SVG(),
 				Animate:     animate,
-				AutoFocus:   !s.themePicker.wasOpen,
+				AutoFocus:   autoFocus,
 				OnKeyDown:   handleKey,
 				Submit:      pickActive,
 				Changed: func() {

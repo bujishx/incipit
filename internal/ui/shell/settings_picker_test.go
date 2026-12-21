@@ -76,13 +76,25 @@ func TestThemePickerOpensInsideTheSettingsField(t *testing.T) {
 	if !ok {
 		t.Fatalf("clicking the dark colour scheme trigger should open the picker; texts: %v", tester.Texts())
 	}
+	// Popover must anchor directly below and right-aligned near the transformed trigger,
+	// not detached at the top-left of the window.
+	searchBox, ok := tester.Find(locales.SearchThemes())
+	if !ok {
+		t.Fatalf("theme picker search box missing: %v", tester.Texts())
+	}
+	if searchBox.Y < trig.Y+trig.H || searchBox.Y > trig.Y+trig.H+48 {
+		t.Fatalf("theme picker should open directly below trigger: trig=%+v search=%+v", trig, searchBox)
+	}
+	if searchBox.X+searchBox.W < trig.X || searchBox.X > trig.X+trig.W+16 {
+		t.Fatalf("theme picker should align horizontally near trigger: trig=%+v search=%+v", trig, searchBox)
+	}
 	tester.ClickAt(item.X+item.W/2, item.Y+item.H/2)
 	settle(tester)
 	if product.Appearance.DarkTheme != "everforest-dark" {
 		t.Fatalf("DarkTheme = %q, want everforest-dark", product.Appearance.DarkTheme)
 	}
 
-	// The prose font picker in the same card opens the same way.
+	// The prose font picker in the same card opens the same way and anchors below its trigger.
 	if _, ok := tester.Find(locales.SearchFonts()); ok {
 		t.Fatal("font picker should start closed")
 	}
@@ -92,7 +104,14 @@ func TestThemePickerOpensInsideTheSettingsField(t *testing.T) {
 	}
 	tester.ClickAt(fontTrig.X+fontTrig.W/2, fontTrig.Y+fontTrig.H/2)
 	settle(tester)
-	if _, ok := tester.Find(locales.SearchFonts()); !ok {
+	fontSearch, ok := tester.Find(locales.SearchFonts())
+	if !ok {
 		t.Fatalf("clicking the prose font trigger should open the picker; texts: %v", tester.Texts())
+	}
+	if fontSearch.Y < fontTrig.Y+fontTrig.H || fontSearch.Y > fontTrig.Y+fontTrig.H+48 {
+		t.Fatalf("font picker should open directly below trigger: trig=%+v search=%+v", fontTrig, fontSearch)
+	}
+	if fontSearch.X+fontSearch.W < fontTrig.X || fontSearch.X > fontTrig.X+fontTrig.W+16 {
+		t.Fatalf("font picker should align horizontally near trigger: trig=%+v search=%+v", fontTrig, fontSearch)
 	}
 }

@@ -6,29 +6,12 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/kit/focus"
 	"ekesti.dev/etch/kit/overlay"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
 )
 
 const notebookStorageKey = "storage"
-
-// syncPopoverOpen pushes the settings' own idea of whether a popover is open
-// into its state only when that idea changes. The popover's trigger tells the
-// settings it opened from inside the popover's build, which can come after a
-// rebuild of the whole view in the same frame (a click that also blurs the
-// field's search does that); pushing the stale "closed" every build would
-// shut the popover the moment it opened.
-func syncPopoverOpen(open *ui.State[bool], seen *bool, want bool) {
-	if want == *seen {
-		return
-	}
-	*seen = want
-	if open.Peek() != want {
-		open.Set(want)
-	}
-}
 
 func choicePopoverTrigger(c *ui.Ctx, h ui.Node, semantic theme.Theme, label string, selected, animate bool) ui.Node {
 	scale := components.UIFontSize(c)
@@ -153,16 +136,16 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 		type backupsSlot struct {
 			openSt   ui.State[bool]
 			revSt    ui.State[uint64]
-			wasOpen  bool
 			open     bool
-			seen     bool
 			backups  []BackupOption
 			scale    float32
 			semantic theme.Theme
 		}
 		slot := ui.Use[backupsSlot](c)
 		wantOpen := s.backupsOpen && hasBackups
-		syncPopoverOpen(&slot.openSt, &slot.seen, wantOpen)
+		if slot.openSt.Peek() != wantOpen {
+			slot.openSt.Set(wantOpen)
+		}
 		if wantOpen && (!slot.open || slot.scale != scale || slot.semantic != semantic || !slices.Equal(slot.backups, s.Backups)) {
 			slot.revSt.Set(slot.revSt.Peek() + 1)
 			slot.backups = slices.Clone(s.Backups)
@@ -191,10 +174,6 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 				}
 				overlay.Popover(c, &slot.openSt,
 					func(c *ui.Ctx, trigH ui.Node, opened bool) {
-						if opened != slot.wasOpen {
-							s.backupsOpen = opened
-							slot.wasOpen = opened
-						}
 						choicePopoverTrigger(c, trigH, semantic, locales.RestoreBackupEllipsis(), opened, animate)
 					},
 					func(c *ui.Ctx, p overlay.PopoverContent) {
@@ -204,7 +183,7 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 					overlay.PopoverOpts{
 						Anchor: ui.AnchorOpts{
 							Side:   ui.AnchorBottom,
-							Align:  ui.AnchorStart,
+							Align:  ui.AnchorEnd,
 							Offset: theme.Space04.DIPs(scale),
 							Margin: 8,
 						},
@@ -212,9 +191,8 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 						HasPopup:   input.PopupDialog,
 						Label:      locales.RestoreBackupEllipsis(),
 						Transition: components.PopoverTransition(scale, animate),
-						OnDismiss: func(_ focus.DismissReason) {
-							s.backupsOpen = false
-							slot.wasOpen = false
+						OnOpenChange: func(opened bool) {
+							s.backupsOpen = opened
 						},
 					},
 				)
