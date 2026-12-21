@@ -151,6 +151,17 @@ jobs:
           fi
           echo "notarize=$has_notary" >> "$GITHUB_OUTPUT"
 
+      - name: install nsis
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          if (Get-Command makensis -ErrorAction SilentlyContinue) {
+            makensis /VERSION
+          } else {
+            & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /VERSION
+          }
+
       - name: build packages and updates
         shell: bash
         env:
