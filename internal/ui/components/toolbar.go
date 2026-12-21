@@ -204,31 +204,36 @@ func (b ToolBar) choice(c *ui.Ctx, semantic theme.Theme, g ToolGroup) {
 	scale := UIFontSize(c)
 	type toolChoiceSlot struct {
 		open    ui.State[bool]
-		wasOpen bool
+		lastExt bool
 	}
 	ui.Key(c, g.Key, func() {
 		slot := ui.Use[toolChoiceSlot](c)
-		wantOpen := b.Open != nil && *b.Open == g.Key
-		if slot.open.Peek() != wantOpen {
-			slot.open.Set(wantOpen)
+		extOpen := b.Open != nil && *b.Open == g.Key
+		if extOpen != slot.lastExt {
+			slot.lastExt = extOpen
+			if slot.open.Peek() != extOpen {
+				slot.open.Set(extOpen)
+			}
 		}
 
 		ui.Box(c).Shrink(0).Body(func() {
 			overlay.Popover(c, &slot.open,
 				func(c *ui.Ctx, trigH ui.Node, opened bool) {
-					if opened && !slot.wasOpen && b.Open != nil {
-						*b.Open = g.Key
-					} else if !opened && slot.wasOpen && b.Open != nil && *b.Open == g.Key {
-						*b.Open = ""
+					if b.Open != nil {
+						if opened && *b.Open != g.Key {
+							*b.Open = g.Key
+						} else if !opened && *b.Open == g.Key {
+							*b.Open = ""
+						}
 					}
-					slot.wasOpen = opened
+					slot.lastExt = opened
 					choiceButtonView(c, semantic, ChoiceButton{
 						Key: g.Key, Label: label, Tooltip: g.Label, HintSide: b.Side, Size: b.Size,
 						Disabled: !enabled, Animate: b.Animate, Selected: opened,
 					}, trigH, true)
 				},
 				func(c *ui.Ctx, p overlay.PopoverContent) {
-					b.menu(c, semantic, p.Handle, p.State, g)
+					b.menu(c, semantic, p.Handle, p.State, p.Close, g)
 				},
 				overlay.PopoverOpts{
 					Anchor: ui.AnchorOpts{
@@ -245,7 +250,7 @@ func (b ToolBar) choice(c *ui.Ctx, semantic theme.Theme, g ToolGroup) {
 						if b.Open != nil && *b.Open == g.Key {
 							*b.Open = ""
 						}
-						slot.wasOpen = false
+						slot.lastExt = false
 					},
 				},
 			)
@@ -258,7 +263,7 @@ func (b ToolBar) choice(c *ui.Ctx, semantic theme.Theme, g ToolGroup) {
 	})
 }
 
-func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Node, ps overlay.OverlayState, g ToolGroup) {
+func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Node, ps overlay.OverlayState, closeFn func(), g ToolGroup) {
 	scale := UIFontSize(c)
 	pad := theme.Space04.DIPs(scale)
 	row := theme.DefaultControls.Scaled(scale).Height
@@ -294,7 +299,9 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Node, ps overlay
 							states |= input.AccessChecked
 						}
 						activate := func() {
-							if b.Open != nil {
+							if closeFn != nil {
+								closeFn()
+							} else if b.Open != nil {
 								*b.Open = ""
 							}
 							b.run(t.ID)

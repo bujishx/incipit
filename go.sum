@@ -1,11 +1,11 @@
 ekesti.dev/c0 v0.0.0-20261220115839-eb4bcded2cf6 h1:XJJX+Sh8+Q9Ms9ZvehYqsrl0ydoW8W4dOGpERhDIPYw=
 ekesti.dev/c0 v0.0.0-20261220115839-eb4bcded2cf6/go.mod h1:DBPG11e0zIA0SZPTw+e0ZUhM9WT8Vviicv5unk1uJlY=
-ekesti.dev/etch v1.0.0-alpha.3.0.20261221142342-91cfc8087a70 h1:HSlXoFhysT/oOWo9ETvyr4zJmifa3iF//vR9KX9bRx8=
-ekesti.dev/etch v1.0.0-alpha.3.0.20261221142342-91cfc8087a70/go.mod h1:0X9HViwBsYlv6ESGWVa0p/WRfNw9flVGJ2Bhof2JWec=
+ekesti.dev/etch v1.0.0-alpha.3.0.20261221150945-0e1ecdfc2e46 h1:+K5XmmIwQZZ8erHz2PMBnwL2JrPaFGnN7dvRvMHAqTw=
+ekesti.dev/etch v1.0.0-alpha.3.0.20261221150945-0e1ecdfc2e46/go.mod h1:KeAbaooKX4ATxOHXHNNHrt5rvyRbW9nf9By8pAyF7e4=
 ekesti.dev/limn v0.10.1 h1:vjePrpqn7swpK+v7WuGZbdaowXRcAOrvwljPTszh2xU=
 ekesti.dev/limn v0.10.1/go.mod h1:7jGs8Khw0ch5zD9zTg8yOhixW3ekvEx2/4wuxAef5X8=
-ekesti.dev/wlx v0.0.0-20261221130824-e94f73a2973f h1:jOBT0zqBYHmute5upvV07eZCDr+mU+kmyFyXMJ+c98s=
-ekesti.dev/wlx v0.0.0-20261221130824-e94f73a2973f/go.mod h1:XlAOxvE31sMwKbwXHNYMFDBAM331HLpHtnovcj62//s=
+ekesti.dev/wlx v0.0.0-20261221144515-789996baba29 h1:psP/jj/W9XExFHRhvFhYzlwwh6uGm5ha8j7d1W4YGjs=
+ekesti.dev/wlx v0.0.0-20261221144515-789996baba29/go.mod h1:XlAOxvE31sMwKbwXHNYMFDBAM331HLpHtnovcj62//s=
 github.com/RoaringBitmap/roaring/v2 v2.14.5 h1:ckd0o545JqDPeVJDgeFoaM21eBixUnlWfYgjE5VnyWw=
 github.com/RoaringBitmap/roaring/v2 v2.14.5/go.mod h1:eq4wdNXxtJIS/oikeCzdX1rBzek7ANzbth041hrU8Q4=
 github.com/bits-and-blooms/bitset v1.24.2 h1:M7/NzVbsytmtfHbumG+K2bremQPMJuqv1JD3vOaFxp0=

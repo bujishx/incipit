@@ -94,3 +94,61 @@ func TestPopoverTransitionFlipsWithAttachment(t *testing.T) {
 		t.Fatalf("bottom-docked choice popover item %v did not flip above trigger %v", item.Bounds, trigger.Bounds)
 	}
 }
+
+func TestToolChoiceOpensAndRunsUnderParentRebuilds(t *testing.T) {
+	t.Parallel()
+	settings := theme.DefaultSettings()
+	semantic := settings.Semantic()
+	open := ""
+	var settle ToolSettle
+	var ran string
+	groups := []ToolGroup{{
+		Key:   "kind",
+		Label: "Turn Into",
+		Shape: ToolChoice,
+		Tools: []Tool{
+			{ID: "blocks.paragraph", Label: "Paragraph", Enabled: true, On: true},
+			{ID: "blocks.heading1", Label: "Heading 1", Enabled: true},
+		},
+	}}
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
+		// Simulate an active parent view rebuilding on the same frame as clicks.
+		c.RequestFrame()
+		theme.Provide(c, settings, semantic, func() {
+			ui.Col(c).Fill().Align(ui.AlignEnd, ui.AlignStart).PadAll(12).Body(func() {
+				ToolBar{
+					Key:     "dock",
+					Label:   "Dock",
+					Groups:  groups,
+					Room:    400,
+					Animate: true,
+					Side:    HintAbove,
+					Open:    &open,
+					Settle:  &settle,
+					Run:     func(id string) { ran = id },
+				}.View(c, semantic)
+			})
+		})
+	}, uitest.TestRootOpts{Width: 440, Height: 260, Scale: 1, Backend: "noop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tv.Close()
+
+	tv.StepFrame(16 * time.Millisecond)
+	trigger := tv.MustFindByText(t, "Paragraph")
+	tv.Click(trigger)
+	tv.StepFrame(16 * time.Millisecond)
+	if open != "kind" {
+		t.Fatalf("choice did not open under parent rebuild: open=%q", open)
+	}
+	item := tv.MustFindByText(t, "Heading 1")
+	tv.Click(item)
+	tv.StepFrame(16 * time.Millisecond)
+	if ran != "blocks.heading1" {
+		t.Fatalf("clicking Heading 1 ran %q, want %q", ran, "blocks.heading1")
+	}
+	if open != "" {
+		t.Fatalf("choice stayed open after selecting item: open=%q", open)
+	}
+}

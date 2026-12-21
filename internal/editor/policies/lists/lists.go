@@ -18,7 +18,7 @@ const ID = "lists"
 
 // Policy is the lists policy.
 var Policy = policy.Define(ID, func(p *policy.P) {
-	kinds := policy.Spans(policy.SpanCaret | policy.SpanBlocks)
+	kinds := policy.Spans(policy.SpanWriting)
 	// ⇧⌘8 and ⇧⌘7 make lists, as word processors have them.
 	p.Command("lists.bullet", "commands.bulletList", profile.MakeList{}, policy.Offer(profile.KindOffers, 5, "l", kinds), policy.Key("shift+primary+8"))
 	p.Command("lists.nest", "commands.nest", profile.Nest{Dir: vocab.Forward}, policy.Key("tab"))

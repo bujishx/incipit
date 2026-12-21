@@ -3,7 +3,7 @@ module github.com/caelyreth/incipit
 go 1.27.3
 
 require (
-	ekesti.dev/etch v1.0.0-alpha.3.0.20261221142342-91cfc8087a70
+	ekesti.dev/etch v1.0.0-alpha.3.0.20261221150945-0e1ecdfc2e46
 	ekesti.dev/limn v0.10.1
 	github.com/blevesearch/bleve/v2 v2.6.3
 	github.com/caelyreth/untie v0.5.1
@@ -18,7 +18,7 @@ require (
 
 require (
 	ekesti.dev/c0 v0.0.0-20261220115839-eb4bcded2cf6 // indirect
-	ekesti.dev/wlx v0.0.0-20261221130824-e94f73a2973f // indirect
+	ekesti.dev/wlx v0.0.0-20261221144515-789996baba29 // indirect
 	github.com/RoaringBitmap/roaring/v2 v2.14.5 // indirect
 	github.com/bits-and-blooms/bitset v1.24.2 // indirect
 	github.com/blevesearch/bleve_index_api v1.4.1 // indirect

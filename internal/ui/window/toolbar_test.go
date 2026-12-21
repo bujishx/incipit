@@ -10,6 +10,8 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/page"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 )
 
 func TestToolbarActionsPublishPresentation(t *testing.T) {
@@ -210,4 +212,99 @@ func strongText(el *page.Element, ref doc.SlotRef, text string) bool {
 		return !found
 	})
 	return found
+}
+
+// Converting a paragraph to a heading works through all three paths on
+// Windows/non-Darwin: the dock & selection-toolbar Turn Into menus, the
+// Format menu heading items (even on partial text selections), and
+// Ctrl+Alt+1/2/3 shortcuts, updating the sheet's derived title.
+func TestHeadingConversionViaToolbarFormatMenuAndShortcuts(t *testing.T) {
+	t.Parallel()
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Close() }()
+	m := app.mainMenuFor("windows")
+	tester := atTheDesk(t, app)
+	for _, r := range "Chapter One" {
+		tester.Type(string(r))
+		tester.Frame()
+	}
+	run(tester, time.Second)
+	el := app.pageElement()
+	ref, ok := vocab.FirstTextSlot(el.Editor.Engine.Snapshot().Root())
+	if !ok {
+		t.Fatal("the page has no text")
+	}
+	headingLevel := func() (doc.Kind, int) {
+		n, _ := el.Editor.Engine.Snapshot().Node(ref.Node)
+		return n.Kind(), profile.HeadingLevel(n)
+	}
+
+	// 1. Bottom dock Turn Into menu at caret: click Paragraph -> Heading 1.
+	if err := tester.Click("Paragraph"); err != nil {
+		t.Fatalf("dock click Paragraph: %v", err)
+	}
+	run(tester, 100*time.Millisecond)
+	if err := tester.Click("Heading 1"); err != nil {
+		t.Fatalf("dock click Heading 1: %v", err)
+	}
+	run(tester, 100*time.Millisecond)
+	if kind, lvl := headingLevel(); kind != profile.Heading || lvl != 1 {
+		t.Fatalf("after dock Heading 1: kind=%v level=%d, want Heading 1", kind, lvl)
+	}
+	if _, id, ok := app.activeSession(); !ok || app.sessions[id].summary.Title != "Chapter One" {
+		t.Fatalf("sheet title did not update from first heading: %+v", app.sessions[id].summary)
+	}
+
+	// Reset to paragraph.
+	el.RunTool("blocks.paragraph")
+	run(tester, 100*time.Millisecond)
+
+	// 2. Partial text selection ("Chapter"): Format menu heading items stay
+	// enabled, and the selection toolbar offers Turn Into -> Heading 2.
+	if !el.Editor.Do(vocab.Place{Stop: doc.CaretAt(doc.At(ref, 0))}, tester.Now()) ||
+		!el.Editor.Do(vocab.Place{Stop: doc.CaretAt(doc.At(ref, 7)), Extend: true}, tester.Now()) {
+		t.Fatal("could not select partial text")
+	}
+	run(tester, time.Second)
+	for _, id := range []string{"offer-blocks.heading1", "offer-blocks.heading2", "offer-blocks.heading3"} {
+		item := m.ItemByID(id)
+		if item == nil || item.Disabled {
+			t.Fatalf("Format menu item %s disabled on partial selection: %#v", id, item)
+		}
+	}
+	if err := tester.Click("Paragraph"); err != nil {
+		t.Fatalf("selection toolbar click Paragraph: %v", err)
+	}
+	run(tester, 100*time.Millisecond)
+	if err := tester.Click("Heading 2"); err != nil {
+		t.Fatalf("selection toolbar click Heading 2: %v", err)
+	}
+	run(tester, 100*time.Millisecond)
+	if kind, lvl := headingLevel(); kind != profile.Heading || lvl != 2 {
+		t.Fatalf("after selection toolbar Heading 2: kind=%v level=%d, want Heading 2", kind, lvl)
+	}
+
+	// 3. Format menu item click converts to Heading 3.
+	h3 := m.ItemByID("offer-blocks.heading3")
+	h3.Click(h3, nil)
+	run(tester, 100*time.Millisecond)
+	if kind, lvl := headingLevel(); kind != profile.Heading || lvl != 3 {
+		t.Fatalf("after Format menu Heading 3: kind=%v level=%d, want Heading 3", kind, lvl)
+	}
+
+	// 4. Windows Ctrl+Alt+1/2/3 key chords resolve to blocks.heading1..3.
+	for i, key := range []input.Key{input.Key1, input.Key2, input.Key3} {
+		ev := ui.InputEvent{Kind: ui.EventKeyDown, Key: key, Mods: input.ModCtrl | input.ModAlt}
+		chords := keymap.EventChords(ev, keymap.PlatformOther)
+		if len(chords) == 0 {
+			t.Fatalf("Ctrl+Alt+%d produced no chord", i+1)
+		}
+		want := keymap.CommandID("blocks.heading" + string(rune('1'+i)))
+		if got, ok := app.Product.Keymap.CommandFor(chords[0]); !ok || got != want {
+			t.Fatalf("Ctrl+Alt+%d resolved to (%q, %v), want %q", i+1, got, ok, want)
+		}
+	}
 }

@@ -33,9 +33,10 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 	p.Command("blocks.moveDown", "commands.moveDown", profile.MoveBlock{Dir: vocab.Forward}, policy.Key("alt+primary+shift+down"),
 		policy.Offer(profile.MoveOffers, 1, "", policy.Spans(policy.SpanCaret)))
 
-	// The kinds are offered for whole blocks, or at a caret for its block:
-	// never for a part of a block's text.
-	kinds := policy.Spans(policy.SpanCaret | policy.SpanBlocks)
+	// The kinds are offered wherever text is written (caret, partial
+	// selection, or whole/multi-block selection), acting on every text
+	// block the selection touches.
+	kinds := policy.Spans(policy.SpanWriting)
 	// Each kind has its key, as word processors give them: ⌥⌘0 for body
 	// text, ⌥⌘1 to ⌥⌘3 for the headings.
 	p.Command("blocks.paragraph", "commands.paragraph", profile.Retype{To: profile.Paragraph},

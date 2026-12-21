@@ -23,9 +23,8 @@ func (p *page) offered(surface vocab.Surface) (map[vocab.CommandID]engine.Offere
 	return out, groups
 }
 
-// What suits the selection is offered: a word its marks and its rungs,
-// never the kinds blocks turn into, which a caret or a whole block is
-// offered, its own kind on.
+// What suits the selection is offered: a text selection offers its block
+// kinds, marks, and selection rungs, with the active block's kind on.
 func TestOffersSuitWhatIsSelected(t *testing.T) {
 	t.Parallel()
 	p := open(t)
@@ -34,8 +33,11 @@ func TestOffersSuitWhatIsSelected(t *testing.T) {
 
 	p.selectText(ref, 5, 10)
 	offers, groups := p.offered(vocab.SurfaceTools)
-	if !slices.Equal(groups, []string{"marks", "selection"}) {
-		t.Fatalf("A word is offered %v, want its marks and its rungs.", groups)
+	if !slices.Equal(groups, []string{"kind", "marks", "selection"}) {
+		t.Fatalf("A word is offered %v, want its kind, marks and rungs.", groups)
+	}
+	if !offers["blocks.paragraph"].On || !offers["blocks.heading1"].Available || offers["blocks.heading1"].On {
+		t.Fatalf("A word in a paragraph has paragraph=%+v heading1=%+v.", offers["blocks.paragraph"], offers["blocks.heading1"])
 	}
 	if o := offers["formats.strong"]; !o.Available || o.On || o.Key != "b" {
 		t.Fatalf("Strong over a plain word is %+v.", o)

@@ -73,8 +73,8 @@ func TestASelectionsToolsRiseOverItAndStay(t *testing.T) {
 	if !ok {
 		t.Fatalf("The tools did not rise over the selection: %v", tt.Texts())
 	}
-	if _, ok := tt.Find("Paragraph"); ok {
-		t.Fatal("A word selected is offered the kinds its block turns into.")
+	if _, ok := tt.Find("Paragraph"); !ok {
+		t.Fatal("A word selected is not offered the kinds its block turns into.")
 	}
 	// They stand clear of the selection: under it with no room above, at
 	// the view's top, and over it with room.
@@ -94,6 +94,7 @@ func TestASelectionsToolsRiseOverItAndStay(t *testing.T) {
 	if err := tt.Click("Strong"); err != nil {
 		t.Fatal(err)
 	}
+	tt.MoveTo(0, 0)
 	rest(tt)
 	if !toolOn(el, "formats.strong") {
 		t.Fatal("Strong did not mark the selection.")
