@@ -54,18 +54,15 @@ func (s *State) returnFocus(ref *ui.Ref, key string) {
 	}
 }
 
-// keyRing is how strongly a key is outlined, from 0 to 1, eased both ways:
-// fully while it records, and while it holds a focus the keyboard brought.
-// A focus given back quietly stays unringed until it leaves.
-func (s *State) keyRing(c *ui.Ctx, ref *ui.Ref, key string, recording, animate bool) float32 {
+// keyRingChannel returns an L1 channel for how strongly a key is outlined, from 0 to 1,
+// eased both ways: fully while it records, and while it holds a focus the keyboard
+// brought. A focus given back quietly stays unringed until it leaves.
+func (s *State) keyRingChannel(c *ui.Ctx, ref *ui.Ref, key string, recording, animate bool) ui.Channel {
 	target := float32(0)
 	if recording || ref.IsFocusVisible(c) {
 		target = 1
 	}
-	if !animate {
-		return target
-	}
-	return components.Follow(c, "ring-"+key, target, components.MotionQuick, animate)
+	return components.SpringChannel(c, "ring-"+key, target, components.MotionQuick, animate)
 }
 
 // StopRecording ends a recording in progress, as the window it is in loses

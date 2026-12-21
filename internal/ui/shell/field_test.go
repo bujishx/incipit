@@ -595,7 +595,7 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 // Issue #4: in list mode scrolled to the end, expanding the search pill leaves
 // s.field.hold == false while lowering s.field.hi. comeHome must animate
 // smoothly across multiple frames from scroll to homeTo instead of snapping on
-// frame 1 due to a same-frame jumpHandle + followHandle slot collision.
+// frame 1 due to a same-frame snap + observe slot collision.
 func TestComeHomeAnimatesSmoothlyWithoutHold(t *testing.T) {
 	t.Parallel()
 	state, library, tester := onField(t, 1260, 700)
@@ -754,4 +754,69 @@ func TestFieldGroupEnterExitUsesL1ChannelsWithoutPerFrameL2Rebuilds(t *testing.T
 	if midFlightRebuilds > 4 {
 		t.Fatalf("expected L1-driven Field group enter without per-frame L2 rebuilds; got %d builds across 30 frames", midFlightRebuilds)
 	}
+	settle(tester)
+	// Return home (exit group) and settle.
+	state.goHome()
+	for range 30 {
+		tester.tv.StepFrame(16 * time.Millisecond)
+	}
+	settle(tester)
+	tester.tv.AssertNoDevWarnings(t)
+}
+
+func TestDeskAndOverlayTransitionsEmitZeroDevWarnings(t *testing.T) {
+	t.Parallel()
+	state, _ := libraryState()
+	state.Appearance.Motion = true
+	inFront(state, "7")
+	state.Open = []Page{
+		sheetPage("7", "Chapter"),
+		sheetPage("8", "Draft"),
+	}
+	state.ShowField()
+	tester := newShellTester(t, state.View, 1260, 850)
+	settle(tester)
+	tester.tv.Root().Dev().ClearDiagnostics()
+
+	// 1. Field -> Desk transition (L1 viewSpring).
+	state.ToggleField()
+	for range 30 {
+		tester.tv.StepFrame(16 * time.Millisecond)
+	}
+	settle(tester)
+
+	// 2. Desk switcher overlay open -> close.
+	state.OpenSwitcher()
+	for range 25 {
+		tester.tv.StepFrame(16 * time.Millisecond)
+	}
+	settle(tester)
+	state.closeSwitcher()
+	for range 25 {
+		tester.tv.StepFrame(16 * time.Millisecond)
+	}
+	settle(tester)
+
+	// 3. Desk -> Field transition (L1 viewSpring).
+	state.ToggleField()
+	for range 30 {
+		tester.tv.StepFrame(16 * time.Millisecond)
+	}
+	settle(tester)
+
+	// 4. Field group enter -> exit.
+	if err := tester.Click("Novel"); err != nil {
+		t.Fatalf("click Novel: %v", err)
+	}
+	for range 30 {
+		tester.tv.StepFrame(16 * time.Millisecond)
+	}
+	settle(tester)
+	state.goHome()
+	for range 30 {
+		tester.tv.StepFrame(16 * time.Millisecond)
+	}
+	settle(tester)
+
+	tester.tv.AssertNoDevWarnings(t)
 }

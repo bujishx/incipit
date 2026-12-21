@@ -136,7 +136,7 @@ func (s *State) undoNotice() bool {
 // in the room to the field's edge w, its words giving way before its
 // Undo; otherwise, while something is selected, how much. It keeps how
 // far it is shown, for the stats to give way.
-func (s *State) noticeView(c *ui.Ctx, semantic theme.Theme, r stageRect, w, gap, k float32, animate bool) {
+func (s *State) noticeView(c *ui.Ctx, semantic theme.Theme, r stageRect, pillWCh ui.Channel, restW, w, gap, k float32, animate bool) {
 	if n := s.field.notice; n != nil {
 		if n.at.IsZero() {
 			n.at = s.frameNow(c)
@@ -155,41 +155,54 @@ func (s *State) noticeView(c *ui.Ctx, semantic theme.Theme, r stageRect, w, gap,
 	case len(s.field.picked) > 0:
 		text = locales.Selected(objectsCount(len(s.pickedOf("group:")), len(s.pickedOf("sheet:")), locales.GroupsCount, locales.SheetsCount))
 	}
-	shown := boolFloat(text != "")
-	row := ui.Row(c).Absolute().Pos(r.X+r.W+gap, 0).H(ui.Px(r.H)).TranslateY(r.Y).
-		MaxW(ui.Px(max(0, w-(r.X+r.W+gap)-gap))).Align(ui.AlignStart, ui.AlignCenter).Gap(6 * k)
-	shown = followHandle(c, row, "shown", shown, components.MotionQuick, animate)
-	s.field.told = shown
-	row.Opacity(shown * (1 - s.field.actingShown))
+	shownTarget := boolFloat(text != "")
+	toldCh := components.SpringChannel(c, "horizon-told", shownTarget, components.MotionQuick, animate)
+	s.field.toldCh = toldCh
+	s.field.told = toldCh.Value()
 	if text == "" {
-		row.PassThrough()
-		if shown <= 0.001 || s.field.lastNotice == "" {
+		if toldCh.Active(c) {
+			ui.OnSettle(c, toldCh, func() { s.markDirty() })
+		}
+		if (!toldCh.Active(c) && s.field.told <= 0.001) || s.field.lastNotice == "" {
 			return
 		}
 	} else {
 		s.field.lastNotice = text
 	}
-	row.Body(func() {
-		components.CenteredLabel(c, s.field.lastNotice, theme.RowNote, semantic.Text.Muted).MaxLines(1).Shrink(1).MinW(ui.Px(0))
-		if n == nil {
-			return
+	wrap := ui.Box(c).Absolute().Pos(w/2+gap, 0).H(ui.Px(r.H)).TranslateY(r.Y)
+	if text == "" {
+		wrap.PassThrough()
+	}
+	wrap.Bind().TranslateX(pillWCh.Mul(c, 0.5)).Opacity(ui.Lerp(c, 1, 0, s.field.actingCh))
+	wrap.Body(func() {
+		row := ui.Row(c).H(ui.Px(r.H)).
+			MaxW(ui.Px(max(0, w/2-restW/2-2*gap))).Align(ui.AlignStart, ui.AlignCenter).Gap(6 * k)
+		if text == "" {
+			row.PassThrough()
 		}
-		h := 24 * k
-		btn := ui.Row(c).H(ui.Px(h)).PadXY(8*k, 0).Radius(h/2).Align(ui.AlignStart, ui.AlignCenter).Shrink(0).
-			Cursor(input.CursorPointer).
-			Access(ui.Access{
-				Role:    input.RoleButton,
-				Label:   locales.Undo(),
-				Actions: input.ActionPress,
-			}).
-			OnClick(func(*ui.InputEvent) { s.undoNotice() }).
-			Bg(semantic.GhostElement.Background).
-			Interactive(ui.Interactive{
-				Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
-				Spring: components.HoverInSpring(animate),
+		row.Bind().Opacity(toldCh)
+		row.Body(func() {
+			components.CenteredLabel(c, s.field.lastNotice, theme.RowNote, semantic.Text.Muted).MaxLines(1).Shrink(1).MinW(ui.Px(0))
+			if n == nil {
+				return
+			}
+			h := 24 * k
+			btn := ui.Row(c).H(ui.Px(h)).PadXY(8*k, 0).Radius(h/2).Align(ui.AlignStart, ui.AlignCenter).Shrink(0).
+				Cursor(input.CursorPointer).
+				Access(ui.Access{
+					Role:    input.RoleButton,
+					Label:   locales.Undo(),
+					Actions: input.ActionPress,
+				}).
+				OnClick(func(*ui.InputEvent) { s.undoNotice() }).
+				Bg(semantic.GhostElement.Background).
+				Interactive(ui.Interactive{
+					Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
+					Spring: components.HoverInSpring(animate),
+				})
+			btn.Body(func() {
+				components.CenteredLabel(c, locales.Undo(), theme.RowNote, semantic.Accent.Foreground).MaxLines(1)
 			})
-		btn.Body(func() {
-			components.CenteredLabel(c, locales.Undo(), theme.RowNote, semantic.Accent.Foreground).MaxLines(1)
 		})
 	})
 }

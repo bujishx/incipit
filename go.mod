@@ -73,3 +73,5 @@ tool (
 )
 
 ignore ./references
+
+replace ekesti.dev/etch => /Users/caelyreth/Craftbench/TideBook/.etch-worktree/l1-motion-guard

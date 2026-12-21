@@ -648,8 +648,9 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 	h := ribbonH * k
 	above := p.y < 0
 	shown := l.shown * s.field.offered
+	awaySide := -1
 	if p.kind != ribbonCondition {
-		awaySide := 0
+		awaySide = 0
 		if above {
 			awaySide = 1
 		}
@@ -679,7 +680,7 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 		b := outer.Bind().
 			TranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).
 			Scale(ps.Progress.Remap(c, 0, 1, 0.93, 1)).
-			Opacity(ps.Progress.Mul(c, shown))
+			Opacity(ps.Progress.Mul(c, l.shown*s.field.offered))
 		if dx != 0 && visible {
 			b.TranslateX(ps.Progress.Remap(c, 0, 1, dx, 0))
 		}
@@ -695,6 +696,9 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 				Pad(ui.Edge{Left: ribbonStart * k, Right: map[bool]float32{true: ribbonEnd * k, false: ribbonStart * k}[l.closes]}).
 				Gap(6*k).Align(ui.AlignStart, ui.AlignCenter).Radius(h / 2).PreserveFocus().Cursor(input.CursorPointer).
 				Access(ui.Access{Role: input.RoleButton, Label: l.label, Actions: input.ActionPress})
+			if awaySide >= 0 {
+				btn.Bind().Opacity(ui.Lerp(c, 1, 0, s.field.awayCh[awaySide]))
+			}
 			if !visible || shown < 0.5 {
 				btn.PassThrough().Disabled(true)
 			}

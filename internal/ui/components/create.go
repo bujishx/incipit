@@ -57,7 +57,7 @@ func (a CreateArea) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 			if !a.Animate {
 				hoverSpec.Instant = true
 			}
-			hover := ui.AnimateValue(c, hoverTarget, hoverSpec)
+			hover := ui.Spring(c, hoverTarget, hoverSpec).Observe(c)
 			pressSpec := Glide(MotionQuick)
 			if !a.Animate {
 				pressSpec.Instant = true

@@ -3,6 +3,7 @@ package shell
 import (
 	"slices"
 
+	"github.com/caelyreth/incipit/internal/ui/components"
 	"ekesti.dev/etch/ui"
 )
 
@@ -88,7 +89,7 @@ func (s *State) scrollTo(c *ui.Ctx, h ui.Node, to float32) {
 	}
 	s.field.scroll, s.field.home, s.field.homing = to, false, false
 	s.field.axis.Snap(to)
-	jumpHandle(c, h, "scroll", to)
+	springHandle(c, h, "scroll", to, components.MotionScene, false)
 }
 
 // scrollAt is where the field is scrolled to, or, coming home, where it

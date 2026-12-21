@@ -495,8 +495,7 @@ func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, s
 			ui.Scope(c, func(c *ui.Ctx) {
 				track := ui.Box(c).Size(ui.Px(float32(len(pages)-1)*step+16*m.k), ui.Px(24*m.k)).Shrink(0).
 					Access(ui.Access{Role: input.RoleImage, Label: count})
-				ring := float32(at)
-				ring = components.Follow(c, "foot-ring", ring, components.MotionScene, animate)
+				ring := components.SpringChannel(c, "foot-ring", float32(at), components.MotionScene, animate).Observe(c)
 				track.Draw(func(p *ui.Canvas, r geom.RectF) {
 					cy := float32(r.Y) + float32(r.H)/2
 					x0 := float32(r.X) + 8*m.k

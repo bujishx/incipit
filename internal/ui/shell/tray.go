@@ -155,27 +155,27 @@ func (s *State) trayView(c *ui.Ctx, semantic theme.Theme, h, k float32, hidden, 
 	}
 	inner := max(0, desk.W-2*10*k-12*k)
 	cols := max(1, min(2, int((inner+8*k)/(180*k+8*k))))
-	s.shelfView(c, semantic, sh, &s.lane.tray, k, hidden, animate, func(out float32) {
+	s.shelfView(c, semantic, sh, &s.lane.tray, k, hidden, animate, func(outCh ui.Channel) {
 		for at := 0; at < len(held); at += cols {
 			ui.Key(c, at, func() {
 				ui.Row(c).W(ui.Pct(1)).Gap(8 * k).Align(ui.AlignStart, ui.AlignStretch).Body(func() {
 					cardW := max(0, (inner-float32(cols-1)*8*k)/float32(cols))
 					for _, sheet := range held[at:min(at+cols, len(held))] {
-						s.trayCard(c, semantic, sheet, cardW, out, k, animate)
+						s.trayCard(c, semantic, sheet, cardW, outCh, k, animate)
 					}
 				})
 			})
 		}
-	}, func(out float32) {
+	}, func(outCh ui.Channel) {
 		if len(held) == 0 {
 			ui.Col(c).H(ui.Flex(1)).Justify(ui.AlignCenter).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
-				shelfHint(c, semantic, locales.TrayHint(), true, 0, out, k, animate)
+				shelfHint(c, semantic, locales.TrayHint(), true, 0, outCh, k, animate)
 			})
 		}
 	})
 }
 
-func (s *State) trayCard(c *ui.Ctx, semantic theme.Theme, sh SheetItem, width, shown, k float32, animate bool) {
+func (s *State) trayCard(c *ui.Ctx, semantic theme.Theme, sh SheetItem, width float32, outCh ui.Channel, k float32, animate bool) {
 	renderCard := func(c *ui.Ctx, btn ui.Node) {
 		btn.W(ui.Px(width)).Shrink(0).PadXY(12*k, 10*k).Gap(4*k).
 			Align(ui.AlignStart, ui.AlignStart).Radius(8*k).PreserveFocus().Cursor(input.CursorPointer).
@@ -192,11 +192,15 @@ func (s *State) trayCard(c *ui.Ctx, semantic theme.Theme, sh SheetItem, width, s
 					Border(ui.Border{Width: 1, Color: semantic.Border.Default}),
 				Spring: components.HoverInSpring(animate),
 			})
-		if s.dragFrom(c, btn, sheetDrag{id: sh.ID, tray: true}) {
-			shown = 1
-		}
+		dragging := s.dragFrom(c, btn, sheetDrag{id: sh.ID, tray: true})
 		btn.Body(func() {
-			ui.Col(c).W(ui.Pct(1)).Gap(4 * k).Opacity(shown).Body(func() {
+			col := ui.Col(c).W(ui.Pct(1)).Gap(4 * k)
+			if dragging {
+				col.Opacity(1)
+			} else {
+				col.Bind().Opacity(outCh)
+			}
+			col.Body(func() {
 				components.Label(c, sheetTitle(sh), theme.TextSmall, semantic.Text.Default).MaxLines(1)
 				if sh.Excerpt != "" {
 					components.Label(c, sh.Excerpt, theme.TextXSmall, semantic.Text.Muted).MaxLines(2)

@@ -92,62 +92,66 @@ func (n *RollingNumber) View(c *ui.Ctx, key string, value int, size, lineH float
 		if !animate {
 			wSpec.Instant = true
 		}
-		w = ui.AnimateValue(c, targetW, wSpec)
-		w = max(0, w)
+		wCh := ui.Spring(c, targetW, wSpec)
+		w = max(0, wCh.Value())
 
-		pruneTick := ui.UseState(c, 0)
-		_ = pruneTick.Get(c)
-		inBuild := true
-		defer func() { inBuild = false }()
+		ui.Scope(c, func(c *ui.Ctx) {
+			curW := max(0, wCh.Observe(c))
 
-		kept := n.entries[:0]
-		ui.Box(c).Size(ui.Px(w), ui.Px(lineH)).Shrink(0).Clip(ui.ClipRect).Body(func() {
-			for i := range n.entries {
-				e := n.entries[i]
-				yTarget := float32(0)
-				aTarget := float32(1)
-				if !e.active {
-					yTarget = -e.exitDir
-					aTarget = 0
-				}
-				initialY := e.mountDir
-				initialA := float32(1)
-				if e.mountDir != 0 {
-					initialA = 0
-				}
-				y := ui.Channel{}.Add(c, yTarget)
-				a := ui.Channel{}.Add(c, aTarget)
-				settled := false
-				ui.Key(c, e.seq, func() {
-					exitSettled := ui.Use[bool](c)
-					if animate {
-						y = ui.Spring(c, yTarget, spring, initialY)
-						a = ui.Spring(c, aTarget, spring, initialA)
-						e.mountDir = 0
+			pruneTick := ui.UseState(c, 0)
+			_ = pruneTick.Get(c)
+			inBuild := true
+			defer func() { inBuild = false }()
+
+			kept := n.entries[:0]
+			ui.Box(c).Size(ui.Px(curW), ui.Px(lineH)).Shrink(0).Clip(ui.ClipRect).Body(func() {
+				for i := range n.entries {
+					e := n.entries[i]
+					yTarget := float32(0)
+					aTarget := float32(1)
+					if !e.active {
+						yTarget = -e.exitDir
+						aTarget = 0
 					}
-					if !e.active && animate {
-						ui.OnSettle(c, a, func() {
-							*exitSettled = true
-							if !inBuild {
-								pruneTick.Set(pruneTick.Peek() + 1)
-							}
-						})
+					initialY := e.mountDir
+					initialA := float32(1)
+					if e.mountDir != 0 {
+						initialA = 0
 					}
-					settled = *exitSettled
-					ui.Text(c, Thousands(e.value), ui.TextStyle{
-						Family:     theme.UIFontFamily,
-						Size:       size,
-						LineHeight: lineH / max(size, 1),
-						Features:   "tnum",
-					}).NoWrap().Fg(ink).Pos(0, 0).Bind().TranslateY(ui.Lerp(c, 0, lineH, y)).Opacity(a)
-				})
+					y := ui.Channel{}.Add(c, yTarget)
+					a := ui.Channel{}.Add(c, aTarget)
+					settled := false
+					ui.Key(c, e.seq, func() {
+						exitSettled := ui.Use[bool](c)
+						if animate {
+							y = ui.Spring(c, yTarget, spring, initialY)
+							a = ui.Spring(c, aTarget, spring, initialA)
+							e.mountDir = 0
+						}
+						if !e.active && animate {
+							ui.OnSettle(c, a, func() {
+								*exitSettled = true
+								if !inBuild {
+									pruneTick.Set(pruneTick.Peek() + 1)
+								}
+							})
+						}
+						settled = *exitSettled
+						ui.Text(c, Thousands(e.value), ui.TextStyle{
+							Family:     theme.UIFontFamily,
+							Size:       size,
+							LineHeight: lineH / max(size, 1),
+							Features:   "tnum",
+						}).NoWrap().Fg(ink).Pos(0, 0).Bind().TranslateY(ui.Lerp(c, 0, lineH, y)).Opacity(a)
+					})
 
-				if e.active || (animate && !settled) {
-					kept = append(kept, e)
+					if e.active || (animate && !settled) {
+						kept = append(kept, e)
+					}
 				}
-			}
+			})
+			n.entries = kept
 		})
-		n.entries = kept
 	})
 	return w
 }
@@ -162,14 +166,17 @@ func AnimatedText(c *ui.Ctx, key, txt string, size, lineH float32, ink ui.Color,
 		if !animate {
 			wSpec.Instant = true
 		}
-		w = ui.AnimateValue(c, targetW, wSpec)
-		w = max(0, w)
-		ui.Box(c).Size(ui.Px(w), ui.Px(lineH)).Shrink(0).Clip(ui.ClipRect).Body(func() {
-			ui.Text(c, txt, ui.TextStyle{
-				Family:     theme.UIFontFamily,
-				Size:       size,
-				LineHeight: lineH / max(size, 1),
-			}).NoWrap().Fg(ink).Pos(0, 0)
+		wCh := ui.Spring(c, targetW, wSpec)
+		w = max(0, wCh.Value())
+		ui.Scope(c, func(c *ui.Ctx) {
+			curW := max(0, wCh.Observe(c))
+			ui.Box(c).Size(ui.Px(curW), ui.Px(lineH)).Shrink(0).Clip(ui.ClipRect).Body(func() {
+				ui.Text(c, txt, ui.TextStyle{
+					Family:     theme.UIFontFamily,
+					Size:       size,
+					LineHeight: lineH / max(size, 1),
+				}).NoWrap().Fg(ink).Pos(0, 0)
+			})
 		})
 	})
 	return w

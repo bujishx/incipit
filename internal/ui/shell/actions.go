@@ -217,31 +217,34 @@ func (s *State) actionsButton(c *ui.Ctx, semantic theme.Theme, acts []fieldActio
 	}
 	creates := len(s.field.picked) == 0 && !s.inTrash()
 	components.Hint(c, semantic, end, hintLabel, "", components.HintAbove)
-	open := followHandle(c, end, "open", boolFloat(s.field.acting), components.MotionQuick, animate)
+	openCh := springHandle(c, end, "open", boolFloat(s.field.acting), components.MotionQuick, animate)
 	face := max(float32(0), pillH-2*(pillBorder+pad))
 	end.Body(func() {
 		hover := end.HoverChannel(components.HoverInSpring(animate))
-		restBg := components.Blend(semantic.GhostElement.Background, semantic.Surface.Chosen, open)
-		ui.Row(c).Size(ui.Px(face), ui.Px(face)).Shrink(0).Radius(face/2).
-			Align(ui.AlignCenter, ui.AlignCenter).Justify(ui.AlignCenter).PassThrough().
-			Bg(ui.Mix(c, restBg, semantic.GhostElement.Hover, hover)).
-			Body(func() {
-				if creates {
-					restInk := components.Blend(semantic.Icon.Muted, semantic.Icon.Default, open)
-					components.Icon(c, components.IconPlus.SVG(), face*0.5, ui.Mix(c, restInk, semantic.Icon.Default, hover))
-					return
-				}
-				ink := components.Blend(semantic.Icon.Muted, semantic.Icon.Default, open)
-				inkExpr := ui.Mix(c, ink, semantic.Icon.Default, hover)
-				dot := 3 * k
-				ui.Row(c).Gap(dot).Body(func() {
-					for i := range 3 {
-						ui.Key(c, i, func() {
-							ui.Box(c).Size(ui.Px(dot), ui.Px(dot)).Radius(dot / 2).Bg(inkExpr)
-						})
+		ui.Scope(c, func(c *ui.Ctx) {
+			open := openCh.Observe(c)
+			restBg := components.Blend(semantic.GhostElement.Background, semantic.Surface.Chosen, open)
+			ui.Row(c).Size(ui.Px(face), ui.Px(face)).Shrink(0).Radius(face/2).
+				Align(ui.AlignCenter, ui.AlignCenter).Justify(ui.AlignCenter).PassThrough().
+				Bg(ui.Mix(c, restBg, semantic.GhostElement.Hover, hover)).
+				Body(func() {
+					if creates {
+						restInk := components.Blend(semantic.Icon.Muted, semantic.Icon.Default, open)
+						components.Icon(c, components.IconPlus.SVG(), face*0.5, ui.Mix(c, restInk, semantic.Icon.Default, hover))
+						return
 					}
+					ink := components.Blend(semantic.Icon.Muted, semantic.Icon.Default, open)
+					inkExpr := ui.Mix(c, ink, semantic.Icon.Default, hover)
+					dot := 3 * k
+					ui.Row(c).Gap(dot).Body(func() {
+						for i := range 3 {
+							ui.Key(c, i, func() {
+								ui.Box(c).Size(ui.Px(dot), ui.Px(dot)).Radius(dot / 2).Bg(inkExpr)
+							})
+						}
+					})
 				})
-			})
+		})
 	})
 }
 
@@ -259,8 +262,8 @@ func (s *State) actionsView(c *ui.Ctx, semantic theme.Theme, acts []fieldAction,
 	h := ribbonH * k
 	box := ui.Box(c).Absolute().Pos(0, 0).TranslateY(r.Y)
 	if standing && !s.field.acting {
-		box.Opacity(1 - s.field.told)
-		if s.field.told > 0.5 {
+		box.Bind().Opacity(ui.Lerp(c, 1, 0, s.field.toldCh))
+		if s.field.notice != nil || len(s.field.picked) > 0 {
 			box.PassThroughSubtree()
 		}
 	}
@@ -348,12 +351,12 @@ func (s *State) actionCapsule(c *ui.Ctx, semantic theme.Theme, a fieldAction, x,
 		} else if onClick != nil {
 			btn.OnClick(func(*ui.InputEvent) { onClick() })
 		}
-		amount, dangerInk := dangerTone(c, btn, semantic, armed, keyed, animate,
+		amountCh, dangerInk := dangerTone(c, btn, semantic, armed, keyed, animate,
 			semantic.Surface.Page, semantic.Border.Variant)
 		btn.Body(func() {
 			ui.Row(c).Fill().Align(ui.AlignStart, ui.AlignCenter).Gap(6 * k).Body(func() {
-				components.Icon(c, a.icon.SVG(), 14*k, components.Blend(semantic.Icon.Muted, dangerInk, amount))
-				components.CenteredLabel(c, label, theme.TextSmall, components.Blend(semantic.Text.Default, dangerInk, amount)).
+				components.Icon(c, a.icon.SVG(), 14*k, ui.Mix(c, semantic.Icon.Muted, dangerInk, amountCh))
+				components.CenteredLabel(c, label, theme.TextSmall, ui.Mix(c, semantic.Text.Default, dangerInk, amountCh)).
 					MaxLines(1).Shrink(0)
 			})
 		})

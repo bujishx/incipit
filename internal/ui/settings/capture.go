@@ -74,9 +74,9 @@ func (s *State) captureLine(c *ui.Ctx, semantic theme.Theme, line captureLine) {
 	case !line.Compact:
 		height += theme.Space08.DIPs(scale)
 	}
-	edgeCol := semantic.Border.Focused
+	conflictTarget := float32(0)
 	if state != captureRecording {
-		edgeCol = semantic.Status.Warning.Foreground
+		conflictTarget = 1
 	}
 
 	ui.Key(c, line.Key, func() {
@@ -86,6 +86,7 @@ func (s *State) captureLine(c *ui.Ctx, semantic theme.Theme, line captureLine) {
 		slot.canceling = false
 		slot.cancel = line.Cancel
 		capRef := ui.Use[ui.Ref](c)
+		conflictCh := components.SpringChannel(c, "capture-conflict", conflictTarget, components.MotionNormal, animate)
 
 		capH := ui.Row(c).
 			Ref(capRef).
@@ -94,11 +95,8 @@ func (s *State) captureLine(c *ui.Ctx, semantic theme.Theme, line captureLine) {
 			Pad(ui.EdgeTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space12.DIPs(scale))).
 			Radius(metrics.Radius).
 			Bg(semantic.Surface.Inset).
-			Border(ui.Border{Width: 1, Color: edgeCol}).
+			Border(ui.Border{Width: 1, Color: ui.Mix(c, semantic.Border.Focused, semantic.Status.Warning.Foreground, conflictCh)}).
 			Clip(ui.ClipRounded)
-		if animate {
-			capH = capH.Animate(ui.Anim{Spring: components.Glide(components.MotionNormal)})
-		}
 
 		if line.Live {
 			capH = capH.Focus(ui.FocusNode{

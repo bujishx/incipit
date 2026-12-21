@@ -41,11 +41,11 @@ func Settled[K comparable](c *ui.Ctx, key K, natural float32, settle time.Durati
 		if !animate || natural >= *held {
 			*held = natural
 			sp.Instant = true
-			ui.AnimateValue(c, natural, sp)
+			ui.Spring(c, natural, sp)
 			out = natural
 			return
 		}
-		cur := ui.AnimateValue(c, natural, sp)
+		cur := ui.Spring(c, natural, sp).Observe(c)
 		*held = cur
 		out = max(cur, natural)
 	})
