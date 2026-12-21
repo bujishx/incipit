@@ -26,11 +26,13 @@ func (s *State) laneShown() float32 {
 	return (laneWidth - fieldGap) * s.Settings.UIFontSize / theme.DefaultUIFontSize
 }
 
-// fieldMargin is the smooth clearance between a window edge and the field's
-// normal outer columns (the lane plus the field's horizontal gutter), free of
-// column-count jumps or 8px measure quantization.
-func (s *State) fieldMargin(w, k float32) float32 {
-	return min(w/2, s.laneRoom()+theme.DefaultLayout.ContentGutter*k)
+// fieldMargin is how far from the window's left edge the field's normal
+// columns begin, the window being w by h: the lane, and half of what the
+// columns leave of the field's width, steady across query modes.
+func (s *State) fieldMargin(w, h float32) float32 {
+	room := s.laneRoom()
+	z := s.fieldMetrics(w-2*room, h).horizon
+	return room + (w-2*room-(float32(z.Cols)*z.Col+float32(z.Cols-1)*z.Gap))/2
 }
 
 func (s *State) laneRest(w, h float32) stageRect {
@@ -43,14 +45,14 @@ func (s *State) laneRest(w, h float32) stageRect {
 
 func (s *State) laneIcon(c *ui.Ctx, semantic theme.Theme, key string, icon components.IconName, name string, count int, rest stageRect, left bool, k float32) ui.Node {
 	inset, gap, iconSize := 10*k, 4*k, 14*k
-	w, _ := viewportSize(c)
+	w, h := viewportSize(c)
 	size := theme.TextXSmall.Size(components.UIFontSize(c))
 	words := name
 	if count > 0 {
 		words += " " + thousands(count)
 	}
 	wordsW, _ := measureText(c, 0, words, text.Style{Family: theme.UIFontFamily, Size: size, Features: "tnum"})
-	named := inset+iconSize+gap+wordsW+4*k <= s.fieldMargin(w, k)
+	named := inset+iconSize+gap+wordsW+8*k <= s.fieldMargin(w, h)
 	var row ui.Node
 	ui.Key(c, key, func() {
 		row = ui.Row(c).Absolute().InsetTop(rest.Y-24*k).Gap(gap).Align(ui.AlignStart, ui.AlignCenter).

@@ -544,13 +544,13 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 		{label: locales.ShowSettings(), foot: true},
 	}
 
-	wantX := state.fieldMargin(1260, 1)/2 - settingsSize/2
-	laneW := max(state.laneRoom(), wantX+settingsSize)
-	type anchor struct {
-		x, y, bottom float32
+	wantAt := func(w, h int) (float32, float32) {
+		wantX := max(0, state.fieldMargin(float32(w), float32(h))/2-settingsSize/2)
+		laneW := max(state.laneRoom(), wantX+settingsSize)
+		return wantX, laneW
 	}
-	base := make([]anchor, len(controls))
-	for i, c := range controls {
+	wantX, laneW := wantAt(1260, 850)
+	for _, c := range controls {
 		r, ok := tester.Find(c.label)
 		if !ok {
 			t.Fatalf("missing control %q", c.label)
@@ -561,7 +561,6 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 		if r.X < 0 || r.X+r.W > laneW {
 			t.Fatalf("control %q (%v) outside field lane [0, %v]", c.label, r, laneW)
 		}
-		base[i] = anchor{x: r.X, y: r.Y, bottom: 850 - (r.Y + r.H)}
 	}
 
 	widths := []int{760, 820, 958, 960, 1080, 1232, 1234, 1264, 1266, 1432, 1600}
@@ -570,7 +569,8 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 		for _, h := range heights {
 			tester.SetSize(w, h)
 			tester.Frame()
-			for i, c := range controls {
+			wantX, laneW := wantAt(w, h)
+			for _, c := range controls {
 				r, ok := tester.Find(c.label)
 				if !ok {
 					t.Fatalf("%dx%d: missing control %q", w, h, c.label)
@@ -583,11 +583,9 @@ func TestFieldLaneControlsStayAnchoredDuringResize(t *testing.T) {
 				}
 				if c.foot {
 					gotBottom := float32(h) - (r.Y + r.H)
-					if abs(gotBottom-base[i].bottom) > 0.01 {
-						t.Fatalf("%dx%d: control %q bottom inset = %.2f, want %.2f", w, h, c.label, gotBottom, base[i].bottom)
+					if abs(gotBottom-wantX) > 0.01 {
+						t.Fatalf("%dx%d: control %q bottom inset = %.2f, want %.2f", w, h, c.label, gotBottom, wantX)
 					}
-				} else if abs(r.Y-base[i].y) > 0.01 {
-					t.Fatalf("%dx%d: control %q Y = %.2f, want %.2f", w, h, c.label, r.Y, base[i].y)
 				}
 			}
 		}

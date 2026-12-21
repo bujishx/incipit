@@ -134,7 +134,7 @@ func (s *State) fieldLaneView(c *ui.Ctx, semantic theme.Theme, look stageLook, w
 	if hidden {
 		return
 	}
-	size, mid := settingsSize*k, s.fieldMargin(w, k)/2
+	size, mid := settingsSize*k, s.fieldMargin(w, h)/2
 	inset := max(0, mid-size/2)
 	barH := titleLine(c)
 	homeTop := inset

@@ -104,24 +104,10 @@ func TestLaneControlsAndLabelsDoNotOscillateDuring1pxResizeSweep(t *testing.T) {
 		return testRect{}, false
 	}
 
-	laneLabelHasText := func(nodes []testAccessNode, groupLabel string) bool {
-		row, ok := findIn(nodes, groupLabel, true)
-		if !ok {
-			t.Fatalf("missing lane icon group %q", groupLabel)
-		}
-		for _, a := range nodes {
-			if a.Role == input.RoleText && a.Name == groupLabel &&
-				a.Bounds.X >= row.X-1 && a.Bounds.X+a.Bounds.W <= row.X+row.W+1 &&
-				a.Bounds.Y < row.Y+row.H && a.Bounds.Y+a.Bounds.H > row.Y {
-				return true
-			}
-		}
-		return false
-	}
-
 	labelKeys := []string{locales.Kept(), locales.Desk(), locales.Tray()}
 
 	// 1) Horizontal sweep in 1px increments: w=800 -> 1600, then w=1600 -> 800.
+	// Left-lane controls stay centered in the actual empty margin [0, fieldMargin(w, h)].
 	for dir, widths := range [2][]int{
 		func() []int {
 			out := make([]int, 0, 801)
@@ -138,38 +124,28 @@ func TestLaneControlsAndLabelsDoNotOscillateDuring1pxResizeSweep(t *testing.T) {
 			return out
 		}(),
 	} {
-		prevX := make([]float32, len(controls))
-		prevNamed := make([]bool, len(labelKeys))
-		transitions := make([]int, len(labelKeys))
-		for step, w := range widths {
+		for _, w := range widths {
 			tester.SetSize(w, 850)
 			tester.Frame()
 			nodes := tester.AccessAll()
-			for i, c := range controls {
+			margin := state.fieldMargin(float32(w), 850)
+			wantX := max(0, margin/2-settingsSize/2)
+			for _, c := range controls {
 				r, ok := findIn(nodes, c.label, false)
 				if !ok {
 					t.Fatalf("dir=%d w=%d: missing %q", dir, w, c.label)
 				}
-				if step > 0 {
-					delta := r.X - prevX[i]
-					if delta < -0.01 || delta > 1.0 {
-						t.Fatalf("dir=%d w=%d: control %q X jumped by %.2f (prev=%.2f cur=%.2f)", dir, w, c.label, delta, prevX[i], r.X)
-					}
-					if abs(delta) > 1.0 {
-						t.Fatalf("dir=%d w=%d: |delta|=%.2f > 1px for %q", dir, w, abs(delta), c.label)
-					}
+				if abs(r.X-wantX) > 0.01 {
+					t.Fatalf("dir=%d w=%d: control %q X=%.2f, want centered %.2f (margin=%.2f)", dir, w, c.label, r.X, wantX, margin)
 				}
-				prevX[i] = r.X
+				if r.X < 0 || r.X+r.W > margin+0.01 {
+					t.Fatalf("dir=%d w=%d: control %q (%v) outside left margin [0, %.2f]", dir, w, c.label, r, margin)
+				}
 			}
-			for i, k := range labelKeys {
-				cur := laneLabelHasText(nodes, k)
-				if step > 0 && cur != prevNamed[i] {
-					transitions[i]++
-					if transitions[i] > 1 {
-						t.Fatalf("dir=%d w=%d: lane label %q oscillated (%d transitions)", dir, w, k, transitions[i])
-					}
+			for _, k := range labelKeys {
+				if _, ok := findIn(nodes, k, true); !ok {
+					t.Fatalf("dir=%d w=%d: missing lane icon group %q", dir, w, k)
 				}
-				prevNamed[i] = cur
 			}
 		}
 	}

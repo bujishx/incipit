@@ -1,6 +1,7 @@
 package page
 
 import (
+	"math"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
@@ -77,6 +78,12 @@ func (el *Element) paintAt(p components.VectorPainter, r text.Rect, focused bool
 	}
 	t := el.Theme
 	ox, oy := r.X+el.column, r.Y+el.Top-el.offset()
+	if s := el.scaleFactor(); s > 0 {
+		ox = float32(math.Floor(float64(ox*s)+0.5)) / s
+		if !el.animating {
+			oy = float32(math.Floor(float64(oy*s)+0.5)) / s
+		}
+	}
 	top, bottom := r.Y, r.Y+r.H
 	m := ed.metrics
 	paints := el.shownPaints(pl)
