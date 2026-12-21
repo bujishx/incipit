@@ -760,7 +760,7 @@ func (el *Element) View(c *ui.Ctx) {
 								}
 							})
 					})
-					ui.Box(innerC).Absolute().Fill().ZOrder(1).PassThrough().Body(func() {
+					ui.Box(innerC).Absolute().Fill().ZOrder(1).PassThroughSubtree().Body(func() {
 						ui.Box(innerC).Ref(caretRef).Fill().
 							DrawOver(func(p *ui.Canvas, bounds geom.RectF) {
 								if build != el.builds || ed.closed {

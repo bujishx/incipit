@@ -174,7 +174,7 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 	}
 	cardTop := max(spec.top, min(y-24*k, max(spec.top, spec.bottom-72*k)))
 	card := ui.Col(c).Absolute().Pos(spec.left+(railLong+12)*k, cardTop).W(ui.Px(cardW)).
-		PadAll(12*k).Gap(4*k).Radius(12*k).PassThrough().ZOrder(1).
+		PadAll(12*k).Gap(4*k).Radius(12*k).PassThroughSubtree().ZOrder(1).
 		Bg(semantic.Surface.Elevated).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Opacity(near)
 	if spec.offset != 0 {
 		card.TranslateX(spec.offset)
