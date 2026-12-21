@@ -1,3 +1,12 @@
+### 1.0.0-alpha.16
+
+Migrated to the new Etch UI engine for faster, lighter rendering, alongside smarter multilingual spell checking, smoother scrolling, and reliability fixes across platforms.
+
+- **New Etch UI engine:** Incipit now runs on Etch, bringing lower memory and idle CPU usage, smoother scrolling with native wheel overscroll, cleaner transitions across the Desk and Settings, and lighter Linux builds without legacy GTK/OpenGL dependencies. (macOS builds now require macOS 13.0 or later.) Thanks to so1ve for the UI audit and Linux packaging updates.
+- **Better multilingual spell checking:** Spelling suggestions now pass full sentence context and preserve system language detection, reducing false positives and improving suggestions for Russian and other languages on macOS. Thanks to chumyin.
+- **Safer editing, themes, fonts, and exports:** Cutting text now cancels safely and reports an error if writing to the clipboard fails; theme imports and updater settings write atomically; stalled font downloads time out cleanly without dropping the active font; and multi-page PDF previews cull and lay out accurately.
+- **Menus, window lifecycle, and desktop polish:** Reopening the main window from menus works reliably, OS logout/shutdown no longer gets blocked by quit prompts, Linux adds **Paste and Match Style**, and native menu icons and themed text context menus match your active appearance.
+
 ### 1.0.0-alpha.15
 
 Configurable caret motion, GIF preview badges, smarter curly-quote pairing with IMEs, and polish for tables and groups.
