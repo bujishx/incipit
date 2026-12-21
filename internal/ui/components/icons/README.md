@@ -1,4 +1,4 @@
-# Icon assets
+## Icon assets
 
 Existing icons are converted Lucide stroke assets; their license is retained in
 LICENSE. `check.svg`, `panel-left.svg`, `expand-selection.svg`, `shrink-selection.svg`, `text-align-*.svg`, `row-*.svg`, `column-*.svg` and `eye.svg` are project-authored additions using the

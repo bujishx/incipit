@@ -1,6 +1,6 @@
 <img width="2400" height="800" alt="header" src="https://github.com/user-attachments/assets/760ac5ff-5f79-48c1-a032-e7105120d40f" />
 
-### Incipit
+## Incipit
 
 A quiet place to write, on your own computer.
 
@@ -11,13 +11,13 @@ Local-first native writing workspace written in Go (`CGO_ENABLED=0` across macOS
 > [!WARNING]
 > **Early Alpha:** Incipit is in early-stage testing. Expect breaking changes; keep backups of important writing.
 
-#### Highlights
+### Highlights
 
 - **Editor:** Live Markdown shaping, TeX/Typst formulas, language-highlighted code panels, Typewriter mode, smart typography, and CJK punctuation/spacing backed by UAX #29 + ICU dictionary segmentation.
 - **Workspace & Search:** Field and List views, Tray staging, split-column Desk, Bleve full-text search (`$tag`, `$in`, `$updated`, `$words`, `$has`, `$task`, `$key`), Command Palette, and customizable shortcuts.
 - **Storage & Delivery:** SQLite notebooks with verified automatic backups, crash recovery, Markdown/PDF export, and signed cross-platform updates with delta patches.
 
-#### Editor Engine
+### Editor Engine
 
 [`internal/editor`](internal/editor) is a headless core isolated from storage and UI:
 
@@ -26,7 +26,7 @@ Local-first native writing workspace written in Go (`CGO_ENABLED=0` across macOS
 - **Isolated policies ([`policy`](internal/editor/policy), [`policies`](internal/editor/policies)):** 24 self-contained policies communicate strictly via [`vocab`](internal/editor/vocab) roles with zero cross-imports, ordered only at [`internal/app/manifest`](internal/app/manifest).
 - **Memoised presentation & persistence ([`present`](internal/editor/present), [`store`](internal/editor/store)):** `Presenter.Present` caches immutable units by node pointer and view key; `Changes` and `Verify` persist pointer diffs in `O(Δ)` with unknown fields preserved.
 
-#### Development
+### Development
 
 ```sh
 go tool fetch && go test ./...
