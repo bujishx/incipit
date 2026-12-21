@@ -1,12 +1,14 @@
 package page
 
 import (
+	"math"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/motion"
 	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
 )
 
@@ -21,6 +23,84 @@ func (el *Element) wheelAcross(x, y float32, ev ui.InputEvent, dx float32, at ti
 		}
 	}
 	return false
+}
+
+const (
+	scrollLockNone uint8 = iota
+	scrollLockVertical
+	scrollLockHorizontal
+)
+
+func (el *Element) handleScroll(ev *ui.InputEvent, at time.Time, onDraw func()) bool {
+	sev := *ev
+	sev.Kind = ui.EventPointerScroll
+	dx := ev.DX
+	if ev.Mods&input.ModShift != 0 && dx == 0 {
+		dx = ev.DY
+	}
+	if !ev.Precise {
+		el.scrollLock = scrollLockNone
+	} else if !ev.Momentum {
+		switch ev.ScrollPhase {
+		case input.ScrollPhaseMayBegin:
+			el.scrollLock = scrollLockNone
+			return false
+		case input.ScrollPhaseBegan:
+			el.scrollLock = scrollLockNone
+		}
+	}
+	isLift := ev.Precise && !ev.Momentum && (ev.ScrollPhase == input.ScrollPhaseEnded || ev.ScrollPhase == input.ScrollPhaseCancelled || (ev.DX == 0 && ev.DY == 0 && ev.ScrollPhase != input.ScrollPhaseBegan))
+	if isLift {
+		wasVertical := el.scrollLock == scrollLockVertical
+		if ev.ScrollPhase == input.ScrollPhaseCancelled {
+			el.scrollLock = scrollLockNone
+		}
+		x, y := el.toPage(el.pointer.X, el.pointer.Y)
+		el.wheelAcross(x, y, sev, 0, at)
+		el.scrollBy(sev, at)
+		if onDraw != nil {
+			onDraw()
+		}
+		return wasVertical
+	}
+	if ev.Precise && !ev.Momentum && ev.DX == 0 && ev.DY == 0 {
+		return false
+	}
+
+	sideways := dx != ev.DX || math.Abs(float64(dx)) > math.Abs(float64(ev.DY))
+	if ev.Precise {
+		if el.scrollLock == scrollLockNone && (dx != 0 || ev.DY != 0) {
+			if sideways {
+				el.scrollLock = scrollLockHorizontal
+			} else {
+				el.scrollLock = scrollLockVertical
+			}
+		}
+		if el.scrollLock == scrollLockVertical {
+			sideways = false
+		} else if el.scrollLock == scrollLockHorizontal {
+			sideways = true
+		}
+		if ev.Momentum && (ev.ScrollPhase == input.ScrollPhaseEnded || ev.ScrollPhase == input.ScrollPhaseCancelled) {
+			defer func() { el.scrollLock = scrollLockNone }()
+		}
+	}
+
+	if sideways {
+		x, y := el.toPage(el.pointer.X, el.pointer.Y)
+		if el.wheelAcross(x, y, sev, dx, at) {
+			if onDraw != nil {
+				onDraw()
+			}
+			return true
+		}
+		return false
+	}
+	el.scrollBy(sev, at)
+	if onDraw != nil {
+		onDraw()
+	}
+	return true
 }
 
 // relayout lays the page out at the element's width.

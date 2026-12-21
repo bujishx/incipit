@@ -264,10 +264,12 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 	k := scale / theme.DefaultUIFontSize
 	strip := ui.Box(c).H(ui.Flex(1)).MinH(ui.Px(0)).W(ui.Pct(1)).
 		Scroll(ui.ScrollOpts{
-			State:           &s.desk.strip,
-			Axes:            ui.ScrollHorizontal,
-			Spring:          components.Glide(components.MotionPanel),
-			WheelOverscroll: true,
+			State:            &s.desk.strip,
+			Axes:             ui.ScrollHorizontal,
+			Spring:           components.Glide(components.MotionPanel),
+			OverscrollResist: float64(components.OverscrollPanel.Resistance),
+			OverscrollLimit:  float64(components.OverscrollPanel.Limit(float32(s.desk.viewport.W), scale)),
+			WheelOverscroll:  true,
 			OnOffset: func(x, _ float32) {
 				if len(s.desk.spans) >= 2 && x != s.desk.scrub.x {
 					s.markDirty()
@@ -298,13 +300,15 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 			direct := ev.Precise && !ev.Momentum
 			lift := ev.ScrollPhase == input.ScrollPhaseEnded || ev.ScrollPhase == input.ScrollPhaseCancelled ||
 				(direct && ev.DX == 0 && ev.DY == 0)
-			if dx == 0 && !lift {
+			if dx == 0 && (!lift || !s.desk.touching) {
 				return
 			}
 			wasArmed, wasTouching := s.desk.armed, s.desk.touching
 			s.desk.inputs++
 			s.desk.inputAt = s.frameNow(c)
-			s.desk.armed = true
+			if dx != 0 {
+				s.desk.armed = true
+			}
 			s.desk.touching = direct && !lift && dx != 0
 			if !wasArmed || s.desk.touching != wasTouching || lift {
 				s.markDirty()

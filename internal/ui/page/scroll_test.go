@@ -834,3 +834,43 @@ func TestWheelEdgeReboundsWithoutSticking(t *testing.T) {
 		t.Fatalf("single notch settled on frame %d (%dms), want <= 32 frames", settledFrame, settledFrame*16)
 	}
 }
+
+func TestPreciseVerticalGestureLocksAgainstHorizontalWobble(t *testing.T) {
+	t.Parallel()
+	el := newElement(t)
+	el.viewport = text.Rect{W: 900, H: 300}
+	at := time.Unix(9100, 0)
+	for range 40 {
+		el.Editor.Do(vocab.Type{Text: "a line of words"}, at)
+		el.Editor.Do(vocab.Break{}, at)
+	}
+	el.relayout()
+
+	// Start a vertical precise trackpad gesture with small DX wobble.
+	if !el.handleScroll(&ui.InputEvent{Kind: ui.EventPointerScroll, DX: 2, DY: 18, Precise: true, ScrollPhase: input.ScrollPhaseBegan}, at, nil) {
+		t.Fatal("expected vertical gesture Began to be consumed by page")
+	}
+	// Mid-gesture diagonal wobble (|DX| > |DY|) must stay locked to vertical page scroll.
+	if !el.handleScroll(&ui.InputEvent{Kind: ui.EventPointerScroll, DX: 9, DY: 3, Precise: true, ScrollPhase: input.ScrollPhaseChanged}, at.Add(16*time.Millisecond), nil) {
+		t.Fatal("expected mid-gesture wobble during vertical scroll to remain locked to page")
+	}
+	// Lift ends direct phase; vertical momentum with DX wobble still stays on page until momentum ends.
+	if !el.handleScroll(&ui.InputEvent{Kind: ui.EventPointerScroll, DX: 0, DY: 0, Precise: true, ScrollPhase: input.ScrollPhaseEnded}, at.Add(32*time.Millisecond), nil) {
+		t.Fatal("expected vertical gesture lift to be consumed by page")
+	}
+	if !el.handleScroll(&ui.InputEvent{Kind: ui.EventPointerScroll, DX: 8, DY: 2, Precise: true, Momentum: true, ScrollPhase: input.ScrollPhaseChanged}, at.Add(48*time.Millisecond), nil) {
+		t.Fatal("expected vertical momentum wobble to stay locked to page")
+	}
+	if !el.handleScroll(&ui.InputEvent{Kind: ui.EventPointerScroll, DX: 0, DY: 0, Precise: true, Momentum: true, ScrollPhase: input.ScrollPhaseEnded}, at.Add(64*time.Millisecond), nil) {
+		t.Fatal("expected momentum end to finish cleanly on page")
+	}
+
+	// Next gesture starting horizontally must bubble through to the desk strip (returns false).
+	if el.handleScroll(&ui.InputEvent{Kind: ui.EventPointerScroll, DX: 16, DY: 2, Precise: true, ScrollPhase: input.ScrollPhaseBegan}, at.Add(120*time.Millisecond), nil) {
+		t.Fatal("expected deliberate horizontal gesture to bubble to desk strip")
+	}
+	// Lift of a horizontal gesture must also bubble so the desk strip releases overscroll hold.
+	if el.handleScroll(&ui.InputEvent{Kind: ui.EventPointerScroll, DX: 0, DY: 0, Precise: true, ScrollPhase: input.ScrollPhaseEnded}, at.Add(136*time.Millisecond), nil) {
+		t.Fatal("expected horizontal gesture lift to bubble to desk strip")
+	}
+}

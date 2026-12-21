@@ -1,7 +1,6 @@
 package page
 
 import (
-	"math"
 	"runtime"
 	"time"
 
@@ -95,6 +94,7 @@ type Element struct {
 	restoreScroll *float32
 	glide         motion.Glide
 	scrollAxis    components.ScrollAxis
+	scrollLock    uint8 // 0=unlocked, 1=vertical, 2=horizontal for current precise gesture
 
 	// revealing is whether the glide under way reveals the caret, which a
 	// layout of the page near the view places again (relayout); assistive
@@ -634,31 +634,9 @@ func (el *Element) View(c *ui.Ctx) {
 						}
 					},
 					OnScroll: func(ev *ui.InputEvent) {
-						at := el.eventTimeFor(ev)
-						sev := *ev
-						sev.Kind = ui.EventPointerScroll
-						dx := ev.DX
-						if ev.Mods&input.ModShift != 0 && dx == 0 {
-							dx = ev.DY
-						}
-						if ev.Precise && !ev.Momentum && ev.DX == 0 && ev.DY == 0 {
-							x, y := el.toPage(el.pointer.X, el.pointer.Y)
-							el.wheelAcross(x, y, sev, 0, at)
-							el.scrollBy(sev, at)
-							reqScrollDraw()
+						if el.handleScroll(ev, el.eventTimeFor(ev), reqScrollDraw) {
 							ev.StopPropagation()
-							return
 						}
-						if x, y := el.toPage(el.pointer.X, el.pointer.Y); dx != ev.DX || math.Abs(float64(dx)) > math.Abs(float64(ev.DY)) {
-							if el.wheelAcross(x, y, sev, dx, at) {
-								reqScrollDraw()
-								ev.StopPropagation()
-							}
-							return
-						}
-						el.scrollBy(sev, at)
-						reqScrollDraw()
-						ev.StopPropagation()
 					},
 					OnPointerLookUp: func(ev *ui.InputEvent) {
 						if el.lookUpAt(ev.LocalX, ev.LocalY) {
@@ -964,23 +942,7 @@ func (el *Element) handle(ev *ui.InputEvent) bool {
 	case ui.EventPointerCancel:
 		return el.letGo(true, at)
 	case ui.EventPointerScroll:
-		sev := *ev
-		sev.Kind = ui.EventPointerScroll
-		dx := ev.DX
-		if ev.Mods&input.ModShift != 0 && dx == 0 {
-			dx = ev.DY
-		}
-		if ev.Precise && !ev.Momentum && ev.DX == 0 && ev.DY == 0 {
-			x, y := el.toPage(el.pointer.X, el.pointer.Y)
-			el.wheelAcross(x, y, sev, 0, at)
-			el.scrollBy(sev, at)
-			return true
-		}
-		if x, y := el.toPage(el.pointer.X, el.pointer.Y); dx != ev.DX || math.Abs(float64(dx)) > math.Abs(float64(ev.DY)) {
-			return el.wheelAcross(x, y, sev, dx, at)
-		}
-		el.scrollBy(sev, at)
-		return true
+		return el.handleScroll(ev, at, nil)
 	case ui.EventTextInput:
 		return el.toolText(ev.Text)
 	case ui.EventKeyDown:
