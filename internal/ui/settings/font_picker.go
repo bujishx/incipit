@@ -113,6 +113,7 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 		revSt    ui.State[uint64]
 		wasOpen  bool
 		open     bool
+		seen     bool
 		query    string
 		active   int
 		scale    float32
@@ -121,9 +122,7 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 		items    []fontPickerItem
 	}
 	slot := ui.Use[fontPickerSlot](c)
-	if slot.openSt.Peek() != s.fontPicker.open {
-		slot.openSt.Set(s.fontPicker.open)
-	}
+	syncPopoverOpen(&slot.openSt, &slot.seen, s.fontPicker.open)
 	if s.fontPicker.open {
 		items := s.fontPickerItems()
 		if !slot.open ||
