@@ -197,22 +197,18 @@ func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animat
 	// Where nothing can be listed, as the settings, it stands dimmed and
 	// takes no press, as the verb it turns says (Verb).
 	open := s.Verb(VerbViewList).Enabled
-	dim := boolFloat(open) + (1-boolFloat(open))*components.DisabledOpacity
-	if animate {
-		dim = followHandle(c, box, "dim", dim, components.MotionQuick, animate)
-	}
-	box = box.Opacity(dim)
+	dimTarget := boolFloat(open) + (1-boolFloat(open))*components.DisabledOpacity
+	dimCh := springHandle(c, box, "dim", dimTarget, components.MotionQuick, animate)
+	box.Bind().Opacity(dimCh)
 	face := components.Within(size, pad)
 	// The fill is one circle standing behind the choice shown, sliding to
 	// the other as the view turns, so the switch reads as one thing moving.
-	at := boolFloat(listed)
-	if animate {
-		at = followHandle(c, box, "thumb", at, components.MotionQuick, animate)
-	}
+	atCh := springHandle(c, box, "thumb", boolFloat(listed), components.MotionQuick, animate)
 	box.Body(func() {
 		inset := components.Rim + pad
-		ui.Box(c).Absolute().Pos(inset, inset+at*(face+pad)).Size(ui.Px(face), ui.Px(face)).Radius(face / 2).
+		thumb := ui.Box(c).Absolute().Pos(inset, inset).Size(ui.Px(face), ui.Px(face)).Radius(face / 2).
 			Bg(semantic.Surface.Inverse).PassThrough().ZOrder(-1)
+		thumb.Bind().TranslateY(ui.Lerp(c, 0, face+pad, atCh))
 		for i, choice := range [...]struct {
 			key, label string
 			icon       components.IconName
@@ -255,7 +251,10 @@ func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animat
 				}
 				btn = components.Hint(c, semantic, btn, hint, binding, components.HintAfter)
 				// How far the fill stands behind this choice.
-				on := max(0, 1-abs32(at-float32(i)))
+				onCh := atCh
+				if i == 0 {
+					onCh = ui.Lerp(c, 1, 0, atCh)
+				}
 				btn = btn.Bg(semantic.GhostElement.Hover.WithAlpha(0))
 				if open && !choice.on {
 					btn = btn.Interactive(ui.Interactive{
@@ -265,7 +264,7 @@ func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animat
 				}
 				btn.Body(func() {
 					components.Icon(c, choice.icon.SVG(), face/2,
-						components.Blend(semantic.Icon.Muted, semantic.Text.OnInverse, on))
+						ui.Mix(c, semantic.Icon.Muted, semantic.Text.OnInverse, onCh))
 					if marked {
 						dot := 6 * k
 						ui.Box(c).Absolute().Pos(face-dot, 0).Size(ui.Px(dot), ui.Px(dot)).Radius(dot/2).
@@ -639,51 +638,46 @@ func (s *State) landingBefore(id string, after bool, carried []string) string {
 // left, as tall: it glides to the next gap as the drag moves on, growing
 // as it comes, and fades where it last stood once no gap is under it.
 func (s *State) landingLine(c *ui.Ctx, semantic theme.Theme, r stageRect, landing bool, at stagePoint, m blockMetrics, animate bool) {
-	place := ui.Box(c).Absolute().Pos(0, 0).PassThrough()
-	shown := boolFloat(landing)
-	x, y, h := r.X, r.Y, r.H
-	if !landing {
-		// Gone, it fades where it last stood.
-		x, y, h = s.field.landing.X, s.field.landing.Y, s.field.landing.H
-	}
-	s.field.landing = stageRect{X: x, Y: y, H: h}
-	grow := shown
-	if animate {
-		glide := components.Settle(components.MotionNormal)
-		if s.field.landingShown < 0.01 {
-			// Coming in, it stands where it lands at once, and grows there.
-			jumpHandle(c, place, "x", x)
-			jumpHandle(c, place, "y", y)
-			jumpHandle(c, place, "h", h)
-		} else {
-			x = components.FollowSpec(c, handleKey(place, "x"), x, glide, animate)
-			y = components.FollowSpec(c, handleKey(place, "y"), y, glide, animate)
-			h = components.FollowSpec(c, handleKey(place, "h"), h, glide, animate)
-		}
-		shown = followHandle(c, place, "shown", shown, components.MotionQuick, animate)
-		grow = components.FollowSpec(c, handleKey(place, "grow"), grow, components.Settle(components.MotionNormal), animate)
-	}
-	s.field.landingShown = shown
-	if shown <= 0.001 {
-		return
-	}
-	thin, tall := 4*m.k, h*(0.5+0.5*grow)
-	place.Body(func() {
-		ui.Box(c).Absolute().Pos(at.X+x-thin/2, at.Y+y+(h-tall)/2).Size(ui.Px(thin), ui.Px(tall)).
-			Radius(thin / 2).Bg(semantic.Accent.Foreground).Opacity(shown)
+	ui.Key(c, "landing-line", func() {
+		ui.Scope(c, func(c *ui.Ctx) {
+			place := ui.Box(c).Absolute().Pos(0, 0).PassThrough()
+			shownTarget := boolFloat(landing)
+			x, y, h := r.X, r.Y, r.H
+			if !landing {
+				// Gone, it fades where it last stood.
+				x, y, h = s.field.landing.X, s.field.landing.Y, s.field.landing.H
+			}
+			s.field.landing = stageRect{X: x, Y: y, H: h}
+			glide := components.Settle(components.MotionNormal)
+			snapCoords := !animate || s.field.landingShown < 0.01
+			x = components.SpringChannelSpec(c, handleKey(place, "x"), x, glide, !snapCoords).Observe(c)
+			y = components.SpringChannelSpec(c, handleKey(place, "y"), y, glide, !snapCoords).Observe(c)
+			h = components.SpringChannelSpec(c, handleKey(place, "h"), h, glide, !snapCoords).Observe(c)
+			shown := springHandle(c, place, "shown", shownTarget, components.MotionQuick, animate).Observe(c)
+			grow := components.SpringChannelSpec(c, handleKey(place, "grow"), shownTarget, components.Settle(components.MotionNormal), animate).Observe(c)
+			s.field.landingShown = shown
+			if shown <= 0.001 {
+				return
+			}
+			thin, tall := 4*m.k, h*(0.5+0.5*grow)
+			place.Body(func() {
+				ui.Box(c).Absolute().Pos(at.X+x-thin/2, at.Y+y+(h-tall)/2).Size(ui.Px(thin), ui.Px(tall)).
+					Radius(thin / 2).Bg(semantic.Accent.Foreground).Opacity(shown)
+			})
+		})
 	})
 }
 
-// partOf is how far aside the card id stands, easing, to open the gap a
-// sheet dragged in a list would go into.
-func (s *State) partOf(c *ui.Ctx, h ui.Node, id string, animate bool) float32 {
+// partOfChannel returns an L1 channel for how far aside the card id stands,
+// easing to open the gap a sheet dragged in a list would go into.
+func (s *State) partOfChannel(c *ui.Ctx, h ui.Node, id string, animate bool) ui.Channel {
 	to := s.field.parts[id]
-	if !animate {
-		return to
-	}
-	v := components.FollowSpec(c, handleKey(h, "part-"+id), to, components.Settle(components.MotionNormal), animate)
-	if v != 0 {
+	ch := components.SpringChannelSpec(c, handleKey(h, "part-"+id), to, components.Settle(components.MotionNormal), animate)
+	if to != 0 || ch.Active(c) || abs32(ch.Value()) > 0.01 {
 		s.field.parted = true
+		if to == 0 && ch.Active(c) {
+			ui.OnSettle(c, ch, func() { s.markDirty() })
+		}
 	}
-	return v
+	return ch
 }

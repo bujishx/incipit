@@ -13,23 +13,17 @@ import (
 // click.
 const confirmWindow = 4 * time.Second
 
-// dangerTone drives a control's danger-arming spring and hover fade together,
-// painting its background, border, and focused ring, and returns the arming
-// progress (0..1) and danger foreground color for its contents.
+// dangerTone drives a control's danger-arming spring and hover fade together
+// purely in L1, painting its background, border, and focused ring, and returns
+// the arming channel (0..1) and danger foreground color for its contents.
 func dangerTone(
 	c *ui.Ctx,
 	btn ui.Node,
 	semantic theme.Theme,
 	armed, keyed, animate bool,
 	restGround, restBorder ui.Color,
-) (float32, ui.Color) {
-	var amount float32
-	if armed {
-		amount = 1
-	}
-	if animate {
-		amount = max(0, min(followHandle(c, btn, "armed", amount, motionArm, animate), 1))
-	}
+) (ui.Channel, ui.Color) {
+	amountCh := springHandle(c, btn, "armed", boolFloat(armed), motionArm, animate).Clamp(c, 0, 1)
 	danger := semantic.Status.Danger
 	hoverGround := components.Blend(restGround, semantic.GhostElement.Hover, 1)
 	base := restGround
@@ -41,12 +35,16 @@ func dangerTone(
 		Spring: components.HoverInSpring(animate),
 	}
 	if !keyed {
-		inter.Hover = ui.Visual{}.Bg(components.Blend(hoverGround, danger.Background, amount))
+		if armed {
+			inter.Hover = ui.Visual{}.Bg(danger.Background)
+		} else {
+			inter.Hover = ui.Visual{}.Bg(hoverGround)
+		}
 	}
-	btn = btn.Bg(components.Blend(base, danger.Background, amount)).
-		Border(ui.Border{Width: 1, Color: components.Blend(restBorder, danger.Border, amount)}).
+	btn = btn.Bg(ui.Mix(c, base, danger.Background, amountCh)).
+		Border(ui.Border{Width: 1, Color: ui.Mix(c, restBorder, danger.Border, amountCh)}).
 		Interactive(inter)
-	return amount, danger.Foreground
+	return amountCh, danger.Foreground
 }
 
 // arm readies the confirmation key names for its second click.
@@ -188,32 +186,33 @@ func (s *State) drawConfirmButton(
 				}, ui.ShortcutOpts{AllowInTextInput: true})
 			})
 		}
-		amount, dangerInk := dangerTone(c, button, semantic, armed, false, animate,
+		amountCh, dangerInk := dangerTone(c, button, semantic, armed, false, animate,
 			semantic.GhostElement.Background, ui.Transparent())
 		// Both labels stand in one cell, so the button is as wide as the longer
 		// from the first and keeps its width as it turns: the turn crosses the
 		// labels in place, and nothing beside it moves.
-		ink := components.Blend(semantic.Text.Default, dangerInk, amount)
+		ink := ui.Mix(c, semantic.Text.Default, dangerInk, amountCh)
+		shiftPx := 4 * scale / theme.DefaultUIFontSize
 		button.Body(func() {
 			ui.Grid(c).GridCols(ui.TrackAuto()).Body(func() {
-				for _, face := range [...]struct {
-					text    string
-					opacity float32
-					// The label going leaves before the one coming arrives, each
-					// shifting a little, so the two are never read over each other.
-					shift float32
-				}{
-					{label, 1 - min(1, amount/0.5), -amount},
-					{armedLabel, max(0, amount-0.5) / 0.5, 1 - amount},
-				} {
-					if face.text == "" {
-						continue
+				if label != "" {
+					lbl := components.CenteredLabel(c, label, theme.TextSmall, ink).
+						GridPlacement(1, 1, 1, 1)
+					lbl.Bind().
+						Opacity(amountCh.Remap(c, 0, 0.5, 1, 0).Clamp(c, 0, 1)).
+						TranslateY(ui.Lerp(c, 0, -shiftPx, amountCh))
+					if armed {
+						lbl.PassThrough()
 					}
-					shown := components.CenteredLabel(c, face.text, theme.TextSmall, ink).
-						GridPlacement(1, 1, 1, 1).Opacity(face.opacity).
-						TranslateY(face.shift * 4 * scale / theme.DefaultUIFontSize)
-					if face.opacity < 0.01 {
-						shown.PassThrough()
+				}
+				if armedLabel != "" {
+					lbl := components.CenteredLabel(c, armedLabel, theme.TextSmall, ink).
+						GridPlacement(1, 1, 1, 1)
+					lbl.Bind().
+						Opacity(amountCh.Remap(c, 0.5, 1, 0, 1).Clamp(c, 0, 1)).
+						TranslateY(ui.Lerp(c, shiftPx, 0, amountCh))
+					if !armed {
+						lbl.PassThrough()
 					}
 				}
 			})
@@ -223,17 +222,18 @@ func (s *State) drawConfirmButton(
 
 // lingering keeps what goes standing where it stood while it fades.
 func (s *State) lingering(c *ui.Ctx, key string, shown, animate bool, fn func()) {
+	spec := ui.PresenceSpec{
+		Enter: components.Glide(components.MotionNormal),
+		Exit:  components.Glide(components.MotionNormal),
+		From:  ui.Visual{}.Opacity(0),
+	}
+	if !animate {
+		snap := ui.SpringSpec{Instant: true}
+		spec.Enter, spec.Exit = snap, snap
+	}
 	ui.Key(c, key, func() {
-		box := ui.Row(c).Shrink(0).Align(ui.AlignStart, ui.AlignCenter)
-		target := float32(0)
-		if shown {
-			target = 1
-		}
-		p := followHandle(c, box, "shown", target, components.MotionNormal, animate)
-		p = max(0, min(p, 1))
-		if p < 0.01 {
-			return
-		}
-		box.Opacity(p).Body(fn)
+		ui.Presence(c, shown, spec, func(c *ui.Ctx, _ ui.PresenceState) {
+			ui.Row(c).Shrink(0).Align(ui.AlignStart, ui.AlignCenter).Body(fn)
+		})
 	})
 }

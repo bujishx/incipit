@@ -290,7 +290,7 @@ func (s *State) shortcutKeys(c *ui.Ctx, semantic theme.Theme, shortcut appsettin
 	btnRef := ui.Use[ui.Ref](c)
 	// The keys draw their own ring, the one a key in a sentence draws, for
 	// a focus the keyboard brought; given back after recording, quietly.
-	ring := s.keyRing(c, btnRef, tkey, false, animate)
+	ringCh := s.keyRingChannel(c, btnRef, tkey, false, animate)
 
 	activate := func() {
 		s.startRecording(shortcut.Command, host)
@@ -318,7 +318,7 @@ func (s *State) shortcutKeys(c *ui.Ctx, semantic theme.Theme, shortcut appsettin
 		Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space06.DIPs(scale)).
 		PadXY(theme.Space04.DIPs(scale), 0).
 		Radius(metrics.Radius).
-		Border(ui.Border{Width: 1, Color: semantic.Border.Focused.ScaleAlpha(ring)}).
+		Border(ui.Border{Width: 1, Color: ui.Mix(c, ui.Transparent(), semantic.Border.Focused, ringCh)}).
 		Interactive(ui.Interactive{
 			Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
 			Spring: components.HoverInSpring(animate),

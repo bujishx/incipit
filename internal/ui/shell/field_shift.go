@@ -38,15 +38,27 @@ func (s *State) comeHome(c *ui.Ctx, el ui.Node, animate bool) {
 		return
 	}
 	if !s.field.homing {
-		jumpHandle(c, el, "scroll", s.field.scroll)
+		springHandle(c, el, "scroll", s.field.scroll, components.MotionScene, false)
 		s.field.homing = true
 		c.RequestFrame()
 		return
 	}
-	s.field.scroll = s.along(c, el, "scroll", s.field.scroll, s.field.homeTo)
-	if s.field.scroll == s.field.homeTo {
-		s.field.home, s.field.homing = false, false
+	if s.field.changeT >= 0 {
+		s.field.scroll = s.along(c, el, "scroll", s.field.scroll, s.field.homeTo)
+		if s.field.scroll == s.field.homeTo {
+			s.field.home, s.field.homing = false, false
+		}
+		return
 	}
+	ch := springHandle(c, el, "scroll", s.field.homeTo, components.MotionScene, true)
+	s.field.homingCh = ch
+	s.field.scroll = ch.Value()
+	if !ch.Active(c) && abs32(s.field.scroll-s.field.homeTo) < 0.05 {
+		s.field.scroll = s.field.homeTo
+		s.field.home, s.field.homing = false, false
+		return
+	}
+	ui.OnSettle(c, ch, func() { s.markDirty() })
 }
 
 type shiftAnimKey struct {
@@ -289,15 +301,15 @@ func (s *State) along(c *ui.Ctx, el ui.Node, key string, now, target float32) fl
 			s.field.starts[key] = st
 		}
 		if st.own {
-			return followHandle(c, el, key, target, components.MotionScene, true)
+			return springHandle(c, el, key, target, components.MotionScene, true).Observe(c)
 		}
 		v := st.from + (target-st.from)*rest(t, st.t)
 		if !s.field.shiftActive {
-			jumpHandle(c, el, key, v)
+			springHandle(c, el, key, v, components.MotionScene, false)
 		}
 		return v
 	}
-	return followHandle(c, el, key, target, components.MotionScene, true)
+	return springHandle(c, el, key, target, components.MotionScene, true).Observe(c)
 }
 
 func (s *State) alongRange(key string, fallback float32) (float32, float32) {

@@ -106,6 +106,20 @@ type deskState struct {
 	// across frames (rail.go).
 	rail       railState
 	railColumn string
+	rev        *ui.State[uint64]
+}
+
+func (s *State) deskRevState() *ui.State[uint64] {
+	if s.desk.rev == nil {
+		s.desk.rev = ui.NewState(uint64(0))
+	}
+	return s.desk.rev
+}
+
+func (s *State) markDeskDirty() {
+	if s != nil {
+		s.deskRevState().Touch()
+	}
 }
 
 func (s *State) stripX() float32 {
@@ -133,6 +147,7 @@ func (s *State) moveStrip(to float32, animate bool) {
 // from the field it stands in its corner, what it holds taking no input
 // (leanDesk).
 func (s *State) deskView(c *ui.Ctx, semantic theme.Theme, layout theme.Layout, scene stageScene, rest stageRect, viewCh ui.Channel, settled bool, w, h float32, animate bool) {
+	_ = s.deskRevState().Get(c)
 	k := s.Settings.UIFontSize / theme.DefaultUIFontSize
 	gutter := layout.ContentGutter * k
 	on := s.OnDesk()
@@ -243,11 +258,18 @@ func (s *State) deskEmpty(c *ui.Ctx, semantic theme.Theme, hovered bool, w, h, k
 		visible := max(0, w-rest.X) * inv
 		radius := deskCorner(k, 1-s.view) * inv
 		box := ui.Row(c).Absolute().Pos(0, 0).Size(ui.Px(w), ui.Px(h))
-		hover := hoverAmount(c, box, hovered, animate)
-		line := components.Blend(semantic.Border.Default, semantic.Accent.Foreground, hover)
-		box.Pad(ui.Edge{Right: max(0, w-visible)}).Align(ui.AlignCenter, ui.AlignCenter).
-			Draw(func(p *ui.Canvas, r geom.RectF) { components.DashedOutline(p, r, radius, inv, line) })
+		hoverCh := hoverHandle(c, box, hovered, animate)
+		box.Pad(ui.Edge{Right: max(0, w-visible)}).Align(ui.AlignCenter, ui.AlignCenter)
 		box.Body(func() {
+			ui.Key(c, "desk-empty-outline", func() {
+				ui.Scope(c, func(c *ui.Ctx) {
+					hover := hoverCh.Observe(c)
+					line := components.Blend(semantic.Border.Default, semantic.Accent.Foreground, hover)
+					ui.Box(c).Absolute().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
+						components.DashedOutline(p, r, radius, inv, line)
+					})
+				})
+			})
 			components.Icon(c, components.IconNewSheet.SVG(), 18*k*inv, semantic.Icon.Muted)
 		})
 	})
@@ -276,7 +298,7 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 			WheelOverscroll:  true,
 			OnOffset: func(x, _ float32) {
 				if len(s.desk.spans) >= 2 && x != s.desk.scrub.x {
-					s.markDirty()
+					s.markScrubDirty()
 				}
 			},
 		})
@@ -286,7 +308,7 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 		}
 		if s.desk.viewport != b {
 			s.desk.viewport = b
-			s.markRelayout()
+			s.markDeskDirty()
 		}
 	})
 	viewport := s.desk.viewport
@@ -315,7 +337,7 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 			}
 			s.desk.touching = direct && !lift && dx != 0
 			if !wasArmed || s.desk.touching != wasTouching || lift {
-				s.markDirty()
+				s.markDeskDirty()
 			}
 		},
 	})
@@ -328,19 +350,14 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 		// away takes no room, so as one closes the flow keeps its room a
 		// while, easing back with it, rather than the strip being cut back
 		// under it at once (Settled).
-		natural := float32(0)
-		if n := len(s.desk.spans); n > 0 {
-			natural = s.desk.spans[n-1].End()
-		}
-		flow := ui.Row(c).H(ui.Pct(1)).Align(ui.AlignStart, ui.AlignStretch)
-		extent := components.Settled(c, handleKey(flow, "extent"), natural, components.MotionPanel, animate)
-		flow = flow.MinW(ui.Px(max(float32(viewport.W), extent)))
+		natural := float32(len(columns)) * (shown + columnGap)
+		flow := ui.Row(c).H(ui.Pct(1)).MinW(ui.Px(float32(viewport.W))).Align(ui.AlignStart, ui.AlignStretch)
 		// The columns' places are counted from where the first stands.
 		origin := s.desk.flowOrigin
 		flow.OnLayout(func(b, _ geom.RectF) {
 			if ox := float32(b.X); ox != s.desk.flowOrigin {
 				s.desk.flowOrigin = ox
-				s.markRelayout()
+				s.markDeskDirty()
 			}
 		})
 		s.pan(flow)
@@ -361,6 +378,13 @@ func (s *State) deskStrip(c *ui.Ctx, semantic theme.Theme, interactive, animate 
 					s.room(c, semantic, "room-"+col.key(), i+1, i == len(columns)-1)
 				})
 			}
+			ui.Key(c, "extent-hold", func() {
+				ui.Scope(c, func(c *ui.Ctx) {
+					extent := components.Settled(c, "extent", natural, components.MotionPanel, animate)
+					extra := max(0, extent-natural)
+					ui.Box(c).W(ui.Px(extra)).H(ui.Px(0)).Shrink(0).PassThrough()
+				})
+			})
 			s.keyboardMoved()
 		})
 	})
@@ -465,11 +489,7 @@ func (s *State) columnWidth(c *ui.Ctx, el ui.Node, columns []deskColumn, inner, 
 	n := float32(stagePerWindow(len(columns), inner, page, columnGap))
 	settled = stageColumnWidth(inner, n, columnGap)
 	// Not moving, it still keeps the count, so it goes on from there.
-	if animate {
-		n = components.FollowSpec(c, handleKey(el, "columns-per-window"), n, components.Glide(components.MotionPanel), true)
-	} else {
-		jumpHandle(c, el, "columns-per-window", n)
-	}
+	n = components.SpringChannelSpec(c, handleKey(el, "columns-per-window"), n, components.Glide(components.MotionPanel), animate).Observe(c)
 	return stageColumnWidth(inner, n, columnGap), settled
 }
 
@@ -500,7 +520,7 @@ func (s *State) column(c *ui.Ctx, of deskColumn, w, settled, origin float32, int
 		}
 		if s.desk.colBounds[key] != b {
 			s.desk.colBounds[key] = b
-			s.markRelayout()
+			s.markDeskDirty()
 		}
 	})
 	var shown geom.RectF

@@ -73,7 +73,8 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			targetPillW = openPillW
 			pillAnim = components.Settle(components.MotionPanel)
 		}
-		pillW := max(0, min(w, components.FollowSpec(c, handleAnimKey{view.Key(), "pill-w"}, targetPillW, pillAnim, animate)))
+		pillWCh := components.SpringChannelSpec(c, handleAnimKey{view.Key(), "pill-w"}, targetPillW, pillAnim, animate)
+		pillW := max(0, min(w, pillWCh.Value()))
 		pill := stageSize{W: pillW, H: 40 * k}
 		rl := s.ribbons(c, k, w/2, targetPillW, pill.H, -1)
 		z := m.horizon
@@ -190,8 +191,8 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 		drawn := s.shift(c, view, frames, f, shapes, visTop, visTop+h, animate)
 		switch {
 		case !animate || first || s.field.now.depth == stageSwap:
-			jumpHandle(c, view, "poise-x", poise.X)
-			jumpHandle(c, view, "poise-y", poise.Y)
+			springHandle(c, view, "poise-x", poise.X, components.MotionScene, false)
+			springHandle(c, view, "poise-y", poise.Y, components.MotionScene, false)
 			s.field.poise = poise
 		default:
 			s.field.poise = stagePoint{
@@ -213,9 +214,27 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 		}
 		s.field.viewH = h
 		heldAbove, heldBelow := rl.heldAbove, rl.heldBelow
+		var heldAboveCh, heldBelowCh ui.Channel
+		heldL1 := false
 		if animate && !first {
-			rl.heldAbove = s.along(c, view, "held-above", s.field.heldAbove, rl.heldAbove)
-			rl.heldBelow = s.along(c, view, "held-below", s.field.heldBelow, rl.heldBelow)
+			if s.field.changeT >= 0 {
+				rl.heldAbove = s.along(c, view, "held-above", s.field.heldAbove, rl.heldAbove)
+				rl.heldBelow = s.along(c, view, "held-below", s.field.heldBelow, rl.heldBelow)
+			} else {
+				heldL1 = true
+				heldAboveCh = springHandle(c, view, "held-above", heldAbove, components.MotionScene, true)
+				heldBelowCh = springHandle(c, view, "held-below", heldBelow, components.MotionScene, true)
+				rl.heldAbove, rl.heldBelow = heldAboveCh.Value(), heldBelowCh.Value()
+				if heldAboveCh.Active(c) {
+					ui.OnSettle(c, heldAboveCh, func() { s.markDirty() })
+				}
+				if heldBelowCh.Active(c) {
+					ui.OnSettle(c, heldBelowCh, func() { s.markDirty() })
+				}
+			}
+		} else {
+			heldAboveCh = springHandle(c, view, "held-above", heldAbove, components.MotionScene, false)
+			heldBelowCh = springHandle(c, view, "held-below", heldBelow, components.MotionScene, false)
 		}
 		s.field.heldAbove, s.field.heldBelow = rl.heldAbove, rl.heldBelow
 		footY := h - foot - pill.H - rl.heldBelow
@@ -263,11 +282,13 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 		}
 		s.field.pillY = py
 		for side, put := range away {
-			v := float32(0)
-			if put {
-				v = 1
+			v := boolFloat(put)
+			ch := springHandle(c, view, fmt.Sprint("away-", side), v, components.MotionQuick, animate)
+			s.field.awayCh[side] = ch
+			s.field.away[side] = ch.Value()
+			if ch.Active(c) {
+				ui.OnSettle(c, ch, func() { s.markDirty() })
 			}
-			s.field.away[side] = followHandle(c, view, fmt.Sprint("away-", side), v, components.MotionQuick, animate)
 		}
 		s.field.offered = swapOffered(s.field.swapT)
 		var drawnAbove, drawnBelow float32
@@ -294,61 +315,74 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 		} else if stuckTop > 0 {
 			s.field.stuckFoot = false
 		}
-		s.field.stuck = max(0, min(1, stuckTop/foot), min(1, stuckFoot/foot))
-		s.field.stuck = followHandle(c, view, "stuck", s.field.stuck, components.MotionQuick, animate)
-		atFoot := s.field.stuckFoot
-		var flip float32
-		if !listed {
-			over := s.field.away[0] - s.field.away[1]
-			if away[0] != away[1] {
-				if away[0] {
-					over = 1
-				} else {
-					over = -1
+		stuckTarget := max(0, min(1, stuckTop/foot), min(1, stuckFoot/foot))
+		stuckCh := springHandle(c, view, "stuck", stuckTarget, components.MotionQuick, animate)
+		s.field.stuckCh = stuckCh
+		s.field.stuck = stuckCh.Value()
+		if stuckCh.Active(c) {
+			ui.OnSettle(c, stuckCh, func() { s.markDirty() })
+		}
+		computeBackdrop := func(stuckVal, away0, away1, ribbonFadeRaw float32) (edge, ribbonFade, shown float32, atFoot bool) {
+			atFoot = s.field.stuckFoot
+			var flip float32
+			if !listed {
+				over := away0 - away1
+				if away[0] != away[1] {
+					if away[0] {
+						over = 1
+					} else {
+						over = -1
+					}
+				}
+				if over > 0 {
+					atFoot, flip = true, over
+				} else if over < 0 {
+					atFoot, flip = false, -over
 				}
 			}
-			if over > 0 {
-				atFoot, flip = true, over
-			} else if over < 0 {
-				atFoot, flip = false, -over
+			baseEdge, rawExtra := py+pill.H+rl.heldBelow+10*k, max(0, rl.below-rl.heldBelow)
+			side := 0
+			if atFoot {
+				baseEdge, rawExtra = h-(py-rl.heldAbove)+10*k, max(0, rl.above-rl.heldAbove)
+				side = 1
 			}
+			baseEdge = max(0, baseEdge)
+			if rawExtra > 0 {
+				s.field.backdropSpan = rawExtra
+			}
+			awaySide := away0
+			if side == 1 {
+				awaySide = away1
+			}
+			if rawExtra == 0 {
+				flip = 0
+			}
+			ribbonFade = max(0, min(1, max(ribbonFadeRaw, flip))) * s.field.offered * (1 - awaySide)
+			shown = max(stuckVal, flip*s.field.offered)
+			ribbonSpan := s.field.backdropSpan
+			if ribbonFade <= 0.001 {
+				ribbonFade = 0
+				if rawExtra == 0 {
+					s.field.backdropSpan = 0
+					ribbonSpan = 0
+				}
+			}
+			edge = baseEdge + ribbonSpan*ribbonFade
+			return edge, ribbonFade, shown, atFoot
 		}
-		baseEdge, rawExtra := py+pill.H+rl.heldBelow+10*k, max(0, rl.below-rl.heldBelow)
-		side := 0
-		if atFoot {
-			baseEdge, rawExtra = h-(py-rl.heldAbove)+10*k, max(0, rl.above-rl.heldAbove)
-			side = 1
-		}
-		baseEdge = max(0, baseEdge)
-		if rawExtra > 0 {
-			s.field.backdropSpan = rawExtra
+		rawExtraPreview := max(0, rl.below-rl.heldBelow)
+		if s.field.stuckFoot || (!listed && away[0] && !away[1]) {
+			rawExtraPreview = max(0, rl.above-rl.heldAbove)
 		}
 		ribbonTarget := float32(0)
 		ribbonAnim := components.Glide(components.MotionQuick)
-		if rawExtra > 0 {
+		if rawExtraPreview > 0 {
 			ribbonTarget = 1
 			ribbonAnim = components.Settle(components.MotionScene)
 		}
 		ribbonFadeCh := springHandleSpec(c, view, "backdrop-ribbons", ribbonTarget, ribbonAnim, animate && !first)
-		ribbonFade := ribbonFadeCh.Value()
-		if rawExtra == 0 {
-			flip = 0
-		}
-		ribbonFade = max(0, min(1, max(ribbonFade, flip))) * s.field.offered * (1 - s.field.away[side])
-		shown := max(s.field.stuck, flip*s.field.offered)
-		if shown > 0 && ribbonFadeCh.Active(c) {
-			ui.OnSettle(c, ribbonFadeCh, func() { s.markDirty() })
-		}
-		ribbonSpan := s.field.backdropSpan
-		if ribbonFade <= 0.001 {
-			ribbonFade = 0
-			if rawExtra == 0 {
-				s.field.backdropSpan = 0
-				ribbonSpan = 0
-			}
-		}
-		edge := baseEdge + ribbonSpan*ribbonFade
-		s.field.backdrop = edge
+		edgeInit, _, _, _ := computeBackdrop(s.field.stuck, s.field.away[0], s.field.away[1], ribbonFadeCh.Value())
+		s.field.backdrop = edgeInit
 		view.Body(func() {
 			ui.Key(c, "title-band", func() {
 				ui.Box(c).Absolute().InsetTop(0).InsetLeft(0).InsetRight(0).H(ui.Px(titleLine(c))).DragWindow()
@@ -380,35 +414,59 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			s.bandNames(c, semantic, f, marks, at, m, animate)
 			parting := s.field.parts != nil || s.field.parted
 			s.field.parted = false
-			for _, fr := range drawn {
-				cd, ok := s.field.shown[fr.ID]
-				if !ok {
-					continue
-				}
-				from := at
-				if swapping && !live[fr.ID] {
-					from = s.field.swapFrom
-				}
-				if !s.field.shiftActive {
-					if y := from.Y + fr.Rect.Y; y > h+h/2 || y+fr.Rect.H < -h/2 {
-						if live[fr.ID] {
-							s.unbuilt(cd, fr.Rect)
-						}
+			homingL1 := s.field.homing && !s.field.shiftActive && s.field.changeT < 0
+			emitCards := func() {
+				for _, fr := range drawn {
+					cd, ok := s.field.shown[fr.ID]
+					if !ok {
 						continue
 					}
-				} else if tr, okT := s.field.shiftTracks[fr.ID]; okT {
-					y0, y1 := s.field.shiftOrigin[0].Y+tr.startRect.Y, s.field.shiftOrigin[1].Y+tr.endRect.Y
-					if (y0 > h+h/2 || y0+tr.startRect.H < -h/2) && (y1 > h+h/2 || y1+tr.endRect.H < -h/2) {
-						if live[fr.ID] {
-							s.unbuilt(cd, fr.Rect)
+					from := at
+					if swapping && !live[fr.ID] {
+						from = s.field.swapFrom
+					}
+					if !s.field.shiftActive {
+						y := from.Y + fr.Rect.Y
+						vis := !(y > h+h/2 || y+fr.Rect.H < -h/2)
+						if !vis && homingL1 {
+							yEnd := y - (s.field.homeTo - s.field.scroll)
+							vis = !(yEnd > h+h/2 || yEnd+fr.Rect.H < -h/2)
 						}
-						continue
+						if !vis {
+							if live[fr.ID] {
+								s.unbuilt(cd, fr.Rect)
+							}
+							continue
+						}
+					} else if tr, okT := s.field.shiftTracks[fr.ID]; okT {
+						y0, y1 := s.field.shiftOrigin[0].Y+tr.startRect.Y, s.field.shiftOrigin[1].Y+tr.endRect.Y
+						if (y0 > h+h/2 || y0+tr.startRect.H < -h/2) && (y1 > h+h/2 || y1+tr.endRect.H < -h/2) {
+							if live[fr.ID] {
+								s.unbuilt(cd, fr.Rect)
+							}
+							continue
+						}
+					}
+					if parting {
+						partCh := s.partOfChannel(c, view, fr.ID, animate)
+						ui.Key(c, "part-"+fr.ID, func() {
+							pw := ui.Box(c).Absolute().Pos(0, 0).PassThrough()
+							pw.Bind().TranslateX(partCh)
+							pw.Body(func() {
+								s.cardView(c, semantic, fr, cd, s.field.shownShape[fr.ID], from, live[fr.ID], m, animate)
+							})
+						})
+					} else {
+						s.cardView(c, semantic, fr, cd, s.field.shownShape[fr.ID], from, live[fr.ID], m, animate)
 					}
 				}
-				if parting {
-					from.X += s.partOf(c, view, fr.ID, animate)
-				}
-				s.cardView(c, semantic, fr, cd, s.field.shownShape[fr.ID], from, live[fr.ID], m, animate)
+			}
+			if homingL1 {
+				layer := ui.Box(c).Absolute().Fill().PassThrough()
+				layer.Bind().TranslateY(s.field.homingCh.Mul(c, -1).Add(c, s.field.scroll))
+				layer.Body(emitCards)
+			} else {
+				emitCards()
 			}
 			if s.field.drag != nil {
 				ui.Key(c, "arrange", func() {
@@ -419,8 +477,8 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			}
 			ui.Key(c, "field-edges", func() {
 				ui.Scope(c, func(c *ui.Ctx) {
-					topFade := followHandle(c, view, "top-fade", topFadeTarget, components.MotionQuick, animate)
-					bottomFade := followHandle(c, view, "bottom-fade", bottomFadeTarget, components.MotionQuick, animate)
+					topFade := springHandle(c, view, "top-fade", topFadeTarget, components.MotionQuick, animate).Observe(c)
+					bottomFade := springHandle(c, view, "bottom-fade", bottomFadeTarget, components.MotionQuick, animate).Observe(c)
 					if topFade > 0 || bottomFade > 0 {
 						ground := semantic.Surface.Background
 						ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(w), ui.Px(h)).PassThrough().
@@ -430,11 +488,21 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 					}
 				})
 			})
-			if shown > 0 {
-				ui.Key(c, "pill-backdrop", func() {
-					s.pillBackdrop(c, semantic, w, edge, backdropFade*k, ribbonFade, shown, atFoot, listed)
+			ui.Key(c, "pill-backdrop", func() {
+				ui.Scope(c, func(c *ui.Ctx) {
+					stuckVal := stuckCh.Observe(c)
+					away0 := s.field.awayCh[0].Observe(c)
+					away1 := s.field.awayCh[1].Observe(c)
+					ribbonRaw := ribbonFadeCh.Observe(c)
+					s.field.stuck = stuckVal
+					s.field.away[0], s.field.away[1] = away0, away1
+					edge, ribbonFade, shown, atFoot := computeBackdrop(stuckVal, away0, away1, ribbonRaw)
+					s.field.backdrop = edge
+					if shown > 0 {
+						s.pillBackdrop(c, semantic, w, edge, backdropFade*k, ribbonFade, shown, atFoot, listed)
+					}
 				})
-			}
+			})
 			ui.Key(c, "horizon", func() {
 				wrap := ui.Box(c).Absolute().Fill().PassThrough()
 				if s.field.shiftActive && abs32(s.field.shiftPillY[1]-s.field.shiftPillY[0]) > 0.25 {
@@ -443,9 +511,13 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 						u = s.field.shiftCh.Remap(c, s.field.changeFrom, 1, 0, 1)
 					}
 					wrap.Bind().TranslateY(ui.Lerp(c, s.field.shiftPillY[0]-py, s.field.shiftPillY[1]-py, u))
+				} else if homingL1 && !listed {
+					wrap.Bind().TranslateY(s.field.homingCh.Mul(c, -1).Add(c, s.field.scroll+free).Clamp(c, top+rl.heldAbove, footY).Add(c, -py))
+				} else if heldL1 && listed && heldBelowCh.Active(c) {
+					wrap.Bind().TranslateY(heldBelowCh.Mul(c, -1).Add(c, rl.heldBelow))
 				}
 				wrap.Body(func() {
-					s.horizonView(c, semantic, stageRect{X: w/2 - pill.W/2, Y: py, W: pill.W, H: pill.H}, targetPillW, rl, w, k, animate)
+					s.horizonView(c, semantic, stageRect{X: w/2 - pill.W/2, Y: py, W: pill.W, H: pill.H}, pillWCh, targetPillW, rl, w, k, animate)
 				})
 			})
 		})

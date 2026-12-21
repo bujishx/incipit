@@ -70,7 +70,7 @@ func newShellTester(t testing.TB, build func(*ui.Ctx), w, h int) *shellTester {
 		if st.tv != nil {
 			for _, w := range st.tv.DevWarnings() {
 				switch w.Kind {
-				case "duplicate_key", "duplicate_use_key", "duplicate_motion_key", "duplicate_presence_key", "duplicate_ref", "hook_type_mismatch", "anchor_missing":
+				case "duplicate_key", "duplicate_use_key", "duplicate_motion_key", "duplicate_presence_key", "duplicate_ref", "hook_type_mismatch", "anchor_missing", "l2_anim_heavy_scope":
 					t.Errorf("unexpected dev diagnostic %s: %s", w.Kind, w.Message)
 				}
 			}

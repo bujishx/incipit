@@ -136,40 +136,19 @@ func springHandleFrom(c *ui.Ctx, h ui.Node, name string, initial, target float32
 	return components.SpringChannelFrom(c, handleAnimKey{node: h.Key(), name: name}, initial, target, d, animate)
 }
 
-func followHandle(c *ui.Ctx, h ui.Node, name string, target float32, d time.Duration, animate bool) float32 {
-	if c == nil {
-		return target
-	}
-	return components.Follow(c, handleAnimKey{node: h.Key(), name: name}, target, d, animate)
-}
-
-func followHandleFrom(c *ui.Ctx, h ui.Node, name string, initial, target float32, d time.Duration, animate bool) float32 {
-	if c == nil {
-		return target
-	}
-	return components.FollowFrom(c, handleAnimKey{node: h.Key(), name: name}, initial, target, d, animate)
-}
-
-func jumpHandle(c *ui.Ctx, h ui.Node, name string, value float32) {
-	if c == nil {
-		return
-	}
-	components.Jump(c, handleAnimKey{node: h.Key(), name: name}, value)
-}
-
-func hoverAmount(c *ui.Ctx, h ui.Node, hovered, animate bool) float32 {
+func hoverHandle(c *ui.Ctx, h ui.Node, hovered, animate bool) ui.Channel {
 	target := float32(0)
 	if hovered {
 		target = 1
 	}
 	if !animate || c == nil {
-		return target
+		return ui.ConstChannel(target)
 	}
 	d := components.HoverOut
 	if hovered {
 		d = components.HoverIn
 	}
-	return followHandle(c, h, "hover", target, d, true)
+	return springHandle(c, h, "hover", target, d, true)
 }
 
 func themedScrollbar(semantic theme.Theme) pane.ScrollbarStyle {

@@ -32,12 +32,27 @@ const (
 // was, and how many times it has moved, the last
 // of which its stay counts from.
 type scrubState struct {
-	x        float32
-	movedAt  time.Time
-	hovered  bool
-	dragging bool
+	x         float32
+	movedAt   time.Time
+	hovered   bool
+	dragging  bool
 	// drawn is whether the scrubber was drawn in the last frame.
-	drawn bool
+	drawn     bool
+	parentGen uint64
+	rev       *ui.State[uint64]
+}
+
+func (s *State) scrubRevState() *ui.State[uint64] {
+	if s.desk.scrub.rev == nil {
+		s.desk.scrub.rev = ui.NewState(uint64(0))
+	}
+	return s.desk.scrub.rev
+}
+
+func (s *State) markScrubDirty() {
+	if s != nil {
+		s.scrubRevState().Touch()
+	}
 }
 
 // deskFoot draws the strip's overview over the desk's foot, gutter in
@@ -80,149 +95,176 @@ func (s *State) deskFoot(c *ui.Ctx, semantic theme.Theme, gutter float32, animat
 		s.desk.scrub.drawn = false
 		return
 	}
-	bar := ui.Col(c).Absolute().InsetLeft(gutter).InsetBottom(gutter).
-		Clip(ui.ClipRounded).
-		Bg(semantic.Surface.Elevated).Border(ui.Border{Width: components.Rim, Color: semantic.Border.Default}).
-		Access(ui.Access{Role: input.RoleGroup, Label: locales.DeskOverview()})
-	// grown is how far open the switcher is, 0 to 1, the guard, the
-	// corners and the body following it.
-	grown := boolFloat(open)
-	if animate {
-		if !s.desk.scrub.drawn {
-			// Not drawn until the switcher opens, as with a sheet alone on
-			// the desk: it grows from closed all the same.
-			grown = followHandleFrom(c, bar, "grown", 0, grown, switchMotion, true)
-		} else {
-			grown = followHandle(c, bar, "grown", grown, switchMotion, true)
-		}
-	}
-	s.desk.scrub.drawn = true
-	sw.grown = grown
-	bar = bar.Radius(lerp(6*k, theme.DefaultControls.Scaled(scale).DockRadius, grown))
-	if grown > 0.001 {
-		guard := ui.Box(c).Absolute().Fill().ZOrder(1).
-			Bg(semantic.Surface.Background.ScaleAlpha(guardDim * grown))
-		if !open {
-			guard.PassThrough().Disabled(true)
-		} else {
-			guard.Access(ui.Access{Role: input.RoleButton, Label: locales.CloseSwitcher(), Actions: input.ActionPress}).
-				Input(ui.Input{OnPointerDown: func(*ui.InputEvent) { s.closeSwitcher() }})
-		}
-	}
-	// The stay counts from the strip's last move for scrubLinger.
-	moving := false
-	if !s.desk.scrub.movedAt.IsZero() {
-		if rem := scrubLinger - s.frameNow(c).Sub(s.desk.scrub.movedAt); rem > 0 {
-			moving = true
-			c.WakeAfter(rem)
-		}
-	}
-	width := switchWidth * k
-	// The body's room: the desk's height less the field, the gaps and the
-	// foot, so it never overflows the panel.
-	metrics := theme.DefaultControls.Scaled(scale)
-	gap := theme.Space08.DIPs(scale)
-	// The foot stands further in as the switcher opens, clear of its edge.
-	foot := lerp(pad, theme.Space12.DIPs(scale), grown)
-	inner := theme.Space12.DIPs(scale)
-	most := max(3*metrics.Height*1.5, float32(s.desk.viewport.H)-2*gutter-pad-inner-scrubHeight*k-
-		metrics.Height-theme.Space04.DIPs(scale)-3*gap-1-2*components.Rim)
-	// Its size, grown from the scrubber's to the switcher's and back: set
-	// here, not laid out, so it grows from the corner it stands in, the
-	// overview staying put at its foot. Its height is set as it opens, from
-	// what it lists then, and stays while words are written: what they
-	// find scrolls in it.
-	closedW, closedH := components.Around(max(track, scrubHeight*k*2), pad), components.Around(scrubHeight*k, pad)
-	if (open || grown > 0.001) && sw.height == 0 {
-		sw.list = s.switchListHeight(most)
-		sw.height = 2*components.Rim + pad + s.switchBodyHeight(sw.list) + gap + scrubHeight*k + inner
-	}
-	openH := sw.height
-	if animate {
-		closedW = followHandle(c, bar, "closed-w", closedW, components.MotionNormal, true)
-	}
-	bar = bar.Size(ui.Px(lerp(closedW, width, grown)), ui.Px(lerp(closedH, openH, grown)))
-	if open {
-		s.desk.scrub.dragging = false
-		bar = bar.Access(ui.Access{Role: input.RoleGroup, Label: locales.GoToSheet()}).
-			OnHover(s.hoverSetter(&s.desk.scrub.hovered))
-	} else {
-		bar = bar.OnPan(ui.PanOpts{
-			Slop:       4,
-			Cursor:     input.CursorPointer,
-			DragCursor: input.CursorGrabbing,
-			OnHover:    s.hoverSetter(&s.desk.scrub.hovered),
-			OnClick: func(ev *ui.InputEvent) {
-				if f > 0 {
-					s.scrubTo((ev.LocalX - components.Rim - pad) / f)
-				}
-			},
-			OnPan: func(ev *ui.PanEvent) {
-				switch ev.Phase {
-				case ui.PanStart:
-					s.desk.scrub.dragging = true
-					if ev.StepX != 0 && f > 0 {
-						s.stripAt(s.stripX() + ev.StepX/f)
-					}
-				case ui.PanMove:
-					if ev.StepX != 0 && f > 0 {
-						s.stripAt(s.stripX() + ev.StepX/f)
-					}
-				case ui.PanEnd, ui.PanCancel:
-					s.desk.scrub.dragging = false
-					if f > 0 {
-						s.settleStrip(s.stripX())
-					}
-				}
-			},
-		})
-	}
-	target := float32(0)
-	if open || moving || s.desk.scrub.hovered || s.desk.scrub.dragging {
-		target = 1
-	}
-	shown := followHandle(c, bar, "scrub-shown", target, components.MotionNormal, animate)
-	bar = bar.Opacity(max(shown, grown)).ZOrder(2)
-	if shown > 0.001 && grown < 0.001 {
-		depth := closedH + 2*gutter
-		ui.Box(c).Absolute().InsetLeft(0).InsetRight(0).InsetBottom(0).H(ui.Px(depth)).
-			PassThrough().Opacity(shown).
-			BgBrush(ui.LinearGradient(180,
-				ui.ColorStop(0, semantic.Surface.Background.WithAlpha(0)),
-				ui.ColorStop(1, semantic.Surface.Background),
-			))
-	}
-	// The body comes in once the scrubber has grown most of the way, and
-	// goes first on the way back.
-	seen := components.Smoothstep((grown - 0.35) / 0.65)
-	bar.Body(func() {
-		// Both stand from the foot, so the scrubber's edge, growing,
-		// uncovers the body from the top.
-		if open || grown > 0.001 {
-			s.switcherView(c, semantic, components.Within(width, pad), sw.list, animate).Opacity(seen).
-				Absolute().InsetLeft(components.Rim + pad).InsetBottom(components.Rim + foot + scrubHeight*k + gap)
-		}
-		// The foot: the overview, a cell for each column, the window's
-		// span over them, and, open, the column the keys are on lit; the
-		// switcher's keys beside it.
-		ui.Box(c).Absolute().InsetLeft(components.Rim + foot).InsetBottom(components.Rim + foot).W(ui.Px(components.Within(width, foot))).H(ui.Px(scrubHeight * k)).Body(func() {
-			if len(spans) >= 2 {
-				ui.Key(c, "scrub-track", func() {
-					s.scrubTrack(c, semantic, track, total, view, f, k)
-				})
+	s.desk.scrub.parentGen++
+	gen := s.desk.scrub.parentGen
+	ui.Key(c, "desk-foot-scope", func() {
+		ui.Scope(c, func(c *ui.Ctx) {
+			_ = s.scrubRevState().Get(c)
+			if stripX := s.stripX(); stripX != s.desk.scrub.x {
+				s.desk.scrub.x = stripX
+				s.desk.scrub.movedAt = s.frameNow(c)
 			}
+			bar := ui.Col(c).Absolute().InsetLeft(gutter).InsetBottom(gutter).
+				Clip(ui.ClipRounded).
+				Bg(semantic.Surface.Elevated).Border(ui.Border{Width: components.Rim, Color: semantic.Border.Default}).
+				Access(ui.Access{Role: input.RoleGroup, Label: locales.DeskOverview()})
+			// grown is how far open the switcher is, 0 to 1, the guard, the
+			// corners and the body following it.
+			grownTarget := boolFloat(open)
+			var grownCh ui.Channel
+			if !s.desk.scrub.drawn && animate {
+				// Not drawn until the switcher opens, as with a sheet alone on
+				// the desk: it grows from closed all the same.
+				grownCh = springHandleFrom(c, bar, "grown", 0, grownTarget, switchMotion, true)
+			} else {
+				grownCh = springHandle(c, bar, "grown", grownTarget, switchMotion, animate)
+			}
+			grown := grownCh.Observe(c)
+			if !open && grownCh.Active(c) {
+				ui.OnSettle(c, grownCh, func() { s.markDirty() })
+			}
+			s.desk.scrub.drawn = true
+			sw.grown = grown
+			bar = bar.Radius(lerp(6*k, theme.DefaultControls.Scaled(scale).DockRadius, grown))
 			if grown > 0.001 {
-				ui.Key(c, "switch-hints", func() {
-					hints := s.switchHints(c, semantic)
-					hints = hints.Absolute().InsetTop((scrubHeight*k - components.KeycapStyle(semantic, scale, true).Height) / 2).
-						Opacity(seen).PassThrough()
-					if track > 0 {
-						hints.InsetLeft(track + theme.Space12.DIPs(scale))
-					} else {
-						hints.InsetLeft(theme.Space04.DIPs(scale))
-					}
+				guard := ui.Box(c).Absolute().Fill().ZOrder(1).
+					Bg(semantic.Surface.Background.ScaleAlpha(guardDim * grown))
+				if !open {
+					guard.PassThrough().Disabled(true)
+				} else {
+					guard.Access(ui.Access{Role: input.RoleButton, Label: locales.CloseSwitcher(), Actions: input.ActionPress}).
+						Input(ui.Input{OnPointerDown: func(*ui.InputEvent) { s.closeSwitcher() }})
+				}
+			}
+			// The stay counts from the strip's last move for scrubLinger.
+			moving := false
+			if !s.desk.scrub.movedAt.IsZero() {
+				if rem := scrubLinger - s.frameNow(c).Sub(s.desk.scrub.movedAt); rem > 0 {
+					moving = true
+					c.WakeAfter(rem)
+				}
+			}
+			width := switchWidth * k
+			// The body's room: the desk's height less the field, the gaps and the
+			// foot, so it never overflows the panel.
+			metrics := theme.DefaultControls.Scaled(scale)
+			gap := theme.Space08.DIPs(scale)
+			// The foot stands further in as the switcher opens, clear of its edge.
+			foot := lerp(pad, theme.Space12.DIPs(scale), grown)
+			inner := theme.Space12.DIPs(scale)
+			most := max(3*metrics.Height*1.5, float32(s.desk.viewport.H)-2*gutter-pad-inner-scrubHeight*k-
+				metrics.Height-theme.Space04.DIPs(scale)-3*gap-1-2*components.Rim)
+			// Its size, grown from the scrubber's to the switcher's and back: set
+			// here, not laid out, so it grows from the corner it stands in, the
+			// overview staying put at its foot. Its height is set as it opens, from
+			// what it lists then, and stays while words are written: what they
+			// find scrolls in it.
+			closedW, closedH := components.Around(max(track, scrubHeight*k*2), pad), components.Around(scrubHeight*k, pad)
+			if (open || grown > 0.001) && sw.height == 0 {
+				sw.list = s.switchListHeight(most)
+				sw.height = 2*components.Rim + pad + s.switchBodyHeight(sw.list) + gap + scrubHeight*k + inner
+			}
+			openH := sw.height
+			if animate {
+				closedW = springHandle(c, bar, "closed-w", closedW, components.MotionNormal, true).Observe(c)
+			}
+			bar = bar.Size(ui.Px(lerp(closedW, width, grown)), ui.Px(lerp(closedH, openH, grown)))
+			if open {
+				s.desk.scrub.dragging = false
+				bar = bar.Access(ui.Access{Role: input.RoleGroup, Label: locales.GoToSheet()}).
+					OnHover(s.hoverSetter(&s.desk.scrub.hovered))
+			} else {
+				bar = bar.OnPan(ui.PanOpts{
+					Slop:       4,
+					Cursor:     input.CursorPointer,
+					DragCursor: input.CursorGrabbing,
+					OnHover:    s.hoverSetter(&s.desk.scrub.hovered),
+					OnClick: func(ev *ui.InputEvent) {
+						if f > 0 {
+							s.scrubTo((ev.LocalX - components.Rim - pad) / f)
+						}
+					},
+					OnPan: func(ev *ui.PanEvent) {
+						switch ev.Phase {
+						case ui.PanStart:
+							s.desk.scrub.dragging = true
+							if ev.StepX != 0 && f > 0 {
+								s.stripAt(s.stripX() + ev.StepX/f)
+							}
+						case ui.PanMove:
+							if ev.StepX != 0 && f > 0 {
+								s.stripAt(s.stripX() + ev.StepX/f)
+							}
+						case ui.PanEnd, ui.PanCancel:
+							s.desk.scrub.dragging = false
+							if f > 0 {
+								s.settleStrip(s.stripX())
+							}
+						}
+					},
 				})
 			}
+			target := float32(0)
+			if open || moving || s.desk.scrub.hovered || s.desk.scrub.dragging {
+				target = 1
+			}
+			shownCh := springHandle(c, bar, "scrub-shown", target, components.MotionNormal, animate)
+			bar = bar.ZOrder(2)
+			if grown > 0.001 {
+				bar.Opacity(max(shownCh.Value(), grown))
+			} else {
+				bar.Bind().Opacity(shownCh)
+			}
+			if (target > 0 || shownCh.Active(c) || shownCh.Value() > 0.001) && grown < 0.001 {
+				depth := closedH + 2*gutter
+				fade := ui.Box(c).Absolute().InsetLeft(0).InsetRight(0).InsetBottom(0).H(ui.Px(depth)).
+					PassThrough().
+					BgBrush(ui.LinearGradient(180,
+						ui.ColorStop(0, semantic.Surface.Background.WithAlpha(0)),
+						ui.ColorStop(1, semantic.Surface.Background),
+					))
+				fade.Bind().Opacity(shownCh)
+				if target == 0 && shownCh.Active(c) {
+					ui.OnSettle(c, shownCh, func() { s.markDirty() })
+				}
+			}
+			// The body comes in once the scrubber has grown most of the way, and
+			// goes first on the way back.
+			seen := components.Smoothstep((grown - 0.35) / 0.65)
+			bar.Body(func() {
+				// Both stand from the foot, so the scrubber's edge, growing,
+				// uncovers the body from the top.
+				if open || grown > 0.001 {
+					swWrap := ui.Box(c).Absolute().InsetLeft(components.Rim + pad).InsetBottom(components.Rim + foot + scrubHeight*k + gap).Opacity(seen)
+					swWrap.Body(func() {
+						ui.Memo(c, gen, func(c *ui.Ctx, _ uint64) {
+							s.switcherView(c, semantic, components.Within(width, pad), sw.list, animate)
+						})
+					})
+				}
+				// The foot: the overview, a cell for each column, the window's
+				// span over them, and, open, the column the keys are on lit; the
+				// switcher's keys beside it.
+				ui.Box(c).Absolute().InsetLeft(components.Rim + foot).InsetBottom(components.Rim + foot).W(ui.Px(components.Within(width, foot))).H(ui.Px(scrubHeight * k)).Body(func() {
+					if len(spans) >= 2 {
+						ui.Key(c, "scrub-track", func() {
+							s.scrubTrack(c, semantic, track, total, view, f, k)
+						})
+					}
+					if grown > 0.001 {
+						ui.Key(c, "switch-hints", func() {
+							hints := s.switchHints(c, semantic)
+							hints = hints.Absolute().InsetTop((scrubHeight*k - components.KeycapStyle(semantic, scale, true).Height) / 2).
+								Opacity(seen).PassThrough()
+							if track > 0 {
+								hints.InsetLeft(track + theme.Space12.DIPs(scale))
+							} else {
+								hints.InsetLeft(theme.Space04.DIPs(scale))
+							}
+						})
+					}
+				})
+			})
 		})
 	})
 }

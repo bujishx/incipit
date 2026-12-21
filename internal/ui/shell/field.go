@@ -40,6 +40,7 @@ type fieldState struct {
 	// are on.
 	acting      bool
 	actingShown float32
+	actingCh    ui.Channel
 	actionAt    int
 	// notice is what was just done, to be undone (notice.go); told is how
 	// far it is shown, and lastNotice its words as they fade.
@@ -54,6 +55,7 @@ type fieldState struct {
 	// back, to be done again (notice.go).
 	undos, redos []undoEntry
 	told         float32
+	toldCh       ui.Channel
 	lastNotice   string
 	// completion is what may stand at the caret, caret bytes into the
 	// words completedFor, offered unless the words are what it was put
@@ -115,6 +117,7 @@ type fieldState struct {
 	// to (fieldView).
 	poise, poiseTo stagePoint
 	home, homing   bool
+	homingCh       ui.Channel
 	// homeTo is where the field goes as it comes home: its horizon, 0,
 	// or where something arriving stands in view (order.go).
 	homeTo float32
@@ -128,7 +131,8 @@ type fieldState struct {
 	// by ribbonSide's sides, as its horizon goes past where that side's
 	// fits: stuck at the window's top, what stands over the pill has no
 	// room, and what stands under it stays.
-	away [2]float32
+	away   [2]float32
+	awayCh [2]ui.Channel
 	// measured is how tall each card of the settings laid itself out, by
 	// its section, and measures counts the changes.
 	measured map[string]float32
@@ -143,6 +147,7 @@ type fieldState struct {
 	// which edge it stood at while fading out, and backdrop / backdropSpan
 	// record its active height and held ribbon scrim extent.
 	stuck        float32
+	stuckCh      ui.Channel
 	stuckFoot    bool
 	backdrop     float32
 	backdropSpan float32

@@ -23,10 +23,13 @@ const horizonSide = 140
 // around it as rl lays them out, Incipit's name before it, and the
 // field's live statistics after it, in the room the pill leaves them once
 // it is restW wide, as it is going to be.
-func (s *State) horizonView(c *ui.Ctx, semantic theme.Theme, r stageRect, restW float32, rl ribbonLayout, w, k float32, animate bool) {
+func (s *State) horizonView(c *ui.Ctx, semantic theme.Theme, r stageRect, pillWCh ui.Channel, restW float32, rl ribbonLayout, w, k float32, animate bool) {
 	gap := 12 * k
+	actingCh := components.SpringChannel(c, "horizon-acting", boolFloat(s.field.acting), components.MotionQuick, animate)
+	s.field.actingCh = actingCh
+	s.field.actingShown = actingCh.Value()
 	// Pressed, Incipit's name goes home, as the field lane's Home does.
-	mark := ui.Row(c).Absolute().InsetTop(0).InsetRight(w - r.X + gap).H(ui.Px(r.H)).
+	mark := ui.Row(c).Absolute().InsetTop(0).InsetRight(w/2 + gap).H(ui.Px(r.H)).
 		TranslateY(r.Y).
 		Align(ui.AlignStart, ui.AlignCenter).PreserveFocus().Cursor(input.CursorPointer).
 		Access(ui.Access{
@@ -35,21 +38,30 @@ func (s *State) horizonView(c *ui.Ctx, semantic theme.Theme, r stageRect, restW 
 			Actions: input.ActionPress,
 		}).
 		OnClick(func(*ui.InputEvent) { s.goHome() })
+	mark.Bind().TranslateX(pillWCh.Mul(c, -0.5))
 	components.Hint(c, semantic, mark, locales.Home(), s.binding(VerbHome), components.HintAbove)
 	mark.Body(func() {
 		components.Wordmark(c, "name", semantic, 22*k)
 	})
 	acts := s.fieldActions()
-	s.noticeView(c, semantic, r, w, gap, k, animate)
-	s.horizonStats(c, semantic, r, (w-restW)/2-2*gap, gap, animate)
+	s.noticeView(c, semantic, r, pillWCh, restW, w, gap, k, animate)
+	s.horizonStats(c, semantic, r, pillWCh, (w-restW)/2-2*gap, w, gap, animate)
 	// Carry the pill's vertical offset on an unclipped parent so each
 	// ribbon's Scale transition never scales the horizon translation.
 	ui.Box(c).Absolute().Pos(0, 0).TranslateY(r.Y).Body(func() {
 		s.drawRibbons(c, semantic, rl.places, k, animate)
 	})
-	s.pillView(c, semantic, r, acts, k, animate)
+	s.pillView(c, semantic, r, pillWCh, w, acts, k, animate)
 	ui.Key(c, "actions-view", func() {
-		s.actionsView(c, semantic, acts, r, w, gap, k, animate)
+		ui.Scope(c, func(c *ui.Ctx) {
+			ar := r
+			if s.field.acting || (s.actionsStand() && len(acts) > 0) {
+				pw := max(0, min(w, pillWCh.Observe(c)))
+				ar.W = pw
+				ar.X = w/2 - pw/2
+			}
+			s.actionsView(c, semantic, acts, ar, w, gap, k, animate)
+		})
 	})
 }
 
@@ -58,7 +70,7 @@ type fieldStatsState struct {
 	lastWords    int
 }
 
-func (s *State) horizonStats(c *ui.Ctx, semantic theme.Theme, r stageRect, room, gap float32, animate bool) {
+func (s *State) horizonStats(c *ui.Ctx, semantic theme.Theme, r stageRect, pillWCh ui.Channel, room, w, gap float32, animate bool) {
 	if s.Library == nil || room <= 0 {
 		return
 	}
@@ -93,52 +105,68 @@ func (s *State) horizonStats(c *ui.Ctx, semantic theme.Theme, r stageRect, room,
 		needed += 4*spaceW + sepW + measure(locales.ClearWord(), "")
 	}
 	lift := components.UIOpticalLift(c, s.Settings.UIFontSize)
-	row := ui.Row(c).Absolute().
-		InsetLeft(r.X + r.W + gap).H(ui.Px(r.H)).
-		Pad(ui.Edge{Bottom: 2 * lift}).
-		Align(ui.AlignStart, ui.AlignCenter).
+	wrap := ui.Box(c).Absolute().
+		InsetLeft(w/2 + gap).H(ui.Px(r.H)).
 		TranslateY(r.Y)
 	if !s.queryWritten() {
-		row.PassThrough()
+		wrap.PassThrough()
 	}
-	acting := followHandle(c, row, "acting", boolFloat(s.field.acting), components.MotionQuick, animate)
-	standing := followHandle(c, row, "standing", boolFloat(s.actionsStand()), components.MotionQuick, animate)
-	s.field.actingShown = acting
-	away := max(acting, s.field.told, standing)
-	row.Opacity(1 - away)
-	row.Body(func() {
-		s.field.stats.count.View(c, "stat-count", st.count, size, lineH, ink, animate)
-		ui.Box(c).W(ui.Px(spaceW)).Shrink(0)
-		components.AnimatedText(c, "stat-unit", unit, size, lineH, ink, animate)
-
-		targetShown := float32(0)
-		if st.mode == statLibrary && needed <= room {
-			targetShown = 1
+	standingCh := components.SpringChannel(c, "horizon-standing", boolFloat(s.actionsStand()), components.MotionQuick, animate)
+	wrap.Bind().TranslateX(pillWCh.Mul(c, 0.5)).Opacity(ui.Lerp(c, 1, 0, s.field.actingCh))
+	away := s.field.acting || s.actionsStand() || s.field.notice != nil || len(s.field.picked) > 0
+	wrap.Body(func() {
+		mid := ui.Box(c).H(ui.Px(r.H))
+		if !s.queryWritten() {
+			mid.PassThrough()
 		}
-		sec := ui.Row(c).H(ui.Px(lineH)).Shrink(0).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect)
-		shown := followHandle(c, sec, "shown", targetShown, components.MotionPanel, animate)
-		shown = max(0, min(1, shown))
-		sec.Opacity(shown)
-		var wordsW, wordUnitW float32
-		if shown > 0.001 {
-			sec.Body(func() {
-				ui.Text(c, "·", text.Style{
-					Family:     theme.UIFontFamily,
-					Size:       size,
-					LineHeight: lineH / max(size, 1),
-				}).Fg(ink).NoWrap().Shrink(0).PadXY(2*spaceW, 0)
-				wordsW = s.field.stats.words.View(c, "stat-words", wordCount, size, lineH, ink, animate)
-				ui.Box(c).W(ui.Px(spaceW)).Shrink(0)
-				wordUnitW = components.AnimatedText(c, "stat-word-unit", wordUnit, size, lineH, ink, animate)
-			})
-			if shown < 0.999 {
-				naturalW := 4*spaceW + sepW + wordsW + spaceW + wordUnitW
-				sec.W(ui.Px(naturalW * shown))
+		mid.Bind().Opacity(ui.Lerp(c, 1, 0, standingCh))
+		mid.Body(func() {
+			row := ui.Row(c).H(ui.Px(r.H)).
+				Pad(ui.Edge{Bottom: 2 * lift}).
+				Align(ui.AlignStart, ui.AlignCenter)
+			if !s.queryWritten() {
+				row.PassThrough()
 			}
-		} else {
-			sec.W(ui.Px(0))
-		}
-		s.statsClear(c, semantic, size, lineH, ink, spaceW, sepW, away, animate)
+			row.Bind().Opacity(ui.Lerp(c, 1, 0, s.field.toldCh))
+			row.Body(func() {
+				s.field.stats.count.View(c, "stat-count", st.count, size, lineH, ink, animate)
+				ui.Box(c).W(ui.Px(spaceW)).Shrink(0)
+				components.AnimatedText(c, "stat-unit", unit, size, lineH, ink, animate)
+
+				targetShown := float32(0)
+				if st.mode == statLibrary && needed <= room {
+					targetShown = 1
+				}
+				ui.Key(c, "stats-words-scope", func() {
+					ui.Scope(c, func(c *ui.Ctx) {
+						shownCh := components.SpringChannel(c, "shown", targetShown, components.MotionPanel, animate)
+						shown := max(0, min(1, shownCh.Observe(c)))
+						sec := ui.Row(c).H(ui.Px(lineH)).Shrink(0).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect)
+						sec.Bind().Opacity(shownCh.Clamp(c, 0, 1))
+						var wordsW, wordUnitW float32
+						if shown > 0.001 {
+							sec.Body(func() {
+								ui.Text(c, "·", text.Style{
+									Family:     theme.UIFontFamily,
+									Size:       size,
+									LineHeight: lineH / max(size, 1),
+								}).Fg(ink).NoWrap().Shrink(0).PadXY(2*spaceW, 0)
+								wordsW = s.field.stats.words.View(c, "stat-words", wordCount, size, lineH, ink, animate)
+								ui.Box(c).W(ui.Px(spaceW)).Shrink(0)
+								wordUnitW = components.AnimatedText(c, "stat-word-unit", wordUnit, size, lineH, ink, animate)
+							})
+							if shown < 0.999 {
+								naturalW := 4*spaceW + sepW + wordsW + spaceW + wordUnitW
+								sec.W(ui.Px(naturalW * shown))
+							}
+						} else {
+							sec.W(ui.Px(0))
+						}
+					})
+				})
+				s.statsClear(c, semantic, size, lineH, ink, spaceW, sepW, away, animate)
+			})
+		})
 	})
 }
 
@@ -153,8 +181,12 @@ type pillInputSlot struct {
 	inputRef ui.Ref
 }
 
-func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fieldAction, k float32, animate bool) {
+func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, pillWCh ui.Channel, w float32, acts []fieldAction, k float32, animate bool) {
 	ui.Key(c, "pill-view", func() {
+	ui.Scope(c, func(c *ui.Ctx) {
+	pillW := max(0, min(w, pillWCh.Observe(c)))
+	r.W = pillW
+	r.X = w/2 - pillW/2
 	slot := ui.Use[pillInputSlot](c, func(p *pillInputSlot) {
 		p.buf = edit.NewTextBuffer(s.field.words)
 		p.val.Set(s.field.words)
@@ -311,9 +343,10 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 		}
 		needFrame = true
 	}
-		if needFrame {
-			c.RequestFrame()
-		}
+	if needFrame {
+		s.markDirty()
+		c.RequestFrame()
+	}
 	pill.Input(ui.Input{
 		OnPointerDown: func(*ui.InputEvent) {
 			if !s.field.home {
@@ -326,17 +359,9 @@ func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, acts []fi
 			}
 		},
 	})
-	pill.Border(ui.Border{Width: pillBorder, Color: semantic.Border.Variant})
 	activeCh := springHandle(c, pill, "focus", boolFloat(focused), components.MotionQuick, animate)
-	if focused || activeCh.Active(c) || activeCh.Value() > 0.001 {
-		rim := ui.Box(c).Absolute().Pos(r.X, 0).Size(ui.Px(r.W), ui.Px(r.H)).
-			TranslateY(r.Y).Radius(r.H / 2).PassThrough().
-			Border(ui.Border{Width: pillBorder, Color: semantic.Border.Focused})
-		rim.Bind().BorderOpacity(activeCh)
-		if !focused && activeCh.Active(c) {
-			ui.OnSettle(c, activeCh, func() { s.markDirty() })
-		}
-	}
+	pill.Border(ui.Border{Width: pillBorder, Color: ui.Mix(c, semantic.Border.Variant, semantic.Border.Focused, activeCh)})
+	})
 	})
 }
 

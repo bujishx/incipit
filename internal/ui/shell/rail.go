@@ -6,6 +6,7 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
+	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/gfx/text"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
@@ -117,7 +118,7 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 	if spec.offset != 0 {
 		strip.TranslateX(spec.offset)
 	}
-	near := followHandle(c, strip, "near", boolFloat(spec.state.over), components.MotionQuick, animate)
+	nearCh := springHandle(c, strip, "near", boolFloat(spec.state.over), components.MotionQuick, animate)
 	_, sy := spec.state.scroll.Offset()
 	py := spec.state.localY
 	along := py + sy
@@ -133,16 +134,8 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 				for i := range spec.count {
 					idx := i
 					at := step * float32(i)
-					wave := near * max(0, 1-abs32(along-(at+step/2))/(railReach*k))
-					if i == under {
-						wave = near
-					}
-					baseW := float32(railTick)
-					if spec.tickWidth != nil {
-						baseW = spec.tickWidth(i)
-					}
 					ui.Key(c, i, func() {
-						btn := ui.Row(c).Absolute().InsetLeft(0).InsetRight(0).InsetTop(at).H(ui.Px(step)).
+						ui.Row(c).Absolute().InsetLeft(0).InsetRight(0).InsetTop(at).H(ui.Px(step)).
 							Align(ui.AlignStart, ui.AlignCenter).Pad(ui.Edge{Left: spec.left}).
 							Access(ui.Access{Role: input.RoleButton, Label: locales.GoTo(spec.label(i)), Actions: input.ActionPress}).
 							OnClick(func(*ui.InputEvent) {
@@ -150,32 +143,57 @@ func (s *State) drawRail(c *ui.Ctx, semantic theme.Theme, spec railSpec, k float
 									spec.onClick(idx)
 								}
 							})
-						ink := components.Blend(semantic.Border.Default, semantic.Text.Muted, wave)
-						if i == current || i == under {
-							ink = components.Blend(ink, semantic.Text.Heading, max(wave, 0.6))
-						}
-						btn.Body(func() {
-							ui.Box(c).W(ui.Px((baseW + (railLong-baseW)*wave) * k)).H(ui.Px(2 * k)).Radius(k).Shrink(0).Bg(ink)
-						})
 					})
 				}
+				ui.Key(c, "rail-ticks", func() {
+					ui.Scope(c, func(c *ui.Ctx) {
+						near := nearCh.Observe(c)
+						ui.Box(c).Absolute().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
+							for i := range spec.count {
+								at := step * float32(i)
+								wave := near * max(0, 1-abs32(along-(at+step/2))/(railReach*k))
+								if i == under {
+									wave = near
+								}
+								baseW := float32(railTick)
+								if spec.tickWidth != nil {
+									baseW = spec.tickWidth(i)
+								}
+								ink := components.Blend(semantic.Border.Default, semantic.Text.Muted, wave)
+								if i == current || i == under {
+									ink = components.Blend(ink, semantic.Text.Heading, max(wave, 0.6))
+								}
+								tw := (baseW + (railLong-baseW)*wave) * k
+								th := 2 * k
+								ty := float32(r.Y) + at + (step-th)/2
+								p.FillRoundedRect(geom.RectF{X: r.X + float64(spec.left), Y: float64(ty), W: float64(tw), H: float64(th)}, [4]float32{k, k, k, k}, ink)
+							}
+						})
+					})
+				})
 			})
 		})
 	})
-	if near < 0.001 {
-		return
+	if !spec.state.over {
+		if nearCh.Active(c) {
+			ui.OnSettle(c, nearCh, func() { s.markDirty() })
+		} else if nearCh.Value() < 0.001 {
+			return
+		}
 	}
 	shown := max(0, min(spec.state.shown, spec.count-1))
 	y := top + step*float32(shown) - sy + step/2
-	y = followHandle(c, strip, "card-y", y, components.MotionQuick, animate)
+	yCh := springHandle(c, strip, "card-y", y, components.MotionQuick, animate)
 	cardW := spec.cardWidth
 	if cardW <= 0 {
 		cardW = railCard * k
 	}
-	cardTop := max(spec.top, min(y-24*k, max(spec.top, spec.bottom-72*k)))
-	card := ui.Col(c).Absolute().Pos(spec.left+(railLong+12)*k, cardTop).W(ui.Px(cardW)).
+	card := ui.Col(c).Absolute().Pos(spec.left+(railLong+12)*k, 0).W(ui.Px(cardW)).
 		PadAll(12*k).Gap(4*k).Radius(12*k).PassThroughSubtree().ZOrder(1).
-		Bg(semantic.Surface.Elevated).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Opacity(near)
+		Bg(semantic.Surface.Elevated).Border(ui.Border{Width: 1, Color: semantic.Border.Variant})
+	card.Bind().
+		Opacity(nearCh).
+		TranslateY(yCh.Add(c, -24*k).Clamp(c, spec.top, max(spec.top, spec.bottom-72*k)))
 	if spec.offset != 0 {
 		card.TranslateX(spec.offset)
 	}

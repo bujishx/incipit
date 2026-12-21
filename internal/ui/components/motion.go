@@ -193,68 +193,6 @@ func SpringChannelFrom[K comparable](c *ui.Ctx, key K, initial, target float32, 
 	return ch
 }
 
-// Follow returns a reactive scope-bound float gliding to target (L2 escape hatch).
-func Follow[K comparable](c *ui.Ctx, key K, target float32, settle time.Duration, animate bool) float32 {
-	if c == nil {
-		return target
-	}
-	var out float32
-	ui.Key(c, key, func() {
-		sp := Glide(settle)
-		if !animate {
-			sp.Instant = true
-		}
-		out = ui.AnimateValue(c, target, sp)
-	})
-	return out
-}
-
-// FollowSpec returns a reactive scope-bound float animated with spec to target.
-func FollowSpec[K comparable](c *ui.Ctx, key K, target float32, spec rtmotion.SpringSpec, animate bool) float32 {
-	if c == nil {
-		return target
-	}
-	var out float32
-	ui.Key(c, key, func() {
-		sp := spec
-		if !animate {
-			sp.Instant = true
-		}
-		out = ui.AnimateValue(c, target, sp)
-	})
-	return out
-}
-
-// FollowFrom returns a reactive scope-bound float seeded at initial when mounted.
-func FollowFrom[K comparable](c *ui.Ctx, key K, initial, target float32, settle time.Duration, animate bool) float32 {
-	if c == nil {
-		return target
-	}
-	var out float32
-	ui.Key(c, key, func() {
-		if !animate {
-			sp := Glide(settle)
-			sp.Instant = true
-			out = ui.AnimateValue(c, target, sp)
-			return
-		}
-		out = ui.AnimateValue(c, target, Glide(settle), initial)
-	})
-	return out
-}
-
-// Jump snaps a scope-bound spring track immediately to value.
-func Jump[K comparable](c *ui.Ctx, key K, value float32) {
-	if c == nil {
-		return
-	}
-	ui.Key(c, key, func() {
-		sp := Glide(MotionNormal)
-		sp.Instant = true
-		ui.AnimateValue(c, value, sp)
-	})
-}
-
 // Blend composites overlay over base at amount [0..1] in straight-alpha sRGB,
 // matching Incipit's hover/press color layer blends.
 func Blend(base, overlay ui.Color, amount float32) ui.Color {

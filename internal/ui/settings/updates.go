@@ -181,11 +181,15 @@ func (s *State) updateStatusBadge(
 		if snap.Status == appupdater.StatusDownloading {
 			k := scale / theme.DefaultUIFontSize
 			box.Body(func() {
-				done := float32(0)
-				if snap.Progress > 0 {
-					done = components.Follow(c, "ring", float32(snap.Progress), components.MotionNormal, animate)
-				}
-				components.ProgressRing(c, "update-ring", iconSize+4*k, 2*k, done, semantic.Border.Default, fg, s.updateStatusText(snap))
+				ui.Key(c, "update-ring-scope", func() {
+					ui.Scope(c, func(c *ui.Ctx) {
+						done := float32(0)
+						if snap.Progress > 0 {
+							done = components.SpringChannel(c, "ring", float32(snap.Progress), components.MotionNormal, animate).Observe(c)
+						}
+						components.ProgressRing(c, "update-ring", iconSize+4*k, 2*k, done, semantic.Border.Default, fg, s.updateStatusText(snap))
+					})
+				})
 			})
 			return
 		}
@@ -453,48 +457,50 @@ func (s *State) updateProgressFooter(
 			Gap(theme.Space06.DIPs(scale)).
 			Body(func() {
 				indeterminate := snap.Status == appupdater.StatusInstalling
-				val := snap.Progress
-				if !indeterminate && val >= 0 {
-					val = float64(components.Follow(c, "bar", float32(val), components.MotionNormal, animate))
-				}
 				barH := 4 * scale / theme.DefaultUIFontSize
 				ui.Key(c, "update-progress-bar", func() {
-					bar := control.Progress(c, max(0, min(1, val)), control.ProgressOpts{
-						Max:           1,
-						Indeterminate: indeterminate,
-						Label:         s.updateStatusText(snap),
-					}).
-						W(ui.Pct(1)).H(ui.Px(barH)).
-						Radius(barH / 2).
-						Bg(semantic.Border.Default).
-						Clip(ui.ClipRounded)
-					if indeterminate {
-						bar.Draw(func(cv *ui.Canvas, r geom.RectF) {
-							w := float32(r.W)
-							h := float32(r.H)
-							if w <= 0 || h <= 0 {
-								return
-							}
-							segW := w * 0.35
-							x := float32(r.X)
-							if animate {
-								phase := float32(math.Mod(cv.Now().Seconds()/1.2, 1.0))
-								x += -segW + phase*(w+segW)
-								c.RequestFrame()
-							} else {
-								segW = w
-							}
-							rad := h / 2
-							cv.FillRoundedRect(geom.RectF{X: float64(x), Y: r.Y, W: float64(segW), H: r.H}, [4]float32{rad, rad, rad, rad}, semantic.Accent.Foreground)
-						})
-					} else {
-						bar.Body(func() {
-							if val > 0 {
-								ui.Box(c).H(ui.Pct(1)).W(ui.Pct(float32(min(1, val)))).
-									Bg(semantic.Accent.Foreground).Radius(barH / 2)
-							}
-						})
-					}
+					ui.Scope(c, func(c *ui.Ctx) {
+						val := snap.Progress
+						if !indeterminate && val >= 0 {
+							val = float64(components.SpringChannel(c, "bar", float32(val), components.MotionNormal, animate).Observe(c))
+						}
+						bar := control.Progress(c, max(0, min(1, val)), control.ProgressOpts{
+							Max:           1,
+							Indeterminate: indeterminate,
+							Label:         s.updateStatusText(snap),
+						}).
+							W(ui.Pct(1)).H(ui.Px(barH)).
+							Radius(barH / 2).
+							Bg(semantic.Border.Default).
+							Clip(ui.ClipRounded)
+						if indeterminate {
+							bar.Draw(func(cv *ui.Canvas, r geom.RectF) {
+								w := float32(r.W)
+								h := float32(r.H)
+								if w <= 0 || h <= 0 {
+									return
+								}
+								segW := w * 0.35
+								x := float32(r.X)
+								if animate {
+									phase := float32(math.Mod(cv.Now().Seconds()/1.2, 1.0))
+									x += -segW + phase*(w+segW)
+									c.RequestFrame()
+								} else {
+									segW = w
+								}
+								rad := h / 2
+								cv.FillRoundedRect(geom.RectF{X: float64(x), Y: r.Y, W: float64(segW), H: r.H}, [4]float32{rad, rad, rad, rad}, semantic.Accent.Foreground)
+							})
+						} else {
+							bar.Body(func() {
+								if val > 0 {
+									ui.Box(c).H(ui.Pct(1)).W(ui.Pct(float32(min(1, val)))).
+										Bg(semantic.Accent.Foreground).Radius(barH / 2)
+								}
+							})
+						}
+					})
 				})
 
 				if snap.Total > 0 {

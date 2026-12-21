@@ -77,6 +77,7 @@ type shelfState struct {
 	heldH       float32
 	hoverAt     time.Time
 	open        bool
+	parentGen   uint64
 }
 
 // laneRadius is the radius of what stands at the field's edges, at the
@@ -87,7 +88,7 @@ const laneRadius = 12
 // shelfView draws sh, keeping its state in st: list draws what it holds,
 // which scrolls, and foot what stands under it, each told how far the
 // shelf is out, to show their words as much.
-func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfState, k float32, hidden, animate bool, list, foot func(out float32)) {
+func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfState, k float32, hidden, animate bool, list, foot func(outCh ui.Channel)) {
 	paper, tail, pad, radius := sh.width, sh.tail, 10*k, laneRadius*k
 	ground, rim := semantic.Surface.Elevated, semantic.Border.Default
 	if sh.inset {
@@ -95,8 +96,10 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 	}
 	reach := dropReach * k
 	zone, near := s.reachFor(c, sh.key+"-reach", sh.takes, sh.drop)
+	st.parentGen++
+	gen := st.parentGen
 
-	renderBox := func(c *ui.Ctx, box ui.Node) {
+	renderBox := func(c *ui.Ctx, box ui.Node, heldHSt *ui.State[float32]) {
 		hovered := ui.Use[bool](c)
 		box.Absolute().W(ui.Px(paper+tail)).Clip(ui.ClipRect).
 			PreserveFocus().
@@ -120,22 +123,22 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 			s.dragFrom(c, box, sh.drag)
 		}
 		over := s.dragOn(c, box, sh.takes, sh.drop) || near
-		out := s.shelfOut(c, st, sh, hidden, *hovered, over)
-		lit := boolFloat(over)
-		out = followHandle(c, box, "out", out, components.MotionPanel, animate)
-		lit = followHandle(c, box, "lit", lit, components.MotionQuick, animate)
+		outTarget := s.shelfOut(c, st, sh, hidden, *hovered, over)
+		litTarget := boolFloat(over)
+		outCh := springHandle(c, box, "out", outTarget, components.MotionPanel, animate)
+		litCh := springHandle(c, box, "lit", litTarget, components.MotionQuick, animate)
 		rest := paper + tail - s.laneShown()
-		box.TranslateX(sh.offset + sign*(rest+(radius-rest)*out))
-		fill, stroke := components.Blend(ground, semantic.Accent.Muted, lit), components.Blend(rim, semantic.Border.Focused, lit)
+		box.Bind().TranslateX(ui.Lerp(c, sh.offset+sign*rest, sh.offset+sign*radius, outCh))
 		most := max(0, sh.most)
 		height := most
 		if !sh.fixed {
-			height = min(most, st.heldH+padTop+padFoot)
-			if animate && st.heldH > 0 {
-				height = followHandle(c, box, "height", height, components.MotionPanel, animate)
-			} else {
-				jumpHandle(c, box, "height", height)
+			heldH := heldHSt.Get(c)
+			if heldH == 0 && st.heldH > 0 {
+				heldH = st.heldH
 			}
+			height = min(most, heldH+padTop+padFoot)
+			heightCh := springHandle(c, box, "height", height, components.MotionPanel, animate && heldH > 0)
+			height = heightCh.Observe(c)
 		}
 		box.H(ui.Px(height))
 		top := sh.top
@@ -146,84 +149,89 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 		st.top, st.height = top-24*k, height
 
 		box.Body(func() {
-			ui.Box(c).Absolute().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
-				edge := geom.RectF{X: r.X + float64(at), Y: r.Y, W: float64(paper), H: r.H}
-				p.FillRoundedRect(edge, [4]float32{radius, radius, radius, radius}, fill)
-				strokeRoundedRect(p, edge, radius, 1, stroke)
-			})
-			listMaxH := max(0, most-padTop-padFoot)
-			content := ui.Col(c).Absolute().InsetLeft(padLeft).InsetRight(padRight).InsetBottom(padFoot).
-				MaxH(ui.Px(listMaxH)).Gap(6*k).
-				OnLayout(func(b, _ geom.RectF) {
-					if h := float32(b.H); abs32(h-st.heldH) > 0.5 {
-						st.heldH = h
-						s.markRelayout()
-					}
-				})
-			if sh.fixed {
-				content.InsetTop(padTop)
-			}
-			lists, right := sh.count > 0 || sh.listing, sh.right
-			content.Body(func() {
-				if lists {
-					fade := 16 * k
-					sc := &st.scroll
-					ui.Box(c).W(ui.Pct(1)).MaxH(ui.Px(listMaxH)).Shrink(1).Body(func() {
-						pane.ScrollArea(c, sc, func(c *ui.Ctx) {
-							ui.Col(c).W(ui.Pct(1)).Gap(6 * k).Body(func() { list(out) })
-						}, pane.ScrollAreaOpts{
-							Axes:       ui.ScrollVertical,
-							Scrollbar:  themedScrollbar(semantic),
-							ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
-						}).W(ui.Pct(1)).MaxH(ui.Px(listMaxH))
-						ui.Box(c).Absolute().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
-							left := float32(r.X)
-							if right {
-								left = float32(r.X) + at - inner
-							}
-							x0, x1 := max(float32(r.X), left), min(float32(r.X+r.W), left+paper-pad-radius)
-							_, sy := sc.Offset()
-							_, ch := sc.ContentSize()
-							_, vh := sc.ViewportSize()
-							maxY := max(0, ch-vh)
-							st.edges.Paint(p, geom.RectF{X: float64(x0), Y: r.Y, W: float64(x1 - x0), H: r.H}, ground, min(sy, fade), min(maxY-sy, fade))
-						})
+			ui.Box(c).Absolute().Pos(at, 0).Size(ui.Px(paper), ui.Pct(1)).Radius(radius).PassThrough().
+				Bg(ui.Mix(c, ground, semantic.Accent.Muted, litCh)).
+				Border(ui.Border{Width: 1, Color: ui.Mix(c, rim, semantic.Border.Focused, litCh)})
+			ui.Memo(c, gen, func(c *ui.Ctx, _ uint64) {
+				listMaxH := max(0, most-padTop-padFoot)
+				content := ui.Col(c).Absolute().InsetLeft(padLeft).InsetRight(padRight).InsetBottom(padFoot).
+					MaxH(ui.Px(listMaxH)).Gap(6*k).
+					OnLayout(func(b, _ geom.RectF) {
+						if h := float32(b.H); abs32(h-st.heldH) > 0.5 {
+							st.heldH = h
+							heldHSt.Set(h)
+						}
 					})
+				if sh.fixed {
+					content.InsetTop(padTop)
 				}
-				foot(out)
+				lists, right := sh.count > 0 || sh.listing, sh.right
+				content.Body(func() {
+					if lists {
+						fade := 16 * k
+						sc := &st.scroll
+						ui.Box(c).W(ui.Pct(1)).MaxH(ui.Px(listMaxH)).Shrink(1).Body(func() {
+							pane.ScrollArea(c, sc, func(c *ui.Ctx) {
+								ui.Col(c).W(ui.Pct(1)).Gap(6 * k).Body(func() { list(outCh) })
+							}, pane.ScrollAreaOpts{
+								Axes:       ui.ScrollVertical,
+								Scrollbar:  themedScrollbar(semantic),
+								ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
+							}).W(ui.Pct(1)).MaxH(ui.Px(listMaxH))
+							ui.Box(c).Absolute().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {
+								left := float32(r.X)
+								if right {
+									left = float32(r.X) + at - inner
+								}
+								x0, x1 := max(float32(r.X), left), min(float32(r.X+r.W), left+paper-pad-radius)
+								_, sy := sc.Offset()
+								_, ch := sc.ContentSize()
+								_, vh := sc.ViewportSize()
+								maxY := max(0, ch-vh)
+								st.edges.Paint(p, geom.RectF{X: float64(x0), Y: r.Y, W: float64(x1 - x0), H: r.H}, ground, min(sy, fade), min(maxY-sy, fade))
+							})
+						})
+					}
+					foot(outCh)
+				})
 			})
 		})
 	}
 
 	ui.Key(c, sh.key, func() {
-		if sh.menu != nil {
-			ui.Key(c, "menu", func() {
-				components.AttachContextMenu(c, semantic, sh.label, sh.menu, renderBox, passiveContextMenuOpts())
-			})
-		} else {
-			ui.Key(c, "plain", func() {
-				renderBox(c, ui.Box(c))
-			})
-		}
+		ui.Scope(c, func(c *ui.Ctx) {
+			heldHSt := ui.UseState(c, st.heldH)
+			if sh.menu != nil {
+				ui.Key(c, "menu", func() {
+					components.AttachContextMenu(c, semantic, sh.label, sh.menu, func(c *ui.Ctx, box ui.Node) {
+						renderBox(c, box, heldHSt)
+					}, passiveContextMenuOpts())
+				})
+			} else {
+				ui.Key(c, "plain", func() {
+					renderBox(c, ui.Box(c), heldHSt)
+				})
+			}
+			if zone.Key() != 0 {
+				zone.InsetTop(st.top+24*k-reach).Size(ui.Px(s.laneShown()+reach), ui.Px(st.height+2*reach)).
+					TranslateX(sh.offset)
+				if hidden {
+					zone.PassThrough().Disabled(true).Opacity(0)
+				}
+				if sh.right {
+					zone.InsetRight(0)
+				} else {
+					zone.InsetLeft(0)
+				}
+			}
+			if !hidden {
+				label := s.laneIcon(c, semantic, sh.key+"-label", sh.icon, sh.name, sh.count, stageRect{Y: st.top + 24*k}, !sh.right, k)
+				if sh.offset != 0 {
+					label.TranslateX(sh.offset)
+				}
+			}
+		})
 	})
-	if zone.Key() != 0 {
-		zone.InsetTop(st.top+24*k-reach).Size(ui.Px(s.laneShown()+reach), ui.Px(st.height+2*reach)).
-			TranslateX(sh.offset)
-		if hidden {
-			zone.PassThrough().Disabled(true).Opacity(0)
-		}
-		if sh.right {
-			zone.InsetRight(0)
-		} else {
-			zone.InsetLeft(0)
-		}
-	}
-	if !hidden {
-		label := s.laneIcon(c, semantic, sh.key+"-label", sh.icon, sh.name, sh.count, stageRect{Y: st.top + 24*k}, !sh.right, k)
-		if sh.offset != 0 {
-			label.TranslateX(sh.offset)
-		}
-	}
 }
 
 func (s *State) shelfOut(c *ui.Ctx, st *shelfState, sh shelf, hidden, hovered, over bool) float32 {
@@ -260,25 +268,30 @@ type shelfHintSlot struct {
 	hintH   float32
 }
 
-func shelfHint(c *ui.Ctx, semantic theme.Theme, txt string, centered bool, tail, out, k float32, animate bool) {
+func shelfHint(c *ui.Ctx, semantic theme.Theme, txt string, centered bool, tail float32, outCh ui.Channel, k float32, animate bool) {
 	pad := 10 * k
-	slot := ui.Use[shelfHintSlot](c)
-	room := ui.Box(c).W(ui.Pct(1)).Shrink(0)
-	room.Body(func() {
-		hint := components.Label(c, txt, theme.TextXSmall, semantic.Text.Muted).MaxLines(3).Opacity(out).Shrink(0).
-			OnLayout(func(b, _ geom.RectF) { slot.hintH = float32(b.H) })
-		if centered {
-			hint.W(ui.Pct(1)).TextAlign(ui.TextAlignCenter).PadAll(4 * k)
-		} else {
-			hint.Pad(ui.Edge{Top: 4 * k, Right: tail + pad, Bottom: 4 * k, Left: 4 * k})
-		}
-		if !animate {
-			jumpHandle(c, room, "appear", 1)
-			return
-		}
-		slot.mounted = true
-		if appear := followHandleFrom(c, room, "appear", 0, 1, components.MotionPanel, animate); appear < 1 {
-			room.H(ui.Px(slot.hintH * appear)).Clip(ui.ClipRect)
-		}
+	ui.Key(c, "shelf-hint", func() {
+		ui.Scope(c, func(c *ui.Ctx) {
+			slot := ui.Use[shelfHintSlot](c)
+			room := ui.Box(c).W(ui.Pct(1)).Shrink(0)
+			room.Body(func() {
+				hint := components.Label(c, txt, theme.TextXSmall, semantic.Text.Muted).MaxLines(3).Shrink(0).
+					OnLayout(func(b, _ geom.RectF) { slot.hintH = float32(b.H) })
+				hint.Bind().Opacity(outCh)
+				if centered {
+					hint.W(ui.Pct(1)).TextAlign(ui.TextAlignCenter).PadAll(4 * k)
+				} else {
+					hint.Pad(ui.Edge{Top: 4 * k, Right: tail + pad, Bottom: 4 * k, Left: 4 * k})
+				}
+				if !animate {
+					springHandle(c, room, "appear", 1, components.MotionPanel, false)
+					return
+				}
+				slot.mounted = true
+				if appear := springHandleFrom(c, room, "appear", 0, 1, components.MotionPanel, animate).Observe(c); appear < 1 {
+					room.H(ui.Px(slot.hintH * appear)).Clip(ui.ClipRect)
+				}
+			})
+		})
 	})
 }

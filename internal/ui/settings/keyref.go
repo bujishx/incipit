@@ -207,52 +207,53 @@ func (s *State) keyChip(
 	chipRef := ui.Use[ui.Ref](c)
 	var ring float32
 	ui.Key(c, struct{ host, cmd string }{host, string(command)}, func() {
-		chipH := ui.Box(c).Ref(chipRef)
-		st := ui.Use[chipState](c)
-		style := text.Style{
-			Family:     theme.UIFontFamily,
-			Size:       geometry.glyph,
-			LineHeight: 1.25,
-			Features:   "tnum",
-		}
+		ui.Scope(c, func(c *ui.Ctx) {
+			chipH := ui.Box(c).Ref(chipRef)
+			st := ui.Use[chipState](c)
+			style := text.Style{
+				Family:     theme.UIFontFamily,
+				Size:       geometry.glyph,
+				LineHeight: 1.25,
+				Features:   "tnum",
+			}
 
-		if st.key != key {
-			caps, width := layoutCaps(c, labels, style, geometry)
-			if st.key != "" && animate {
-				st.leaving, st.leavingW = st.at(st.lastSwap)
-				st.swapGen++
-			} else if st.key != "" {
+			if st.key != key {
+				caps, width := layoutCaps(c, labels, style, geometry)
+				if st.key != "" && animate {
+					st.leaving, st.leavingW = st.at(st.lastSwap)
+					st.swapGen++
+				} else if st.key != "" {
+					st.leaving = nil
+				}
+				st.key, st.shown, st.shownW = key, caps, width
+			}
+			swap := float32(1)
+			if animate && st.swapGen > 0 {
+				swap = components.SpringChannelFrom(c, chipSwapKey{tkey: tkey, gen: st.swapGen}, 0, 1, components.MotionPanel, true).Observe(c)
+			}
+			st.lastSwap = swap
+			if swap >= 1 {
 				st.leaving = nil
 			}
-			st.key, st.shown, st.shownW = key, caps, width
-		}
-		swap := float32(1)
-		if animate && st.swapGen > 0 {
-			swap = components.FollowFrom(c, chipSwapKey{tkey: tkey, gen: st.swapGen}, 0, 1, components.MotionPanel, true)
-		}
-		st.lastSwap = swap
-		if swap >= 1 {
-			st.leaving = nil
-		}
-		ease := components.Smoothstep(swap)
-		width := st.shownW
-		if st.leaving != nil {
-			width = st.leavingW + (st.shownW-st.leavingW)*ease
-		}
+			ease := components.Smoothstep(swap)
+			width := st.shownW
+			if st.leaving != nil {
+				width = st.leavingW + (st.shownW-st.leavingW)*ease
+			}
 
-		recording := float32(0)
-		if recordingNow {
-			recording = 1
-		}
-		if animate {
-			recording = components.Follow(c, "chip-rec-"+tkey, recording, components.MotionQuick, animate)
-		}
-		hoverTarget := float32(0)
-		if editable && st.hovered {
-			hoverTarget = 1
-		}
-		hover := components.Follow(c, "chip-hov-"+tkey, hoverTarget, components.MotionQuick, animate)
-		ring = s.keyRing(c, chipRef, tkey, recordingNow, animate)
+			recording := float32(0)
+			if recordingNow {
+				recording = 1
+			}
+			if animate {
+				recording = components.SpringChannel(c, "chip-rec-"+tkey, recording, components.MotionQuick, animate).Observe(c)
+			}
+			hoverTarget := float32(0)
+			if editable && st.hovered {
+				hoverTarget = 1
+			}
+			hover := components.SpringChannel(c, "chip-hov-"+tkey, hoverTarget, components.MotionQuick, animate).Observe(c)
+			ring = s.keyRingChannel(c, chipRef, tkey, recordingNow, animate).Observe(c)
 
 		height := geometry.cap + 2*geometry.margin
 		_ = fontSize
@@ -356,6 +357,7 @@ func (s *State) keyChip(
 				}
 				p.PopClip()
 			}
+		})
 		})
 	})
 }
