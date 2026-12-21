@@ -1,3 +1,10 @@
+### 1.0.0-alpha.19
+
+Fixes a startup crash on Hyprland and improves rendering of animated SVG icons at zero opacity.
+
+- **Hyprland and Wayland startup fix:** Resolved an immediate launch crash (`not a valid new object id, message data_offer(n)`) on Hyprland and other Wayland compositors advertising both `zwlr_data_control_manager_v1` and `ext_data_control_manager_v1` by collecting initial registry globals before binding seat devices and avoiding mid-stream data-control device teardown. Thanks to zachzhao1984 for the report and Wayland trace.
+- **Cleaner faded SVG icon rendering:** Dynamic SVG icons and tinted vector elements that transition to zero opacity now cull cleanly without residual artifacts.
+
 ### 1.0.0-alpha.18
 
 Fixes for Desk interaction, the Go to Sheet switcher, and trackpad scrolling stability.

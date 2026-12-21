@@ -1,3 +1,10 @@
+### 1.0.0-alpha.19
+
+修复 Hyprland 等 Wayland 合成器下启动崩溃的问题，并改进透明度归零时的动态 SVG 图标渲染。
+
+- **修复 Hyprland 及部分 Wayland 合成器无法启动的问题：** 在同时广播 `zwlr_data_control_manager_v1` 与 `ext_data_control_manager_v1` 的 Wayland 合成器上，现会先收齐初始全局对象再绑定输入设备，并不再中途销毁活跃的剪贴板控制设备，彻底解决启动即报 `not a valid new object id, message data_offer(n)` 退出的问题。感谢 zachzhao1984 提供的排查报告与 Wayland 抓包。
+- **改进零透明度动态 SVG 图标绘制：** 修复动态着色的 SVG 图标在淡出至完全透明时的裁剪与绘制表现，避免出现残留痕迹。
+
 ### 1.0.0-alpha.18
 
 修复工作台返回按钮、快捷切换面板（`⌘P`）显示与触控板滚动的多项交互问题。

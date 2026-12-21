@@ -1,3 +1,10 @@
+### 1.0.0-alpha.19
+
+修正 Hyprland 等 Wayland 合成器下啟動崩潰的問題，並改進透明度歸零時的動態 SVG 圖示繪製。
+
+- **修正 Hyprland 及部分 Wayland 合成器無法啟動的問題：** 在同時廣播 `zwlr_data_control_manager_v1` 與 `ext_data_control_manager_v1` 的 Wayland 合成器上，現會先收齊初始全域物件再綁定輸入裝置，並不再中途銷毀作用中的剪貼簿控制裝置，徹底解決啟動即報 `not a valid new object id, message data_offer(n)` 退出的問題。感謝 zachzhao1984 提供的回報與 Wayland 追蹤記錄。
+- **改進零透明度動態 SVG 圖示繪製：** 修正動態著色的 SVG 圖示在淡出至完全透明時的裁剪與繪製表現，避免出現殘留痕跡。
+
 ### 1.0.0-alpha.18
 
 修正工作台返回按鈕、快速切換面板（`⌘P`）顯示與觸控板捲動的多項互動問題。
