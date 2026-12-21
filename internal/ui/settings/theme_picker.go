@@ -115,6 +115,7 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 		revSt      ui.State[uint64]
 		wasOpen    bool
 		open       bool
+		seen       bool
 		dark       bool
 		query      string
 		active     int
@@ -128,9 +129,7 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 	ui.Key(c, slotKey, func() {
 		slot = ui.Use[themePickerSlot](c)
 		wantOpen := s.themePicker.isOpen(dark)
-		if slot.openSt.Peek() != wantOpen {
-			slot.openSt.Set(wantOpen)
-		}
+		syncPopoverOpen(&slot.openSt, &slot.seen, wantOpen)
 		if wantOpen {
 			items := s.themePickerItems(dark, current.Spec.ID)
 			snapItems := make([]themeSnapItem, len(items))

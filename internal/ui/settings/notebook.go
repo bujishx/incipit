@@ -14,6 +14,22 @@ import (
 
 const notebookStorageKey = "storage"
 
+// syncPopoverOpen pushes the settings' own idea of whether a popover is open
+// into its state only when that idea changes. The popover's trigger tells the
+// settings it opened from inside the popover's build, which can come after a
+// rebuild of the whole view in the same frame (a click that also blurs the
+// field's search does that); pushing the stale "closed" every build would
+// shut the popover the moment it opened.
+func syncPopoverOpen(open *ui.State[bool], seen *bool, want bool) {
+	if want == *seen {
+		return
+	}
+	*seen = want
+	if open.Peek() != want {
+		open.Set(want)
+	}
+}
+
 func choicePopoverTrigger(c *ui.Ctx, h ui.Node, semantic theme.Theme, label string, selected, animate bool) ui.Node {
 	scale := components.UIFontSize(c)
 	k := scale / theme.DefaultUIFontSize
@@ -139,15 +155,14 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 			revSt    ui.State[uint64]
 			wasOpen  bool
 			open     bool
+			seen     bool
 			backups  []BackupOption
 			scale    float32
 			semantic theme.Theme
 		}
 		slot := ui.Use[backupsSlot](c)
 		wantOpen := s.backupsOpen && hasBackups
-		if slot.openSt.Peek() != wantOpen {
-			slot.openSt.Set(wantOpen)
-		}
+		syncPopoverOpen(&slot.openSt, &slot.seen, wantOpen)
 		if wantOpen && (!slot.open || slot.scale != scale || slot.semantic != semantic || !slices.Equal(slot.backups, s.Backups)) {
 			slot.revSt.Set(slot.revSt.Peek() + 1)
 			slot.backups = slices.Clone(s.Backups)
