@@ -3,10 +3,8 @@ package components
 import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/gfx/svg"
 	"ekesti.dev/etch/kit/control"
-	"ekesti.dev/etch/kit/overlay"
 	rtmotion "ekesti.dev/etch/motion"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
@@ -84,62 +82,21 @@ type MenuButton struct {
 	Build   func(*Menu)
 }
 
-type menuButtonSlot struct {
-	open          ui.State[bool]
-	rev           ui.State[uint64]
-	items         []overlay.MenuItem
-	triggerBounds geom.RectF
-	trig          ui.Node
-}
-
 func (b MenuButton) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
-	cfg := menuStyleKey.Get(c)
-	scale := UIFontSize(c)
 	var trig ui.Node
 	ui.Key(c, b.Key, func() {
-		slot := ui.Use[menuButtonSlot](c)
-		ui.Scope(c, func(c *ui.Ctx) {
-			slot.rev.Get(c)
-			if slot.open.Get(c) {
-				var m Menu
-				if b.Build != nil {
-					b.Build(&m)
-				}
-				slot.items = m.overlayItems(&slot.rev)
-			}
-			menuOpts := incipitMenuOpts(semantic, scale, b.Label, PopoverTransition(scale, b.Animate))
-			menuOpts.OnOpenChange = func(opened bool) {
-				if opened && cfg.presentation == SystemMenus && c != nil && b.Build != nil {
-					var m Menu
-					b.Build(&m)
-					if showNativeMenu(c, &m, &slot.rev, slot.triggerBounds.X, slot.triggerBounds.Y+slot.triggerBounds.H) {
-						slot.open.Set(false)
-					}
-				}
-			}
-			overlay.Menu(c, &slot.open, slot.items,
-				func(c *ui.Ctx, h ui.Node, opened bool) {
-					h = h.OnLayout(func(bounds, _ geom.RectF) {
-						slot.triggerBounds = bounds
-					})
-					slot.trig = iconButtonView(c, semantic, IconButton{
-						Key:       b.Key + "-btn",
-						Label:     b.Label,
-						Icon:      b.Icon,
-						Style:     SubtleButton,
-						Size:      CompactButton,
-						Selected:  opened,
-						IconColor: semantic.Icon.Muted,
-						Animate:   b.Animate,
-					}, h, true)
-				},
-				func(c *ui.Ctx, h ui.Node, it overlay.MenuItem, st overlay.MenuRenderItemState) {
-					renderIncipitMenuItem(c, h, it, st, semantic, scale, func() { slot.open.Set(false) })
-				},
-				menuOpts,
-			)
+		trig = AttachMenu(c, semantic, b.Label, b.Build, func(c *ui.Ctx, opened bool) ui.Node {
+			return IconButton{
+				Key:       b.Key + "-btn",
+				Label:     b.Label,
+				Icon:      b.Icon,
+				Style:     SubtleButton,
+				Size:      CompactButton,
+				Selected:  opened,
+				IconColor: semantic.Icon.Muted,
+				Animate:   b.Animate,
+			}.View(c, semantic)
 		})
-		trig = slot.trig
 	})
 	return trig
 }
@@ -158,10 +115,6 @@ type ChoiceButton struct {
 }
 
 func (b ChoiceButton) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
-	return choiceButtonView(c, semantic, b, ui.Node{}, false)
-}
-
-func choiceButtonView(c *ui.Ctx, semantic theme.Theme, b ChoiceButton, into ui.Node, hasInto bool) ui.Node {
 	scale := UIFontSize(c)
 	k := scale / theme.DefaultUIFontSize
 	if b.Size == 0 {
@@ -176,33 +129,25 @@ func choiceButtonView(c *ui.Ctx, semantic theme.Theme, b ChoiceButton, into ui.N
 		*prevLabel = b.Label
 		*fadeLabel = ""
 	}
-	content := func() {
-		ink, chevron := semantic.Text.Default, semantic.Icon.Muted
-		if b.Selected {
-			ink, chevron = semantic.Text.OnInverse, semantic.Text.OnInverse
-		}
-		ui.Key(c, "choice-lbl:"+b.Label, func() {
-			lbl := CenteredLabel(c, b.Label, theme.TextSmall, ink).Shrink(0)
-			if b.Animate && *fadeLabel == b.Label {
-				lbl.Bind().Opacity(ui.Transition(c, 1, rtmotion.TransitionSpec{
-					Duration: MotionNormal,
-					Curve:    GlideEase,
-				}, 0))
-			}
-		})
-		Icon(c, IconChevronDown.SVG(), 12*k, chevron)
-	}
 	return buttonElement(c, semantic, buttonOptions{
-		handle: into, hasHandle: hasInto,
 		key: b.Key, label: b.Label, tooltip: b.Tooltip, side: b.HintSide,
 		style: SubtleButton, size: b.Size, disabled: b.Disabled, selected: b.Selected,
 		animate: b.Animate, action: b.Action,
 		children: func() {
-			if hasInto {
-				ui.Row(c).Gap(theme.Space04.DIPs(scale)).Align(ui.AlignCenter, ui.AlignCenter).Body(content)
-				return
+			ink, chevron := semantic.Text.Default, semantic.Icon.Muted
+			if b.Selected {
+				ink, chevron = semantic.Text.OnInverse, semantic.Text.OnInverse
 			}
-			content()
+			ui.Key(c, "choice-lbl:"+b.Label, func() {
+				lbl := CenteredLabel(c, b.Label, theme.TextSmall, ink).Shrink(0)
+				if b.Animate && *fadeLabel == b.Label {
+					lbl.Bind().Opacity(ui.Transition(c, 1, rtmotion.TransitionSpec{
+						Duration: MotionNormal,
+						Curve:    GlideEase,
+					}, 0))
+				}
+			})
+			Icon(c, IconChevronDown.SVG(), 12*k, chevron)
 		},
 	}).Shrink(0).
 		Pad(ui.EdgeTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space08.DIPs(scale))).

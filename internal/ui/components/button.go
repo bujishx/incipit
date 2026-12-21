@@ -12,8 +12,6 @@ import (
 	"ekesti.dev/etch/ui"
 )
 
-var toolbarScopeKey = ui.NewEnvKey[*nav.ToolbarScope](nil)
-
 const DisabledOpacity = float32(0.4)
 
 type ButtonStyle uint8
@@ -148,10 +146,6 @@ type IconButton struct {
 }
 
 func (b IconButton) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
-	return iconButtonView(c, semantic, b, ui.Node{}, false)
-}
-
-func iconButtonView(c *ui.Ctx, semantic theme.Theme, b IconButton, into ui.Node, hasInto bool) ui.Node {
 	scale := UIFontSize(c)
 	size := b.Size
 	if size == 0 {
@@ -177,8 +171,6 @@ func iconButtonView(c *ui.Ctx, semantic theme.Theme, b IconButton, into ui.Node,
 		hint = b.Label
 	}
 	return buttonElement(c, semantic, buttonOptions{
-		handle:        into,
-		hasHandle:     hasInto,
 		key:           b.Key,
 		label:         b.Label,
 		tooltip:       hint,
@@ -198,8 +190,6 @@ func iconButtonView(c *ui.Ctx, semantic theme.Theme, b IconButton, into ui.Node,
 }
 
 type buttonOptions struct {
-	handle        ui.Node
-	hasHandle     bool
 	key           string
 	label         string
 	tooltip       string
@@ -257,21 +247,14 @@ func buttonElement(
 	build := func() {
 		btnW := ui.Use[float32](c)
 
-		tb := toolbarScopeKey.Get(c)
-		if options.hasHandle {
-			btn = options.handle.
-				Disabled(options.disabled).
-				PreserveFocus()
-		} else {
-			keyShortcuts := formatButtonKeyShortcut(options.shortcut)
-			btn = control.Button(c, options.action, control.ButtonOpts{
-				Label:        options.label,
-				KeyShortcuts: keyShortcuts,
-				Disabled:     options.disabled,
-			}).PreserveFocus()
-		}
-		if tb != nil {
-			btn = tb.Item(btn, options.disabled)
+		keyShortcuts := formatButtonKeyShortcut(options.shortcut)
+		btn = control.Button(c, options.action, control.ButtonOpts{
+			Label:        options.label,
+			KeyShortcuts: keyShortcuts,
+			Disabled:     options.disabled,
+		}).PreserveFocus()
+		if nav.CurrentToolbar(c) != nil {
+			btn = nav.RegisterToolbarItem(c, btn, options.disabled)
 		} else {
 			btn = btn.Focusable()
 		}

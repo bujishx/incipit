@@ -150,7 +150,7 @@ func (b ToolBar) button(c *ui.Ctx, semantic theme.Theme, t Tool) {
 	}
 	ui.Key(c, t.ID, func() {
 		ui.Box(c).Shrink(0).
-			Animate(ui.Anim{Layout: true, Spring: sp}).
+			Animate(ui.Anim{Props: ui.AnimPos, Spring: sp}).
 			Body(func() {
 				IconButton{
 					Key: t.ID, Label: t.Label, Binding: t.Binding, HintSide: b.Side,
@@ -217,25 +217,25 @@ func (b ToolBar) choice(c *ui.Ctx, semantic theme.Theme, g ToolGroup) {
 		}
 
 		ui.Box(c).Shrink(0).Body(func() {
-			overlay.Popover(c, &slot.open,
-				func(c *ui.Ctx, trigH ui.Node, opened bool) {
-					if b.Open != nil {
-						if opened && *b.Open != g.Key {
-							*b.Open = g.Key
-						} else if !opened && *b.Open == g.Key {
-							*b.Open = ""
-						}
-					}
-					slot.lastExt = opened
-					choiceButtonView(c, semantic, ChoiceButton{
-						Key: g.Key, Label: label, Tooltip: g.Label, HintSide: b.Side, Size: b.Size,
-						Disabled: !enabled, Animate: b.Animate, Selected: opened,
-					}, trigH, true)
-				},
+			opened := slot.open.Get(c)
+			if b.Open != nil {
+				if opened && *b.Open != g.Key {
+					*b.Open = g.Key
+				} else if !opened && *b.Open == g.Key {
+					*b.Open = ""
+				}
+			}
+			slot.lastExt = opened
+			btn := ChoiceButton{
+				Key: g.Key, Label: label, Tooltip: g.Label, HintSide: b.Side, Size: b.Size,
+				Disabled: !enabled, Animate: b.Animate, Selected: opened,
+			}.View(c, semantic)
+			overlay.AttachPopover(c, btn, &slot.open,
 				func(c *ui.Ctx, p overlay.PopoverContent) {
 					b.menu(c, semantic, p.Handle, p.State, p.Close, g)
 				},
 				overlay.PopoverOpts{
+					Disabled: !enabled,
 					Anchor: ui.AnchorOpts{
 						Side:   ui.AnchorBottom,
 						Align:  ui.AnchorStart,
@@ -246,6 +246,16 @@ func (b ToolBar) choice(c *ui.Ctx, semantic theme.Theme, g ToolGroup) {
 					HasPopup:   input.PopupMenu,
 					Label:      label,
 					Transition: PopoverTransition(scale, b.Animate),
+					OnOpenChange: func(next bool) {
+						if b.Open != nil {
+							if next {
+								*b.Open = g.Key
+							} else if *b.Open == g.Key {
+								*b.Open = ""
+							}
+						}
+						slot.lastExt = next
+					},
 					OnDismiss: func(_ focus.DismissReason) {
 						if b.Open != nil && *b.Open == g.Key {
 							*b.Open = ""

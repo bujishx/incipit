@@ -143,7 +143,8 @@ func TestFoldOpensClosesAndReopensSmoothly(t *testing.T) {
 	tv.Settle()
 	open.Set(true)
 	tv.StepFrame(16 * time.Millisecond)
-	tv.StepFrame(32 * time.Millisecond)
+	tv.StepFrame(16 * time.Millisecond)
+	tv.StepFrame(16 * time.Millisecond)
 
 	// Re-closing and reopening must animate smoothly through intermediate heights.
 	tv.Settle()
@@ -151,7 +152,8 @@ func TestFoldOpensClosesAndReopensSmoothly(t *testing.T) {
 	tv.Settle()
 	open.Set(true)
 	tv.StepFrame(16 * time.Millisecond)
-	tv.StepFrame(32 * time.Millisecond)
+	tv.StepFrame(16 * time.Millisecond)
+	tv.StepFrame(16 * time.Millisecond)
 	var foldH float64
 	for _, n := range tv.Root().Dev().TreeSnapshot() {
 		if n.Bounds.W == 240 && n.Bounds.H > 0 && n.Bounds.H < 100 {

@@ -278,10 +278,10 @@ func (s *State) deskEmpty(c *ui.Ctx, semantic theme.Theme, hovered bool, w, h, k
 func emptySpec(animate bool) ui.PresenceSpec {
 	if !animate {
 		snap := ui.SpringSpec{Instant: true}
-		return ui.PresenceSpec{Enter: snap, Exit: snap, From: ui.Visual{}.Opacity(0)}
+		return ui.PresenceSpec{Enter: snap, Exit: snap, From: ui.PresenceVisual{}.Opacity(0)}
 	}
 	sp := components.Glide(components.MotionScene)
-	return ui.PresenceSpec{Enter: sp, Exit: sp, From: ui.Visual{}.Opacity(0)}
+	return ui.PresenceSpec{Enter: sp, Exit: sp, From: ui.PresenceVisual{}.Opacity(0)}
 }
 
 // deskStrip draws the strip's columns.
@@ -513,7 +513,7 @@ func (s *State) column(c *ui.Ctx, of deskColumn, w, settled, origin float32, int
 	if animate {
 		colSpring = components.Glide(components.MotionPanel)
 	}
-	col = col.Animate(ui.Anim{Key: shellFLIPKey("desk-col-" + key), Layout: true, Spring: colSpring})
+	col = col.Animate(ui.Anim{Key: shellFLIPKey("desk-col-" + key), Props: ui.AnimPos, Spring: colSpring})
 	col.OnLayout(func(b, _ geom.RectF) {
 		if s.desk.colBounds == nil {
 			s.desk.colBounds = map[string]geom.RectF{}

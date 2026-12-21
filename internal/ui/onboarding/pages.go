@@ -481,7 +481,7 @@ func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, s
 			el.Bind().Scale(ui.Lerp(c, 0.86, 1, shownCh))
 		}
 		if animate {
-			return el.Animate(ui.Anim{Key: onboardingFLIPKey(key), Layout: true, Spring: footTransition(animate)})
+			return el.Animate(ui.Anim{Key: onboardingFLIPKey(key), Props: ui.AnimPos, Spring: footTransition(animate)})
 		}
 		return el
 	}

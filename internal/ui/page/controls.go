@@ -4,6 +4,7 @@ import (
 	"maps"
 	"time"
 
+	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
@@ -321,8 +322,10 @@ func (el *Element) contextMenu(m *components.Menu, canLookUp bool) {
 				el.run(vocab.Command{ID: id}, el.eventTime())
 			})
 			components.AssignMenuIcon(it, toolIcon(id))
-			if s := el.binding(id); s != "" {
-				it.Accelerator(s)
+			if el.Keys != nil {
+				if chord, ok := el.Keys.ChordFor(keymap.CommandID(id)); ok {
+					it.Chord(chord)
+				}
 			}
 		}
 		m.Separator()

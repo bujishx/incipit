@@ -104,7 +104,7 @@ func (s *State) findBarView(c *ui.Ctx, semantic theme.Theme, animate bool) {
 	scale := s.Settings.UIFontSize
 	metrics := theme.DefaultControls.Scaled(scale)
 	spec := findPresenceSpec(animate)
-	spec.From = ui.Visual{}.Opacity(0).Scale(0.9)
+	spec.From = ui.PresenceVisual{}.Opacity(0).Scale(0.9)
 	ui.Presence(c, s.finder.open, spec, func(c *ui.Ctx, _ ui.PresenceState) {
 		bar := ui.Row(c).
 			W(ui.Px(480*scale/theme.DefaultUIFontSize)).MaxW(ui.Pct(1)).

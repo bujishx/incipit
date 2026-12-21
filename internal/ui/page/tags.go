@@ -261,7 +261,7 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 	tr := ui.PresenceSpec{
 		Enter: ui.SpringSpec{Instant: true},
 		Exit:  ui.SpringSpec{Instant: true},
-		From:  ui.Visual{}.Opacity(0).TranslateY(rise),
+		From:  ui.PresenceVisual{}.Opacity(0).TranslateY(rise),
 	}
 	if animate {
 		glide := components.Glide(components.MotionNormal)
@@ -353,7 +353,7 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 						Bg(ui.Transparent()).
 						Access(ui.Access{Role: input.RoleListItem, Label: label, States: states, Actions: input.ActionPress})
 					if animate {
-						btn = btn.Animate(ui.Anim{Key: tagFLIPKey(key), Layout: true, Spring: slide})
+						btn = btn.Animate(ui.Anim{Key: tagFLIPKey(key), Props: ui.AnimPos, Spring: slide})
 					}
 					btn.Body(func() {
 						components.TagChip(c, "#"+tr.name, theme.TextSmall, chipPad, width, semantic.Tag.Background, semantic.Tag.Foreground)

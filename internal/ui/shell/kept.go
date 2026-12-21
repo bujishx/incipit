@@ -471,7 +471,7 @@ func (s *State) draftBookmark(c *ui.Ctx, semantic theme.Theme, visible bool, txt
 	spec := ui.PresenceSpec{
 		Enter: components.Settle(components.MotionQuick),
 		Exit:  components.Settle(components.MotionQuick),
-		From:  ui.Visual{}.Opacity(0).Scale(0.94),
+		From:  ui.PresenceVisual{}.Opacity(0).Scale(0.94),
 	}
 	if !animate {
 		snap := ui.SpringSpec{Instant: true}

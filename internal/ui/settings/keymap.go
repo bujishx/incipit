@@ -194,7 +194,7 @@ func (s *State) shortcutRow(
 					part = part.Shrink(0)
 				}
 				if animate {
-					part = part.Animate(ui.Anim{Key: settingsFLIPKey(string(shortcut.Command) + "/" + key), Layout: true, Spring: components.Settle(components.MotionNormal)})
+					part = part.Animate(ui.Anim{Key: settingsFLIPKey(string(shortcut.Command) + "/" + key), Props: ui.AnimPos, Spring: components.Settle(components.MotionNormal)})
 				}
 				part.Body(content)
 			})
@@ -333,7 +333,7 @@ func (s *State) shortcutKeys(c *ui.Ctx, semantic theme.Theme, shortcut appsettin
 			}
 		})
 	if animate {
-		button = button.Animate(ui.Anim{Key: settingsFLIPKey("keys-" + tkey), Layout: true, Spring: components.Settle(components.MotionNormal)})
+		button = button.Animate(ui.Anim{Key: settingsFLIPKey("keys-" + tkey), Props: ui.AnimPos, Spring: components.Settle(components.MotionNormal)})
 	}
 	button.Body(func() {
 		if len(shortcut.Bindings) == 0 {

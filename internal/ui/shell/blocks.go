@@ -39,7 +39,7 @@ func (b block) view(s *State, c *ui.Ctx, semantic theme.Theme, box ui.Node, fr s
 				components.CreateArea{Key: "create", Label: locales.NewSheetArea(), Text: locales.NewSheetAreaText(), Animate: animate, Action: func() {
 					s.Library.NewSheet(g.ID, Last)
 					s.ShowDesk()
-				}}.View(c, semantic).H(ui.Px(r.h)).Animate(ui.Anim{Key: shellFLIPKey("create-" + g.ID), Layout: true, Spring: listSpring(animate)})
+				}}.View(c, semantic).H(ui.Px(r.h)).Animate(ui.Anim{Key: shellFLIPKey("create-" + g.ID), Props: ui.AnimPos, Spring: listSpring(animate)})
 			default:
 				s.moreRow(c, semantic, b, sh.more, fr, m, animate)
 			}
@@ -246,7 +246,7 @@ func (s *State) groupRow(c *ui.Ctx, semantic theme.Theme, g GroupItem, fr stageF
 		components.AttachContextMenu(c, semantic, g.Title(), s.rowMenu(id, s.groupMenu(semantic, g, false)), func(c *ui.Ctx, wrap ui.Node) {
 			rowWrap := wrap.W(ui.Pct(1)).H(ui.Px(m.groupRow))
 			if animate {
-				rowWrap = rowWrap.Animate(ui.Anim{Key: shellFLIPKey("group-" + g.ID), Layout: true, Spring: listSpring(animate)})
+				rowWrap = rowWrap.Animate(ui.Anim{Key: shellFLIPKey("group-" + g.ID), Props: ui.AnimPos, Spring: listSpring(animate)})
 			}
 			rowWrap.Body(func() {
 				btn := ui.Row(c).Fill().PadXY(rowPad(m.scale), 0).
@@ -310,7 +310,7 @@ func (s *State) entryRow(c *ui.Ctx, semantic theme.Theme, e entry, trashed bool,
 		components.AttachContextMenu(c, semantic, sheetTitle(sh), s.rowMenu(id, s.sheetMenu(sh.ID, sh.Pinned, trashed)), func(c *ui.Ctx, wrap ui.Node) {
 			entryWrap := wrap.W(ui.Pct(1)).H(ui.Px(h)).Shrink(0).Align(ui.AlignStart, ui.AlignStart)
 			if animate {
-				entryWrap = entryWrap.Animate(ui.Anim{Key: shellFLIPKey("entry-" + sh.ID), Layout: true, Spring: listSpring(animate)})
+				entryWrap = entryWrap.Animate(ui.Anim{Key: shellFLIPKey("entry-" + sh.ID), Props: ui.AnimPos, Spring: listSpring(animate)})
 			}
 			entryWrap.Body(func() {
 				btn := ui.Row(c).W(ui.Pct(1)).H(ui.Px(h)).Shrink(0).PadAll(pad).
@@ -540,7 +540,7 @@ func (s *State) moreRow(c *ui.Ctx, semantic theme.Theme, b block, more int, fr s
 		PreserveFocus().Cursor(input.CursorPointer).
 		Access(ui.Access{Role: input.RoleButton, Label: label, Actions: input.ActionPress})
 	if animate {
-		btn = btn.Animate(ui.Anim{Key: shellFLIPKey(moreID), Layout: true, Spring: listSpring(animate)})
+		btn = btn.Animate(ui.Anim{Key: shellFLIPKey(moreID), Props: ui.AnimPos, Spring: listSpring(animate)})
 	}
 	if b.group != nil {
 		g := *b.group

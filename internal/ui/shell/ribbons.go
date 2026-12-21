@@ -685,7 +685,7 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 			b.TranslateX(ps.Progress.Remap(c, 0, 1, dx, 0))
 		}
 		if moves {
-			outer.Animate(ui.Anim{Key: shellFLIPKey("ribbon-" + key), Layout: true, Spring: components.Settle(components.MotionScene)})
+			outer.Animate(ui.Anim{Key: shellFLIPKey("ribbon-" + key), Props: ui.AnimPos, Spring: components.Settle(components.MotionScene)})
 		}
 		if !visible || shown < 0.5 {
 			outer.PassThrough().Disabled(true)

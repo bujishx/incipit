@@ -9,6 +9,7 @@ import (
 	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/kit/edit"
+	"ekesti.dev/etch/kit/nav"
 	"ekesti.dev/etch/kit/overlay"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
@@ -105,7 +106,9 @@ func (m *Menu) Separator() {
 // EditItems appends standard Cut, Copy, Paste, and Select All entries backed by overlay.EditMenuItems.
 func (m *Menu) EditItems(enabled func(cmd string) bool, run func(cmd string)) {
 	for _, it := range overlay.EditMenuItems(enabled, run) {
-		m.Item(editMenuLabel(it.ID, it.Label), it.OnSelect).Disabled(it.Disabled).Accelerator(it.Shortcut)
+		e := m.Item(editMenuLabel(it.ID, it.Label), it.OnSelect).Disabled(it.Disabled)
+		e.accelerator = it.Shortcut
+		e.nativeAccel = it.NativeAccelerator()
 	}
 }
 
@@ -131,104 +134,28 @@ func (e *MenuEntry) Radio(v bool) *MenuEntry        { e.radio = true; e.checked 
 func (e *MenuEntry) Danger() *MenuEntry             { e.danger = true; return e }
 func (e *MenuEntry) Swatch(col ui.Color) *MenuEntry { e.hasSwatch = true; e.swatch = col; return e }
 func (e *MenuEntry) Accelerator(a string) *MenuEntry {
+	a = strings.TrimSpace(a)
 	e.accelerator = a
-	e.nativeAccel = parseNativeAccel(a)
+	if strings.Contains(a, "+") {
+		e.nativeAccel = a
+	}
 	return e
 }
 
-// parseNativeAccel preserves "+"-separated accelerators (e.g. "Ctrl+X",
-// "CmdOrCtrl+S") and converts macOS symbol notation (e.g. "⌘X", "⇧⌘Z") into
-// Etch's sys/menu accelerator grammar so EditMenuItems and symbol shortcuts
-// remain intact in native macOS menus.
-func parseNativeAccel(a string) string {
-	a = strings.TrimSpace(a)
-	if a == "" {
-		return ""
+// Chord sets both the platform display shortcut and canonical sys/menu accelerator from chord.
+func (e *MenuEntry) Chord(chord keymap.Chord) *MenuEntry {
+	e.accelerator = keymap.Spell(chord, keymap.PlatformCurrent)
+	if accel, ok := keymap.Accelerator(chord, keymap.PlatformCurrent); ok {
+		e.nativeAccel = accel
 	}
-	if strings.Contains(a, "+") {
-		return a
-	}
-	var mods []string
-	rest := a
-	for len(rest) > 0 {
-		r := []rune(rest)[0]
-		switch r {
-		case '⌘':
-			mods = append(mods, "Super")
-		case '⌃':
-			mods = append(mods, "Ctrl")
-		case '⌥':
-			mods = append(mods, "Alt")
-		case '⇧':
-			mods = append(mods, "Shift")
-		default:
-			goto keyPart
-		}
-		rest = rest[len(string(r)):]
-	}
-keyPart:
-	if len(mods) == 0 || rest == "" {
-		return ""
-	}
-	key := rest
-	var namedKey input.Key
-	switch rest {
-	case "⌫":
-		namedKey = input.KeyBackspace
-	case "⌦":
-		namedKey = input.KeyDelete
-	case "↩", "↵", "⏎":
-		namedKey = input.KeyEnter
-	case "⎋":
-		namedKey = input.KeyEscape
-	case "⇥":
-		namedKey = input.KeyTab
-	case "↑":
-		namedKey = input.KeyUp
-	case "↓":
-		namedKey = input.KeyDown
-	case "←":
-		namedKey = input.KeyLeft
-	case "→":
-		namedKey = input.KeyRight
-	case "␣":
-		namedKey = input.KeySpace
-	}
-	if namedKey != 0 {
-		if name, ok := namedKey.Name(); ok && name != "" {
-			key = name
-		}
-	}
-	return strings.Join(append(mods, key), "+")
-}
-
-func formatNativeAccel(mods input.Modifiers, key input.Key) string {
-	name, ok := key.Name()
-	if !ok || name == "" {
-		return ""
-	}
-	var parts []string
-	if mods&input.ModSuper != 0 {
-		parts = append(parts, "Super")
-	}
-	if mods&input.ModCtrl != 0 {
-		parts = append(parts, "Ctrl")
-	}
-	if mods&input.ModAlt != 0 {
-		parts = append(parts, "Alt")
-	}
-	if mods&input.ModShift != 0 {
-		parts = append(parts, "Shift")
-	}
-	parts = append(parts, name)
-	return strings.Join(parts, "+")
+	return e
 }
 
 // Shortcut formats mods and key according to Incipit's platform keymap conventions.
 func (e *MenuEntry) Shortcut(mods input.Modifiers, key input.Key) *MenuEntry {
 	nm := keymap.NormalizeModifiers(mods, keymap.PlatformCurrent)
 	if key != 0 {
-		e.nativeAccel = formatNativeAccel(mods, key)
+		e.nativeAccel = (overlay.MenuItem{ShortcutMods: mods, ShortcutKey: key}).NativeAccelerator()
 		if name, ok := key.Name(); ok {
 			e.accelerator = keymap.Spell(keymap.NewChord(name, nm), keymap.PlatformCurrent)
 		}
@@ -263,14 +190,9 @@ func MenuItem(e *MenuEntry, n IconName) *MenuEntry {
 	return AssignMenuIcon(e, n)
 }
 
-type contextMenuSlot struct {
-	open           ui.State[bool]
-	rev            ui.State[uint64]
-	items          []overlay.MenuItem
-	triggerBounds  geom.RectF
-	overlayToggled bool
-	ignoreClick    bool
-	inClick        bool
+type menuSlot struct {
+	open ui.State[bool]
+	rev  ui.State[uint64]
 }
 
 // ContextMenuOpts configures AttachContextMenu.
@@ -278,96 +200,67 @@ type ContextMenuOpts struct {
 	Focusable *bool
 }
 
-// AttachMenu renders a clickable button trigger wrapped in an overlay.Menu built lazily via build.
-func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu), renderTrigger func(c *ui.Ctx, h ui.Node, open bool, toggle func())) {
+// AttachMenu attaches an Incipit popup menu built lazily via build to the trigger
+// handle returned by renderTrigger using overlay.AttachMenu.
+func AttachMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu), renderTrigger func(c *ui.Ctx, open bool) ui.Node) ui.Node {
 	cfg := menuStyleKey.Get(c)
 	scale := UIFontSize(c)
-	slot := ui.Use[contextMenuSlot](c)
-	ui.Scope(c, func(c *ui.Ctx) {
+	slot := ui.Use[menuSlot](c)
+	var out ui.Node
+	render := func(c *ui.Ctx) {
 		slot.rev.Get(c)
-		if slot.open.Get(c) {
-			var m Menu
-			if build != nil {
-				build(&m)
-			}
-			slot.items = m.overlayItems(&slot.rev)
-			if len(slot.items) == 0 {
-				slot.open.Set(false)
-			}
+		opened := slot.open.Get(c)
+		if renderTrigger == nil {
+			return
 		}
-		closeMenu := func() { slot.open.Set(false) }
-		toggle := func() {
-			inClick := slot.inClick
-			ignore := slot.ignoreClick
-			overToggled := slot.overlayToggled
-			slot.inClick = false
-			slot.ignoreClick = false
-			slot.overlayToggled = false
-			if cfg.presentation == SystemMenus && c != nil && build != nil {
-				var m Menu
-				build(&m)
-				if len(m.items) == 0 {
-					slot.open.Set(false)
-					return
-				}
-				if showNativeMenu(c, &m, &slot.rev, slot.triggerBounds.X, slot.triggerBounds.Y+slot.triggerBounds.H) {
-					slot.open.Set(false)
-					return
-				}
-			}
-			if inClick && (ignore || overToggled) {
-				return
-			}
-			slot.open.Set(!slot.open.Peek())
+		trig := renderTrigger(c, opened)
+		if !trig.Valid() {
+			return
 		}
 		animate := !ReducedMotion(c) && MotionEnabled(c, true)
 		menuOpts := incipitMenuOpts(semantic, scale, label, PopoverTransition(scale, animate))
-		menuOpts.OnOpenChange = func(bool) {
-			slot.overlayToggled = true
+		menuOpts.Disabled = trig.IsDisabled()
+		menuOpts.ItemsFunc = func() []overlay.MenuItem {
+			if build == nil {
+				return nil
+			}
+			var m Menu
+			build(&m)
+			return m.overlayItems(&slot.rev)
 		}
-		overlay.Menu(c, &slot.open, slot.items,
-			func(c *ui.Ctx, h ui.Node, opened bool) {
-				h = h.
-					OnLayout(func(bounds, _ geom.RectF) {
-						slot.triggerBounds = bounds
-					}).
-					OnPointerDown(func(*ui.InputEvent) {
-						slot.ignoreClick = opened && !slot.open.Peek()
-						slot.overlayToggled = false
-						slot.inClick = false
-					}).
-					OnClick(func(*ui.InputEvent) {
-						slot.inClick = true
-					})
-				if renderTrigger != nil {
-					renderTrigger(c, h, opened, toggle)
+		if cfg.presentation == SystemMenus && c != nil && build != nil {
+			menuOpts.OnNativeOpen = func(anchor geom.RectF) bool {
+				var m Menu
+				build(&m)
+				if len(m.items) == 0 {
+					return true
 				}
-			},
+				return showNativeMenu(c, &m, &slot.rev, anchor.X, anchor.Y+anchor.H)
+			}
+		}
+		closeMenu := func() { slot.open.Set(false) }
+		out = overlay.AttachMenu(c, trig, &slot.open, nil,
 			func(c *ui.Ctx, h ui.Node, it overlay.MenuItem, st overlay.MenuRenderItemState) {
 				renderIncipitMenuItem(c, h, it, st, semantic, scale, closeMenu)
 			},
 			menuOpts,
 		)
-	})
+	}
+	if nav.CurrentToolbar(c) != nil {
+		render(c)
+	} else {
+		ui.Scope(c, render)
+	}
+	return out
 }
 
 // AttachContextMenu renders target wrapped in an overlay.ContextMenu built lazily via build.
 func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func(*Menu), renderTarget func(c *ui.Ctx, h ui.Node), opts ...ContextMenuOpts) {
 	cfg := menuStyleKey.Get(c)
 	scale := UIFontSize(c)
-	slot := ui.Use[contextMenuSlot](c)
+	slot := ui.Use[menuSlot](c)
 	ui.Scope(c, func(c *ui.Ctx) {
 		slot.rev.Get(c)
-		if slot.open.Get(c) {
-			var m Menu
-			if build != nil {
-				build(&m)
-			}
-			slot.items = m.overlayItems(&slot.rev)
-			if len(slot.items) == 0 {
-				slot.open.Set(false)
-			}
-		}
 		nonFocusable := len(opts) > 0 && opts[0].Focusable != nil && !*opts[0].Focusable
 		var onNativeOpen func(x, y float32) bool
 		if cfg.presentation == SystemMenus && c != nil && build != nil {
@@ -384,15 +277,23 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 		controls := theme.DefaultControls.Scaled(scale)
 		inset := theme.Space04.DIPs(scale) + 1
 		animate := !ReducedMotion(c) && MotionEnabled(c, true)
-		overlay.ContextMenu(c, slot.items, renderTarget,
+		overlay.ContextMenu(c, nil, renderTarget,
 			func(c *ui.Ctx, h ui.Node, it overlay.MenuItem, st overlay.MenuRenderItemState) {
 				renderIncipitMenuItem(c, h, it, st, semantic, scale, closeMenu)
 			},
 			overlay.ContextMenuOpts{
-				Open:             &slot.open,
-				NonFocusable:     nonFocusable,
-				Label:            label,
-				ZOrder:           240,
+				Open:         &slot.open,
+				NonFocusable: nonFocusable,
+				Label:        label,
+				ZOrder:       240,
+				ItemsFunc: func() []overlay.MenuItem {
+					if build == nil {
+						return nil
+					}
+					var m Menu
+					build(&m)
+					return m.overlayItems(&slot.rev)
+				},
 				OnNativeOpen:     onNativeOpen,
 				Transition:       PopoverTransition(scale, animate),
 				Flyout:           true,
@@ -408,23 +309,12 @@ func AttachContextMenu(c *ui.Ctx, semantic theme.Theme, label string, build func
 	})
 }
 
-type editContextMenuSlot struct {
-	lastOpen bool
-	inNative bool
-}
-
 // RenderEditContextMenu returns an edit.TextInputOpts.RenderContextMenu callback
 // that presents Cut, Copy, Paste, and Select All with Incipit's localized labels,
 // active theme, and menu presentation (native popup under SystemMenus, raised
 // hairline OS flyout under FlyoutMenus).
-//
-// Under SystemMenus, Etch's c.PopupMenu defers the OS modal menu loop via
-// PostOnMain (never blocking Build), and the rising-edge/re-entrancy gate
-// ensures showNativeMenu is attempted at most once per open cycle without
-// re-triggering on fallback frames.
 func RenderEditContextMenu(semantic theme.Theme) func(*ui.Ctx, edit.TextContextMenuParts) {
 	return func(c *ui.Ctx, p edit.TextContextMenuParts) {
-		slot := ui.Use[editContextMenuSlot](c)
 		cfg := menuStyleKey.Get(c)
 		scale := UIFontSize(c)
 		controls := theme.DefaultControls.Scaled(scale)
@@ -439,30 +329,18 @@ func RenderEditContextMenu(semantic theme.Theme) func(*ui.Ctx, edit.TextContextM
 		opts.FlyoutRadius = controls.PanelRadius
 		opts.FlyoutFadeIn = true
 		opts.FlyoutSubmenuPad = inset + Rim
-
-		if p.IsOpen {
+		opts.Items = nil
+		opts.ItemsFunc = func() []overlay.MenuItem {
 			var m Menu
 			m.EditItems(p.CanCommand, p.RunCommand)
-			if cfg.presentation == SystemMenus && !slot.lastOpen && !slot.inNative {
-				slot.inNative = true
-				opened := showNativeMenu(c, &m, nil, float64(p.X), float64(p.Y))
-				slot.inNative = false
-				if opened {
-					if p.Open != nil {
-						p.Open.Set(false)
-					} else {
-						opts.Open = nil
-					}
-					opts.Items = nil
-					overlay.PopupContextMenu(c, opts)
-					return
-				}
+			return m.overlayItems(nil)
+		}
+		if cfg.presentation == SystemMenus {
+			opts.OnNativeOpen = func(x, y float32) bool {
+				var m Menu
+				m.EditItems(p.CanCommand, p.RunCommand)
+				return showNativeMenu(c, &m, nil, float64(x), float64(y))
 			}
-			slot.lastOpen = true
-			opts.Items = m.overlayItems(nil)
-		} else {
-			slot.lastOpen = false
-			opts.Items = nil
 		}
 
 		closeMenu := func() {

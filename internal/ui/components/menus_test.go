@@ -39,8 +39,8 @@ func TestMenuSysMenuConversion(t *testing.T) {
 	if len(items) != 6 {
 		t.Fatalf("sysMenu items len = %d, want 6", len(items))
 	}
-	if items[0].Label != "Open" || items[0].Accelerator != "Super+o" || items[0].Icon == nil {
-		t.Fatalf("item 0 = %+v, want Open Super+o with Icon", items[0])
+	if items[0].Label != "Open" || items[0].Accelerator != "Super+O" || items[0].Icon == nil {
+		t.Fatalf("item 0 = %+v, want Open Super+O with Icon", items[0])
 	}
 	if items[0].Icon != nativeMenuIcon(IconPin.MenuIcon()) {
 		t.Fatal("expected nativeMenuIcon to reuse cached template icon")
@@ -151,10 +151,8 @@ func TestIncipitFlyoutMenuPresentationAndSubmenuPad(t *testing.T) {
 					m.Submenu("More", func(sub *Menu) {
 						sub.Item("Inside", nil)
 					})
-				}, func(c *ui.Ctx, h ui.Node, _ bool, toggle func()) {
-					h.Pos(20, 16).Size(ui.Px(80), ui.Px(28)).OnClick(func(*ui.InputEvent) {
-						toggle()
-					}).Body(func() {
+				}, func(c *ui.Ctx, _ bool) ui.Node {
+					return ui.Box(c).Pos(20, 16).Size(ui.Px(80), ui.Px(28)).Body(func() {
 						ui.Text(c, "Actions", ui.TextStyle{Size: 13})
 					})
 				})
@@ -374,10 +372,8 @@ func TestIncipitMenuColumnAlignmentAndPalette(t *testing.T) {
 					m.Submenu("Sub", func(sub *Menu) {
 						sub.Item("SubChild", nil)
 					}).Shortcut(sysinput.ModSuper, sysinput.KeyD)
-				}, func(c *ui.Ctx, h ui.Node, _ bool, toggle func()) {
-					h.Pos(16, 12).Size(ui.Px(80), ui.Px(28)).OnClick(func(*ui.InputEvent) {
-						toggle()
-					}).Body(func() {
+				}, func(c *ui.Ctx, _ bool) ui.Node {
+					return ui.Box(c).Pos(16, 12).Size(ui.Px(80), ui.Px(28)).Body(func() {
 						ui.Text(c, "Menu", ui.TextStyle{Size: 13})
 					})
 				})
@@ -510,10 +506,8 @@ func TestIncipitMenuPaletteArrowNavigation(t *testing.T) {
 						pal.Item("First", func() { picked = "first" }).Swatch(ui.Hex(0xEF4444)).Radio(true)
 						pal.Item("Second", func() { picked = "second" }).Swatch(ui.Hex(0x3B82F6)).Radio(false)
 					})
-				}, func(c *ui.Ctx, h ui.Node, _ bool, toggle func()) {
-					h.Pos(16, 12).Size(ui.Px(80), ui.Px(28)).OnClick(func(*ui.InputEvent) {
-						toggle()
-					}).Body(func() {
+				}, func(c *ui.Ctx, _ bool) ui.Node {
+					return ui.Box(c).Pos(16, 12).Size(ui.Px(80), ui.Px(28)).Body(func() {
 						ui.Text(c, "Menu", ui.TextStyle{Size: 13})
 					})
 				})
@@ -633,24 +627,15 @@ func TestIncipitMenuNearBoundaryFullWidthAndNoShortcutOverlap(t *testing.T) {
 	}
 }
 
-func TestMenuEntryAcceleratorPreservesMacOSSymbols(t *testing.T) {
+func TestMenuEntryStructuredAcceleratorsAndChords(t *testing.T) {
 	t.Parallel()
-	cases := []struct {
+	for _, tc := range []struct {
 		in   string
 		want string
 	}{
-		{"⌘X", "Super+X"},
-		{"⌘C", "Super+C"},
-		{"⌘V", "Super+V"},
-		{"⌘A", "Super+A"},
-		{"⇧⌘Z", "Shift+Super+Z"},
-		{"⌥⌘I", "Alt+Super+I"},
-		{"⌃A", "Ctrl+A"},
-		{"⌘⌫", "Super+backspace"},
 		{"Ctrl+X", "Ctrl+X"},
 		{"CmdOrCtrl+S", "CmdOrCtrl+S"},
-	}
-	for _, tc := range cases {
+	} {
 		var m Menu
 		m.Item("Test", nil).Accelerator(tc.in)
 		sm := m.sysMenu(nil)
@@ -662,6 +647,16 @@ func TestMenuEntryAcceleratorPreservesMacOSSymbols(t *testing.T) {
 		if ov[0].Shortcut != tc.in {
 			t.Errorf("Accelerator(%q) -> overlay Shortcut=%q, want %q", tc.in, ov[0].Shortcut, tc.in)
 		}
+	}
+
+	var chordMenu Menu
+	chordMenu.Item("Bold", nil).Chord(keymap.NewChord("b", keymap.ModifiersPrimary))
+	chordItems := chordMenu.sysMenu(nil).Items()
+	if chordItems[0].Accelerator != "CmdOrCtrl+b" {
+		t.Fatalf("Chord native Accelerator = %q, want CmdOrCtrl+b", chordItems[0].Accelerator)
+	}
+	if ov := chordMenu.overlayItems(nil); ov[0].Shortcut == "" {
+		t.Fatal("Chord overlay Shortcut is empty")
 	}
 
 	var editMenu Menu

@@ -158,6 +158,10 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 							Placeholder:       f.Placeholder,
 							Label:             f.Label,
 							Style:             style,
+							TextColor:         semantic.Text.Default,
+							PlaceholderColor:  semantic.Text.Muted,
+							CaretColor:        semantic.Accent.Foreground,
+							SelectionColor:    semantic.Accent.Muted,
 							RenderContextMenu: components.RenderEditContextMenu(semantic),
 							OnChange: func(v string) {
 								if f.Value != nil {
@@ -181,53 +185,16 @@ func (f queryField) View(s *State, c *ui.Ctx, semantic theme.Theme) *ui.Ref {
 									ev.StopPropagation()
 								}
 							},
-							Render: func(c *ui.Ctx, st edit.TextInputRenderState) {
-								ui.Box(c).W(ui.Pct(1)).MinW(ui.Px(0)).H(ui.Px(lineH)).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect).Body(func() {
-									for i, sr := range st.SelectionRects {
-										ui.Key(c, i, func() {
-											ui.Box(c).Absolute().Pos(float32(sr.X), float32(sr.Y)).Size(ui.Px(float32(sr.W)), ui.Px(float32(sr.H))).
-												Bg(semantic.Accent.Muted).PassThrough()
-										})
-									}
-									if st.Empty {
-										ui.Text(c, st.Placeholder, style).Fg(semantic.Text.Muted).NoWrap().
-											OnLayout(func(bounds, _ geom.RectF) {
-												if st.OnTextLayout != nil {
-													st.OnTextLayout(bounds)
-												}
-											})
-									} else {
-										spans := queryRichSpans(f.prefix(), st.Text, semantic)
-										ui.RichText(c, spans...).TextStyle(ui.TextStyle{
-											Family:     theme.UIFontFamily,
-											Size:       textSize,
-											LineHeight: lineH / max(textSize, 1),
-										}).NoWrap().TranslateX(-st.ScrollX).OnLayout(func(bounds, _ geom.RectF) {
-											if st.OnTextLayout != nil {
-												st.OnTextLayout(bounds)
-											}
-										})
-									}
-									if st.HasMarked {
-										ui.Key(c, "marked", func() {
-											for i, mr := range st.MarkedRects {
-												ui.Key(c, i, func() {
-													ui.Box(c).Absolute().
-														Pos(float32(mr.X), float32(mr.Y+max(mr.H-1.5, 0))).
-														Size(ui.Px(float32(mr.W)), ui.Px(1.5)).
-														Bg(semantic.Accent.Foreground.ScaleAlpha(0.85)).PassThrough()
-												})
-											}
-										})
-									}
-									if st.CaretVisible && st.CaretRect.H > 0 {
-										ui.Box(c).Absolute().
-											Pos(float32(st.CaretRect.X), float32(st.CaretRect.Y)).
-											Size(ui.Px(max(1.5, float32(st.CaretRect.W))), ui.Px(float32(st.CaretRect.H))).
-											Bg(semantic.Accent.Foreground).PassThrough().
-											Bind().Opacity(st.CaretOpacity)
-									}
-								})
+							RenderText: func(c *ui.Ctx, st edit.TextInputRenderState) ui.Node {
+								if st.Empty {
+									return ui.Node{}
+								}
+								spans := queryRichSpans(f.prefix(), st.Text, semantic)
+								return ui.RichText(c, spans...).TextStyle(ui.TextStyle{
+									Family:     theme.UIFontFamily,
+									Size:       textSize,
+									LineHeight: lineH / max(textSize, 1),
+								}).NoWrap()
 							},
 						}).Ref(inputRef).W(ui.Flex(1)).MinW(ui.Px(0)).H(ui.Pct(1)).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect)
 						if f.Focus {
@@ -376,7 +343,7 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 					Radius(metrics.PanelRadius - pad).Bg(semantic.GhostElement.Hover).ZOrder(-1).
 					PassThrough()
 				if animate {
-					hl.Animate(ui.Anim{Key: shellFLIPKey("qf-hl-" + prefix), Layout: true, Spring: components.Settle(components.MotionNormal)})
+					hl.Animate(ui.Anim{Key: shellFLIPKey("qf-hl-" + prefix), Props: ui.AnimPos, Spring: components.Settle(components.MotionNormal)})
 				}
 				for _, item := range items {
 					item := item

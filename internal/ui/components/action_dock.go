@@ -150,51 +150,74 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 		st.prev = nextPrev
 		st.initialized = true
 
-		dock = nav.Toolbar(c, func(tb *nav.ToolbarScope) {
-			ui.Provide(c, toolbarScopeKey, tb, func() {
-				for idx, g := range d.Groups {
-					index, group := idx, g
-					key := actionGroupKey(group, index)
-					pg := st.prev[key]
-					label := group.Label
-					if label == "" {
-						label = d.Label
+		dockProps := ui.AnimVisual | ui.AnimSize
+		if d.Move {
+			dockProps |= ui.AnimPos
+		}
+		dock = nav.Toolbar(c, func(_ *nav.ToolbarScope) {
+			for idx, g := range d.Groups {
+				index, group := idx, g
+				key := actionGroupKey(group, index)
+				pg := st.prev[key]
+				label := group.Label
+				if label == "" {
+					label = d.Label
+				}
+				ui.Key(c, "group-"+key, func() {
+					row := ui.Row(c).
+						Shrink(0).
+						Align(ui.AlignStart, ui.AlignCenter).
+						Gap(gap).
+						Animate(ui.Anim{Props: ui.AnimPos, Spring: dockSpring}).
+						OnLayout(func(bounds, _ geom.RectF) {
+							pg.absX, pg.absY, pg.measured = float32(bounds.X), float32(bounds.Y), true
+						})
+					if index > 0 {
+						row = row.PadStart(gap)
 					}
-					ui.Key(c, "group-"+key, func() {
-						row := ui.Row(c).
+					if d.Animate && pg.enterFrom < 1 {
+						p := ui.Spring(c, 1, Settle(MotionScene), pg.enterFrom)
+						op := p.Clamp(c, 0, 1)
+						row.Bind().Opacity(op).Scale(ui.Lerp(c, 0.8, 1.0, op))
+					}
+					row.Body(func() {
+						if index > 0 {
+							VerticalDivider(c, semantic)
+						}
+						ui.Row(c).
+							Access(ui.Access{Role: input.RoleGroup, Label: label}).
 							Shrink(0).
 							Align(ui.AlignStart, ui.AlignCenter).
-							Gap(gap).
-							Animate(ui.Anim{Layout: true, Spring: dockSpring}).
-							OnLayout(func(bounds, _ geom.RectF) {
-								pg.absX, pg.absY, pg.measured = float32(bounds.X), float32(bounds.Y), true
+							Gap(theme.Space02.DIPs(scale)).
+							Body(func() {
+								renderActionGroupBody(c, true, group)
 							})
-						if index > 0 {
-							row = row.PadStart(gap)
-						}
-						if d.Animate && pg.enterFrom < 1 {
-							p := ui.Spring(c, 1, Settle(MotionScene), pg.enterFrom)
-							op := p.Clamp(c, 0, 1)
-							row.Bind().Opacity(op).Scale(ui.Lerp(c, 0.8, 1.0, op))
-						}
-						row.Body(func() {
-							if index > 0 {
-								VerticalDivider(c, semantic)
-							}
-							ui.Row(c).
-								Access(ui.Access{Role: input.RoleGroup, Label: label}).
-								Shrink(0).
-								Align(ui.AlignStart, ui.AlignCenter).
-								Gap(theme.Space02.DIPs(scale)).
-								Body(func() {
-									renderActionGroupBody(c, true, group)
-								})
-						})
 					})
+				})
+			}
+		}, nav.ToolbarOpts{
+			Label:       d.Label,
+			Orientation: focus.Horizontal,
+		}).
+			Align(ui.AlignStart, ui.AlignCenter).
+			Clip(ui.ClipRounded).
+			PadAll(pad).
+			Radius(metrics.DockRadius - (room - pad)).
+			Border(ui.Border{Width: keeps, Color: semantic.Border.Variant.ScaleAlpha(keeps)}).
+			Bg(semantic.Surface.Panel).
+			Animate(ui.Anim{Props: dockProps, Spring: dockSpring}).
+			OnLayout(func(bounds, _ geom.RectF) {
+				st.dockX, st.dockY, st.dockMeasured = float32(bounds.X), float32(bounds.Y), true
+				if !st.wrapped && bounds.W > 0 {
+					st.lineW = float32(bounds.W)
 				}
+			})
 
-				// Exiting groups float in place without occupying layout space so the dock pill
-				// and surviving siblings glide cleanly via L1 LayoutTransition without any jump.
+		// Exiting groups float in place outside nav.Toolbar's ToolbarScope so
+		// their fading ghost controls never register into roving focus, while
+		// staying in the dock's layout coordinate space and clip.
+		if len(st.exiting) > 0 {
+			dock.Body(func() {
 				for _, ex := range st.exiting {
 					ex := ex
 					ui.Key(c, "exit-"+ex.key, func() {
@@ -215,39 +238,21 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 							row = row.PadStart(gap)
 						}
 						row.Body(func() {
-							ui.Provide(c, toolbarScopeKey, nil, func() {
-								if ex.hasDivider {
-									VerticalDivider(c, semantic)
-								}
-								ui.Row(c).
-									Shrink(0).
-									Align(ui.AlignStart, ui.AlignCenter).
-									Gap(theme.Space02.DIPs(scale)).
-									Body(func() {
-										renderActionGroupBody(c, false, ex.group)
-									})
-							})
+							if ex.hasDivider {
+								VerticalDivider(c, semantic)
+							}
+							ui.Row(c).
+								Shrink(0).
+								Align(ui.AlignStart, ui.AlignCenter).
+								Gap(theme.Space02.DIPs(scale)).
+								Body(func() {
+									renderActionGroupBody(c, false, ex.group)
+								})
 						})
 					})
 				}
 			})
-		}, nav.ToolbarOpts{
-			Label:       d.Label,
-			Orientation: focus.Horizontal,
-		}).
-			Align(ui.AlignStart, ui.AlignCenter).
-			Clip(ui.ClipRounded).
-			PadAll(pad).
-			Radius(metrics.DockRadius - (room - pad)).
-			Border(ui.Border{Width: keeps, Color: semantic.Border.Variant.ScaleAlpha(keeps)}).
-			Bg(semantic.Surface.Panel).
-			Animate(ui.Anim{Layout: d.Move, Size: true, Spring: dockSpring}).
-			OnLayout(func(bounds, _ geom.RectF) {
-				st.dockX, st.dockY, st.dockMeasured = float32(bounds.X), float32(bounds.Y), true
-				if !st.wrapped && bounds.W > 0 {
-					st.lineW = float32(bounds.W)
-				}
-			})
+		}
 	})
 
 	if st.wrapped {

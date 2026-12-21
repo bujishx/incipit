@@ -89,7 +89,7 @@ func (s *State) confirmButton(
 		spec := ui.PresenceSpec{
 			Enter: components.Settle(components.MotionQuick),
 			Exit:  components.Settle(components.MotionQuick),
-			From:  ui.Visual{}.Opacity(0).Scale(0.92),
+			From:  ui.PresenceVisual{}.Opacity(0).Scale(0.92),
 		}
 		if !animate {
 			snap := ui.SpringSpec{Instant: true}
@@ -225,7 +225,7 @@ func (s *State) lingering(c *ui.Ctx, key string, shown, animate bool, fn func())
 	spec := ui.PresenceSpec{
 		Enter: components.Glide(components.MotionNormal),
 		Exit:  components.Glide(components.MotionNormal),
-		From:  ui.Visual{}.Opacity(0),
+		From:  ui.PresenceVisual{}.Opacity(0),
 	}
 	if !animate {
 		snap := ui.SpringSpec{Instant: true}

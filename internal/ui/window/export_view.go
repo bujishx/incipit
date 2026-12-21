@@ -248,8 +248,8 @@ func (a *AppState) exportPlace(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 		}
 		m.Separator()
 		m.Item(locales.ChooseFolderEllipsis(), func() { a.chooseExportDir() })
-	}, func(c *ui.Ctx, h ui.Node, opened bool, toggle func()) {
-		button := h.
+	}, func(c *ui.Ctx, opened bool) ui.Node {
+		button := ui.Row(c).
 			PreserveFocus().
 			Disabled(job.writing).
 			H(ui.Px(controls.InlineHeight)).
@@ -270,8 +270,7 @@ func (a *AppState) exportPlace(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 					Hover:  ui.Visual{}.Bg(semantic.Element.Hover),
 					Focus:  ui.Visual{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
 					Spring: components.HoverInSpring(animate),
-				}).
-				OnClick(func(*ui.InputEvent) { toggle() })
+				})
 		}
 		button = components.Hint(c, semantic, button, shownPath(job.dir), "", components.HintBelow)
 		button.Body(func() {
@@ -281,6 +280,7 @@ func (a *AppState) exportPlace(c *ui.Ctx, semantic theme.Theme, m exportMetrics,
 				components.Icon(c, components.IconChevronDown.SVG(), 12*m.k, semantic.Icon.Muted).Shrink(0)
 			})
 		})
+		return button
 	})
 }
 
