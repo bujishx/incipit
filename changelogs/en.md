@@ -1,3 +1,11 @@
+### 1.0.0-alpha.18
+
+Fixes for Desk interaction, the Go to Sheet switcher, and trackpad scrolling stability.
+
+- **Back button no longer moves the caret:** Clicking **Back to the Field** in a Desk sheet header no longer passes the pointer press through to the editor underneath or repositions your cursor.
+- **Undimmed Go to Sheet (`⌘P`) panel:** Fixed layer stacking so the Desk switcher renders cleanly above its dimming backdrop instead of appearing dimmed behind it.
+- **Steadier Desk trackpad scrolling:** Vertical trackpad scrolling and momentum now stay locked to the active sheet without drifting into horizontal Desk overscroll, and intentional horizontal edge pulls use firmer resistance.
+
 ### 1.0.0-alpha.17
 
 Sharper typography across bold, prose, and UI text, plus restored left-lane alignment on the Field.
