@@ -1,3 +1,10 @@
+### 1.0.0-alpha.17
+
+Sharper typography across bold, prose, and UI text, plus restored left-lane alignment on the Field.
+
+- **Crisper text without animation jitter:** Removed double stem-darkening in the renderer and aligned glyphs to each platform's native subpixel phases and baselines, keeping bold headings, body prose, and UI labels crisp at rest while Field-to-Desk transitions stay smooth.
+- **Centered Field left lane:** Restored centering of the left-lane buttons and contents rail within the actual empty space beside the Field's columns across window widths.
+
 ### 1.0.0-alpha.16
 
 Migrated to the new Etch UI engine for faster, lighter rendering, alongside smarter multilingual spell checking, smoother scrolling, and reliability fixes across platforms.
