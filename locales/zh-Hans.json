@@ -458,6 +458,8 @@
   "policiesFiguresDescription": "拖入、粘贴或通过 {figures_insert} 插入的图片会成为带图注的插图，粘贴 Markdown 图片时会自动以其替代文本作为图注；{core_dismiss} 可在图片与图注之间切换。",
   "policiesTags": "标签",
   "policiesTagsDescription": "在正文中任意位置输入 # 加词语即可创建标签；每篇文稿会自动汇总其包含的标签。",
+  "policiesSlash": "斜杠命令",
+  "policiesSlashDescription": "在行首输入 / 打开命令菜单，快速切换段落格式或插入内容块。",
   "policiesPairs": "成对符号",
   "policiesPairsDescription": "输入左括号或左引号时自动补全右侧；向成对符号内删除时，会先选中整对符号。",
   "policiesNavigation": "导航",

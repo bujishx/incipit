@@ -458,6 +458,8 @@
   "policiesFiguresDescription": "拖曳、貼上或以 {figures_insert} 插入的圖片會成為附帶圖說的插圖，貼上的 Markdown 圖片會自動以替代文字作為圖說；{core_dismiss} 可在圖片與圖說間切換。",
   "policiesTags": "標籤",
   "policiesTagsDescription": "在文中任意處輸入 # 加上詞語即可建立標籤；每份文稿會自動彙整其寫入的所有標籤。",
+  "policiesSlash": "斜線命令",
+  "policiesSlashDescription": "在行首輸入 / 開啟命令選單，快速切換段落格式或插入內容區塊。",
   "policiesPairs": "成對符號",
   "policiesPairsDescription": "輸入左括號或左引號時自動補全另一側；向成對符號內刪除時，會先選取整組符號。",
   "policiesNavigation": "導覽",

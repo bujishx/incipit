@@ -12,7 +12,7 @@ import (
 var catalogLanguages = []string{"en", "ja", "zh-Hans", "zh-Hant"}
 
 func init() {
-	i18n.RegisterCatalog("locales", "en", catalogLanguages, 1021)
+	i18n.RegisterCatalog("locales", "en", catalogLanguages, 1023)
 }
 
 // Languages returns the catalog's supported languages in priority order.
@@ -410,6 +410,8 @@ var msgTblPoliciesFigures = [4]string{"Figures", "図・画像", "插图", "插�
 var msgTblPoliciesTables = [4]string{"Tables", "表", "表格", "表格"}
 var msgTblPoliciesTags = [4]string{"Tags", "タグ", "标签", "標籤"}
 var msgTblPoliciesTagsDescription = [4]string{"# and a word writes a tag anywhere in the text; each sheet collects the tags it writes.", "本文のどこでも # に続けて語句を入力するとタグになります。各シートに書いたタグは自動で集計されます。", "在正文中任意位置输入 # 加词语即可创建标签；每篇文稿会自动汇总其包含的标签。", "在文中任意處輸入 # 加上詞語即可建立標籤；每份文稿會自動彙整其寫入的所有標籤。"}
+var msgTblPoliciesSlash = [4]string{"Slash commands", "スラッシュコマンド", "斜杠命令", "斜線命令"}
+var msgTblPoliciesSlashDescription = [4]string{"Type / at the start of a line to switch block format or insert a block.", "行頭で / を入力すると、ブロック書式の切り替えや挿入メニューが開きます。", "在行首输入 / 打开命令菜单，快速切换段落格式或插入内容块。", "在行首輸入 / 開啟命令選單，快速切換段落格式或插入內容區塊。"}
 var msgTblPoliciesPairs = [4]string{"Pairs", "対になる記号", "成对符号", "成對符號"}
 var msgTblPoliciesPairsDescription = [4]string{"Brackets and quotes close themselves as you open them; deleting into a pair selects it first.", "括弧や引用符の開き記号を入力すると自動で閉じ記号が補われます。対の記号に向かって削除すると、まず対全体が選択されます。", "输入左括号或左引号时自动补全右侧；向成对符号内删除时，会先选中整对符号。", "輸入左括號或左引號時自動補全另一側；向成對符號內刪除時，會先選取整組符號。"}
 var msgTblPoliciesNavigation = [4]string{"Navigation", "ナビゲーション", "导航", "導覽"}
@@ -7017,6 +7019,24 @@ func (msgs Messages) PoliciesTagsDescription() string {
 }
 func PoliciesTagsDescriptionText() i18n.Text {
 	return i18n.Dynamic(func(_loc string) string { return In(_loc).PoliciesTagsDescription() })
+}
+
+// PoliciesSlash returns "Slash commands".
+// The name of a group of editor settings, in Settings.
+func PoliciesSlash() string                 { return In(i18n.Locale()).PoliciesSlash() }
+func (msgs Messages) PoliciesSlash() string { return catalogStatic(msgs.locale, &msgTblPoliciesSlash) }
+func PoliciesSlashText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).PoliciesSlash() })
+}
+
+// PoliciesSlashDescription returns "Type / at the start of a line to switch block format or insert a block.".
+// What a group of editor settings does, under its name in Settings.
+func PoliciesSlashDescription() string { return In(i18n.Locale()).PoliciesSlashDescription() }
+func (msgs Messages) PoliciesSlashDescription() string {
+	return catalogStatic(msgs.locale, &msgTblPoliciesSlashDescription)
+}
+func PoliciesSlashDescriptionText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).PoliciesSlashDescription() })
 }
 
 // PoliciesPairs returns "Pairs".
@@ -15295,6 +15315,8 @@ var staticKeyTables = map[string]*[4]string{
 	"policiesTables":                         &msgTblPoliciesTables,
 	"policiesTags":                           &msgTblPoliciesTags,
 	"policiesTagsDescription":                &msgTblPoliciesTagsDescription,
+	"policiesSlash":                          &msgTblPoliciesSlash,
+	"policiesSlashDescription":               &msgTblPoliciesSlashDescription,
 	"policiesPairs":                          &msgTblPoliciesPairs,
 	"policiesPairsDescription":               &msgTblPoliciesPairsDescription,
 	"policiesNavigation":                     &msgTblPoliciesNavigation,

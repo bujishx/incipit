@@ -28,6 +28,7 @@ import (
 	outlinepolicy "github.com/caelyreth/incipit/internal/editor/policies/outline"
 	"github.com/caelyreth/incipit/internal/editor/policies/pairs"
 	"github.com/caelyreth/incipit/internal/editor/policies/scopes"
+	"github.com/caelyreth/incipit/internal/editor/policies/slash"
 	"github.com/caelyreth/incipit/internal/editor/policies/spelling"
 	"github.com/caelyreth/incipit/internal/editor/policies/statistics"
 	"github.com/caelyreth/incipit/internal/editor/policies/tables"
@@ -46,7 +47,7 @@ import (
 var Manifest = policy.Manifest{
 	Enabled: []*policy.Policy{core.Policy, notation.Policy, pairs.Policy, markdown.Policy, formulas.Policy,
 		typography.Policy, cjk.Policy, navigation.Policy, scopes.Policy, deletion.Policy, formats.Policy,
-		blocks.Policy, code.Policy, lists.Policy, figures.Policy, tables.Policy, tags.Policy, words.Policy, spelling.Policy, history.Policy, feedback.Policy, find.Policy, guides.Policy,
+		blocks.Policy, code.Policy, lists.Policy, figures.Policy, tables.Policy, tags.Policy, slash.Policy, words.Policy, spelling.Policy, history.Policy, feedback.Policy, find.Policy, guides.Policy,
 		statistics.Policy, outlinepolicy.Policy},
 	Profile: profile.Profile,
 	Resolve: []policy.Order{

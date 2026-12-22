@@ -40,6 +40,8 @@ type Element struct {
 	Editor *Editor
 	// tags is the picker a tag being written opens (tags.go).
 	tags tagPicker
+	// slash is the picker a line-start "/" opens (slash.go).
+	slash slashPicker
 	// guessed holds the menu's corrections for the word it was opened on.
 	guessed guessed
 	// tools are the selection's (selection_tools.go).
@@ -496,7 +498,7 @@ func (el *Element) View(c *ui.Ctx) {
 		el.Pictures.SetWakeIfNil(el.wake)
 		reqFrame := el.wake
 		reqScrollDraw := func() {
-			if el.tools.shown || el.tags.open() {
+			if el.tools.shown || el.tags.open() || el.slash.open() {
 				el.wake()
 				return
 			}
@@ -686,7 +688,7 @@ func (el *Element) View(c *ui.Ctx) {
 						if ed.deco.Composition != nil {
 							return
 						}
-						if el.tagKeys(ev, at) {
+						if el.tagKeys(ev, at) || el.slashKeys(ev, at) {
 							reqFrame()
 							ev.StopPropagation()
 							return
@@ -735,7 +737,7 @@ func (el *Element) View(c *ui.Ctx) {
 								el.viewport = r
 								prevScroll := el.scroll
 								el.paintAt(p, r, focused, time.Unix(0, 0).Add(p.Now()), !el.reduceMotionActive())
-								if (el.tools.shown || el.tags.open()) && (el.viewMoving || el.acrossMoving || el.scroll != prevScroll) {
+								if (el.tools.shown || el.tags.open() || el.slash.open()) && (el.viewMoving || el.acrossMoving || el.scroll != prevScroll) {
 									el.wake()
 								}
 								if el.OnScroll != nil && el.scroll != prevScroll && el.OnScroll() {
@@ -792,8 +794,9 @@ func (el *Element) View(c *ui.Ctx) {
 			c.WakeAfter(clk.delay)
 		}
 		el.accessUnits(c)
-		el.syncTags()
+		el.syncPickers()
 		el.tagPickerView(c, focused)
+		el.slashPickerView(c, focused)
 		el.springs.begin(now, el.animate)
 		el.settle(pl, el.tools.shown)
 		el.selectionToolsView(c, pl, focused)

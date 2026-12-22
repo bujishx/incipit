@@ -29,6 +29,7 @@ var (
 	intentHeader     = vocab.NewIntentKind("ToggleHeader")
 	intentDropTable  = vocab.NewIntentKind("DeleteTable")
 	intentPickTag    = vocab.NewIntentKind("PickTag")
+	intentPickSlash  = vocab.NewIntentKind("PickSlash")
 	intentSetDialect = vocab.NewIntentKind("SetMathDialect")
 	intentTogDialect = vocab.NewIntentKind("ToggleMathDialect")
 	intentHeading    = vocab.NewIntentKind("JumpHeading")
@@ -53,6 +54,9 @@ type (
 	// the tag reads "#" and Name, and the caret goes past the space ending
 	// its word.
 	PickTag struct{ Name string }
+	// PickSlash clears the line-start "/..." command prefix up to byte offset To
+	// before the chosen block or insert command runs.
+	PickSlash struct{ To int }
 	// WrapQuote wraps the selected blocks in a quote.
 	WrapQuote struct{}
 	// MakeList makes each selected block an item of a list with attrs.
@@ -195,6 +199,7 @@ func (AlignColumns) Kind() vocab.IntentKind   { return intentAlignCol }
 func (ToggleHeader) Kind() vocab.IntentKind      { return intentHeader }
 func (DeleteTable) Kind() vocab.IntentKind       { return intentDropTable }
 func (PickTag) Kind() vocab.IntentKind           { return intentPickTag }
+func (PickSlash) Kind() vocab.IntentKind         { return intentPickSlash }
 func (SetMathDialect) Kind() vocab.IntentKind    { return intentSetDialect }
 func (ToggleMathDialect) Kind() vocab.IntentKind { return intentTogDialect }
 

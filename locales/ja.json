@@ -458,6 +458,8 @@
   "policiesFiguresDescription": "ドロップ、ペースト、または {figures_insert} で挿入した画像はキャプション付きの図になり、Markdown 画像をペーストすると代替テキストがキャプションになります。{core_dismiss} で画像とキャプションを行き来します。",
   "policiesTags": "タグ",
   "policiesTagsDescription": "本文のどこでも # に続けて語句を入力するとタグになります。各シートに書いたタグは自動で集計されます。",
+  "policiesSlash": "スラッシュコマンド",
+  "policiesSlashDescription": "行頭で / を入力すると、ブロック書式の切り替えや挿入メニューが開きます。",
   "policiesPairs": "対になる記号",
   "policiesPairsDescription": "括弧や引用符の開き記号を入力すると自動で閉じ記号が補われます。対の記号に向かって削除すると、まず対全体が選択されます。",
   "policiesNavigation": "ナビゲーション",

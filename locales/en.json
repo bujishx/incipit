@@ -1784,6 +1784,14 @@
   "@policiesTagsDescription": {
     "description": "What a group of editor settings does, under its name in Settings."
   },
+  "policiesSlash": "Slash commands",
+  "@policiesSlash": {
+    "description": "The name of a group of editor settings, in Settings."
+  },
+  "policiesSlashDescription": "Type / at the start of a line to switch block format or insert a block.",
+  "@policiesSlashDescription": {
+    "description": "What a group of editor settings does, under its name in Settings."
+  },
   "policiesPairs": "Pairs",
   "@policiesPairs": {
     "description": "The name of a group of editor settings, in Settings."

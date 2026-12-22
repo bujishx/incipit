@@ -143,9 +143,14 @@ func tagRows(tags []string, name string) []tagRow {
 // while the caret is in that tag, and closes as the caret leaves it.
 func (el *Element) syncTags() {
 	ed := el.Editor
-	tp := &el.tags
 	typed := ed.typed
 	ed.typed = false
+	el.syncTagsWith(typed)
+}
+
+func (el *Element) syncTagsWith(typed bool) {
+	ed := el.Editor
+	tp := &el.tags
 	sel := ed.Selection()
 	here, ok := tagHere{}, false
 	if ed.layout != nil && sel.Kind == doc.SelectText && sel.IsCollapsed() {
