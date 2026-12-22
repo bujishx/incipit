@@ -416,7 +416,7 @@ func (s *State) entryRow(c *ui.Ctx, semantic theme.Theme, e entry, trashed bool,
 						if e.in != "" {
 							foot = e.in + " · " + foot
 						}
-						components.TabularLabel(c, foot, theme.TextXSmall, semantic.Text.Muted).MaxLines(1).Opacity(0.7)
+						components.TabularLabel(c, foot, theme.TextXSmall, semantic.Text.Muted.ScaleAlpha(0.7)).MaxLines(1)
 					})
 				})
 			})
