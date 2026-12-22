@@ -1,3 +1,12 @@
+### 1.0.0-alpha.22
+
+Adds a line-start slash command picker, optional plain bold/italic styling, typographic bullet markers for unordered lists, and fixes toolbar menu layout overlap.
+
+- **Slash commands (`/`):** Typing `/` at the start of a line opens a caret-anchored command menu to switch block formats or insert blocks, with live filtering by label or short alias (`/h1`–`/h3`, `/ul`, `/ol`, `/quote`, `/code`, `/p`, `/image`, `/table`). Can be toggled independently under **Settings → Editor → Slash commands**. Thanks to lrj021029 for the suggestion.
+- **Highlight emphasis toggle:** Added **Highlight emphasis** under **Settings → Appearance → Writing Environment** so bold and italic text can either keep Incipit's soft highlight tint or render in plain weight and italics. Thanks to jadenquest for the suggestion.
+- **Unordered list marker style:** Added **Unordered list marker** under **Settings → Editor → Notation** to choose between Markdown dashes (`-`) and typographic bullets (`•`, `◦`, `▪` by nesting depth). Thanks to ywxzm03 for the suggestion.
+- **Toolbar Turn Into menu & layout fixes:** Fixed overlapping labels, shortcuts, and keycaps plus narrow hover highlights in the **Turn Into** popover menu (along with underlying flex sizing inside hugging containers, export image preview width, and empty tray alignment). Thanks to LiteratusX for the report.
+
 ### 1.0.0-alpha.21
 
 Hotfix for a crash when hovering through context-menu submenus, alongside smoother submenu switching and resource cleanup when closing flyouts and windows.
