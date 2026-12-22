@@ -106,10 +106,9 @@ func (s *State) infoView(c *ui.Ctx, semantic theme.Theme, animate bool) {
 		pad := theme.Space20.DIPs(scale)
 		d.Backdrop.Bg(semantic.Surface.Background.ScaleAlpha(0.6)).PadAll(pad)
 		d.Backdrop.Bind().Opacity(d.State.Progress)
-		panel := d.Panel.Apply(components.RaisedSurface(semantic, scale)).
-			W(ui.Px(infoWidth * k)).MaxW(ui.Pct(1)).PadAll(pad)
-		panel.Bind().Opacity(d.State.Progress)
-		panel.Body(func() {
+		d.Panel.Apply(components.RaisedSurface(semantic, scale)).
+			W(ui.Px(infoWidth * k)).MaxW(ui.Pct(1)).PadAll(pad).
+			Bind().Opacity(d.State.Progress).Body(func() {
 			ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space16.DIPs(scale)).Body(func() {
 				ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
 					components.Headline(c, sheet.Title, theme.HeadlineSmall, semantic.Text.Heading).

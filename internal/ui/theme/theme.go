@@ -7,9 +7,9 @@ import (
 	"math"
 	"time"
 
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/app/themes"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/ui"
 )
 
 type Appearance uint8
@@ -469,7 +469,7 @@ func Provide(c *ui.Ctx, settings Settings, semantic Theme, body func()) {
 				Family: UIFontFamily,
 				Size:   norm.UIFontSize,
 			}, func() {
-				ui.Provide(c, ui.EnvFg(), semantic.Text.Default, body)
+				ui.WithFg(c, semantic.Text.Default, body)
 			})
 		})
 	})

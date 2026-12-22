@@ -48,13 +48,12 @@ func Hint(c *ui.Ctx, semantic theme.Theme, el ui.Node, label, binding string, si
 
 	return overlay.AttachTooltip(c, el,
 		func(c *ui.Ctx, h ui.Node, st overlay.OverlayState) {
-			h = h.Apply(RaisedSurface(semantic, scale)).
+			h.Apply(RaisedSurface(semantic, scale)).
 				PadXY(8*k, 4*k).
 				Radius(8 * k).
 				Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
-				Shadow(ui.Shadow{OffsetY: 2 * k, Blur: 10 * k, Color: ui.RGBA(0, 0, 0, 0.14)})
-			h.Bind().Opacity(st.Progress)
-			h.Body(func() {
+				Shadow(ui.Shadow{OffsetY: 2 * k, Blur: 10 * k, Color: ui.RGBA(0, 0, 0, 0.14)}).
+				Bind().Opacity(st.Progress).Body(func() {
 				ui.Row(c).Align(ui.AlignStart, ui.AlignCenter).Gap(8 * k).Body(func() {
 					CenteredLabel(c, label, theme.TextSmall, semantic.Text.Default)
 					if binding != "" {

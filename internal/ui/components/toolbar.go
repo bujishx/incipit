@@ -277,11 +277,11 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Node, ps overlay
 	scale := UIFontSize(c)
 	pad := theme.Space04.DIPs(scale)
 	row := theme.DefaultControls.Scaled(scale).Height
-	container := panel.Apply(RaisedSurface(semantic, scale)).
+	bind := panel.Apply(RaisedSurface(semantic, scale)).
 		PadAll(pad).
 		MinW(ui.Px(220 * scale / theme.DefaultUIFontSize)).
-		Access(ui.Access{Role: input.RoleMenu, Label: g.Label})
-	container.Bind().Opacity(ps.Progress)
+		Access(ui.Access{Role: input.RoleMenu, Label: g.Label}).
+		Bind().Opacity(ps.Progress)
 	if b.Animate {
 		rise := -theme.Space04.DIPs(scale)
 		if b.Side == HintAbove {
@@ -290,69 +290,68 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Node, ps overlay
 		if ps.Exiting {
 			rise /= 2
 		}
-		container.Bind().TranslateY(ui.Lerp(c, rise, 0, ps.Progress))
+		bind.TranslateY(ui.Lerp(c, rise, 0, ps.Progress))
 	}
-	container.
-		Body(func() {
-			style := KeycapStyle(semantic, scale, true)
-			ui.Col(c).Gap(0).Body(func() {
-				for _, t := range g.Tools {
-					t := t
-					ui.Key(c, t.ID, func() {
-						var states input.AccessStates
-						if t.Enabled {
-							states |= input.AccessFocusable
-						} else {
-							states |= input.AccessDisabled
+	bind.Body(func() {
+		style := KeycapStyle(semantic, scale, true)
+		ui.Col(c).Gap(0).Body(func() {
+			for _, t := range g.Tools {
+				t := t
+				ui.Key(c, t.ID, func() {
+					var states input.AccessStates
+					if t.Enabled {
+						states |= input.AccessFocusable
+					} else {
+						states |= input.AccessDisabled
+					}
+					if t.On {
+						states |= input.AccessChecked
+					}
+					activate := func() {
+						if closeFn != nil {
+							closeFn()
+						} else if b.Open != nil {
+							*b.Open = ""
 						}
-						if t.On {
-							states |= input.AccessChecked
-						}
-						activate := func() {
-							if closeFn != nil {
-								closeFn()
-							} else if b.Open != nil {
-								*b.Open = ""
-							}
-							b.run(t.ID)
-						}
-						item := control.Button(c, activate, control.ButtonOpts{
-							Label:         t.Label,
-							Role:          input.RoleMenuItem,
-							States:        states,
-							Disabled:      !t.Enabled,
-							PreserveFocus: true,
-						}).
-							H(ui.Px(row)).
-							PadXY(theme.Space08.DIPs(scale), 0).
-							Gap(theme.Space08.DIPs(scale)).
-							Align(ui.AlignStart, ui.AlignCenter).
-							Radius(theme.DefaultControls.Scaled(scale).Radius)
-						if !t.Enabled {
-							item = item.Opacity(DisabledOpacity)
-						} else {
-							item = item.Interactive(ui.Interactive{
-								Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover).HoverOut(HoverOutSpring(b.Animate)),
-								Spring: HoverInSpring(b.Animate),
-							})
-						}
-						item.Body(func() {
-							markSize := 14 * scale / theme.DefaultUIFontSize
-							ui.Box(c).Size(ui.Px(markSize), ui.Px(markSize)).Body(func() {
-								if t.On {
-									Icon(c, IconCheck.SVG(), markSize, semantic.Accent.Foreground)
-								}
-							})
-							CenteredLabel(c, t.Label, theme.TextSmall, semantic.Text.Default).W(ui.Flex(1))
-							if t.Binding != "" {
-								CenteredLabel(c, t.Binding, theme.TextXSmall, semantic.Text.Muted)
-							}
-							if b.Keyed && t.Cap != "" {
-								Keycaps(c, style, []string{t.Cap}, "")
+						b.run(t.ID)
+					}
+					item := control.Button(c, activate, control.ButtonOpts{
+						Label:         t.Label,
+						Role:          input.RoleMenuItem,
+						States:        states,
+						Disabled:      !t.Enabled,
+						PreserveFocus: true,
+					}).
+						H(ui.Px(row)).
+						PadXY(theme.Space08.DIPs(scale), 0).
+						Gap(theme.Space08.DIPs(scale)).
+						Align(ui.AlignStart, ui.AlignCenter).
+						Radius(theme.DefaultControls.Scaled(scale).Radius)
+					if !t.Enabled {
+						item = item.Opacity(DisabledOpacity)
+					} else {
+						item = item.Interactive(ui.Interactive{
+							Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover).HoverOut(HoverOutSpring(b.Animate)),
+							Spring: HoverInSpring(b.Animate),
+						})
+					}
+					item.Body(func() {
+						markSize := 14 * scale / theme.DefaultUIFontSize
+						ui.Box(c).Size(ui.Px(markSize), ui.Px(markSize)).Body(func() {
+							if t.On {
+								Icon(c, IconCheck.SVG(), markSize, semantic.Accent.Foreground)
 							}
 						})
+						CenteredLabel(c, t.Label, theme.TextSmall, semantic.Text.Default).W(ui.Flex(1))
+						if t.Binding != "" {
+							CenteredLabel(c, t.Binding, theme.TextXSmall, semantic.Text.Muted)
+						}
+						if b.Keyed && t.Cap != "" {
+							Keycaps(c, style, []string{t.Cap}, "")
+						}
 					})
-				}
-			})
+				})
+			}
 		})
+	})
 }

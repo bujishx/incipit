@@ -5,12 +5,12 @@ import (
 	"strings"
 	"time"
 
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 // A place is shown as a field or as a list (field-and-desk.md §4.7.6). The
@@ -191,7 +191,7 @@ func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animat
 	// as passing.
 	kept, keeps := s.scopeGroup()
 	keeps = keeps && kept.Listed && !s.inTrash()
-	box := ui.Col(c).W(ui.Px(size)).PadAll(pad).Gap(pad).Radius(size/2).
+	box := ui.Col(c).W(ui.Px(size)).PadAll(pad).Gap(pad).Radius(size / 2).
 		Border(ui.Border{Width: components.Rim, Color: semantic.Border.Variant}).Bg(semantic.Surface.Page).
 		Access(ui.Access{Role: input.RoleRadioGroup, Label: locales.View()})
 	// Where nothing can be listed, as the settings, it stands dimmed and
@@ -199,12 +199,11 @@ func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animat
 	open := s.Verb(VerbViewList).Enabled
 	dimTarget := boolFloat(open) + (1-boolFloat(open))*components.DisabledOpacity
 	dimCh := springHandle(c, box, "dim", dimTarget, components.MotionQuick, animate)
-	box.Bind().Opacity(dimCh)
 	face := components.Within(size, pad)
 	// The fill is one circle standing behind the choice shown, sliding to
 	// the other as the view turns, so the switch reads as one thing moving.
 	atCh := springHandle(c, box, "thumb", boolFloat(listed), components.MotionQuick, animate)
-	box.Body(func() {
+	box.Bind().Opacity(dimCh).Body(func() {
 		inset := components.Rim + pad
 		thumb := ui.Box(c).Absolute().Pos(inset, inset).Size(ui.Px(face), ui.Px(face)).Radius(face / 2).
 			Bg(semantic.Surface.Inverse).PassThrough().ZOrder(-1)
@@ -267,7 +266,7 @@ func (s *State) viewSwitch(c *ui.Ctx, semantic theme.Theme, size float32, animat
 						ui.Mix(c, semantic.Icon.Muted, semantic.Text.OnInverse, onCh))
 					if marked {
 						dot := 6 * k
-						ui.Box(c).Absolute().Pos(face-dot, 0).Size(ui.Px(dot), ui.Px(dot)).Radius(dot/2).
+						ui.Box(c).Absolute().Pos(face-dot, 0).Size(ui.Px(dot), ui.Px(dot)).Radius(dot / 2).
 							Bg(semantic.Families[theme.Unripe].Foreground).Border(ui.Border{Width: 1, Color: semantic.Surface.Page}).
 							PassThrough().Access(ui.Access{Label: locales.AlwaysShownAsAList()})
 					}

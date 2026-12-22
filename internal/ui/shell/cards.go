@@ -5,13 +5,13 @@ import (
 	"sort"
 	"time"
 
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/gfx/geom"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 // What the field shows comes from its sources (field-and-desk.md §4.4):
@@ -269,6 +269,7 @@ func (s *State) cardView(c *ui.Ctx, semantic theme.Theme, fr stageFrame, cd card
 			// never its layout: standing, a translation paints its text as text at
 			// rest, on whole pixels and with subpixel antialiasing.
 			var frame ui.Node
+			cacheScaled := false
 			if s.field.shiftActive {
 				if tr, ok := s.field.shiftTracks[fr.ID]; ok {
 					s0 := tr.startRect.W / max(fr.Size.W, 1)
@@ -282,7 +283,7 @@ func (s *State) cardView(c *ui.Ctx, semantic theme.Theme, fr stageFrame, cd card
 						u = s.field.shiftCh.Remap(c, s.field.changeFrom, 1, 0, 1)
 					}
 					frame = ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(fr.Size.W), ui.Px(h1)).
-						TransformOrigin(0, 0).Radius(12*m.k).Clip(ui.ClipRounded).Access(ui.Access{Role: input.RoleGroup})
+						TransformOrigin(0, 0).Radius(12 * m.k).Clip(ui.ClipRounded).Access(ui.Access{Role: input.RoleGroup})
 					sc := ui.Lerp(c, s0, s1, u)
 					bind := frame.Bind().
 						TranslateX(ui.Lerp(c, x0, x1, u)).
@@ -293,13 +294,15 @@ func (s *State) cardView(c *ui.Ctx, semantic theme.Theme, fr stageFrame, cd card
 					}
 					if abs32(h1-h0) > 0.25 {
 						bind.Height(ui.Div(c, ui.Lerp(c, tr.startRect.H, tr.endRect.H, u), sc))
+					} else if !cd.kind.drawsLive(s) {
+						cacheScaled = true
 					}
 				}
 			}
 			if frame.Key() == 0 {
 				frame = ui.Box(c).Absolute().Pos(0, 0).Size(ui.Px(fr.Size.W), ui.Px(fr.Rect.H/max(scale, 0.01))).
 					TransformOrigin(0, 0).ScaleXY(scale, scale).Translate(at.X+fr.Rect.X, at.Y+fr.Rect.Y).
-					Opacity(fr.Shown).Radius(12*m.k).Clip(ui.ClipRounded).Access(ui.Access{Role: input.RoleGroup})
+					Opacity(fr.Shown).Radius(12 * m.k).Clip(ui.ClipRounded).Access(ui.Access{Role: input.RoleGroup})
 			}
 			// The rim is inside the card's edge and takes room from what it holds:
 			// the contents stand within it, padded the less, so they are m.pad
@@ -307,33 +310,36 @@ func (s *State) cardView(c *ui.Ctx, semantic theme.Theme, fr stageFrame, cd card
 			ground := cd.kind.ground()
 			var groundColor ui.Color
 			rim := float32(0)
+			arriving := float32(0)
 			if ground {
 				rim = components.Rim
 				// Arriving, it is marked, unless it is its own row, which is.
-				arriving := float32(0)
 				if !slices.Contains(cd.rows, fr.ID) {
 					arriving = s.arrivalAt(fr.ID, s.frameNow(c))
 				}
 				groundColor = components.Blend(semantic.Surface.Page, semantic.Accent.Tint, arriving)
 				frame = frame.Bg(groundColor).Border(ui.Border{Width: rim, Color: semantic.Border.Variant})
 			}
+			if cacheScaled && arriving == 0 {
+				frame = frame.Cache(ui.CacheScaled)
+			}
 			frame.OnLayout(func(b, _ geom.RectF) {
 				place.box = b
 				s.syncCardRowPlaces(place)
 			})
-		frame.Body(func() {
-			box := ui.Col(c).Size(ui.Px(sh.size.W-2*rim), ui.Px(sh.size.H-2*rim)).Shrink(0).PadAll(m.pad - rim)
-			if ground {
-				box = box.Bg(groundColor)
-			}
-			if !current {
-				box = box.PassThrough().Disabled(true)
-			}
-			prevDrawing := s.field.drawingPlace
-			s.field.drawingPlace = place
-			cd.kind.view(s, c, semantic, box, fr, sh, current, m, animate)
-			s.field.drawingPlace = prevDrawing
-		})
+			frame.Body(func() {
+				box := ui.Col(c).Size(ui.Px(sh.size.W-2*rim), ui.Px(sh.size.H-2*rim)).Shrink(0).PadAll(m.pad - rim)
+				if ground {
+					box = box.Bg(groundColor)
+				}
+				if !current {
+					box = box.PassThrough().Disabled(true)
+				}
+				prevDrawing := s.field.drawingPlace
+				s.field.drawingPlace = place
+				cd.kind.view(s, c, semantic, box, fr, sh, current, m, animate)
+				s.field.drawingPlace = prevDrawing
+			})
 		})
 	})
 }

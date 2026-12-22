@@ -449,7 +449,7 @@ func (m *Menu) sysItems(rev *ui.State[uint64]) []*sysmenu.MenuItem {
 			click = func(*sysmenu.MenuItem, *etch.Window) {
 				fn()
 				if rev != nil {
-					rev.Set(rev.Peek() + 1)
+					rev.Update(func(v uint64) uint64 { return v + 1 })
 				}
 			}
 		}

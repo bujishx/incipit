@@ -3,12 +3,12 @@ package components
 import (
 	"math"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/gfx/svg"
 	"ekesti.dev/etch/kit/overlay"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 const (
@@ -49,7 +49,7 @@ func (m *Menu) overlayItems(rev *ui.State[uint64]) []overlay.MenuItem {
 			fn := sel
 			sel = func() {
 				fn()
-				rev.Set(rev.Peek() + 1)
+				rev.Update(func(v uint64) uint64 { return v + 1 })
 			}
 		}
 		item := overlay.MenuItem{

@@ -5,14 +5,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/gfx/text"
 	"ekesti.dev/etch/kit/edit"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // The pill is where the field's query is written, and the query's
@@ -29,7 +29,7 @@ func (s *State) horizonView(c *ui.Ctx, semantic theme.Theme, r stageRect, pillWC
 	s.field.actingCh = actingCh
 	s.field.actingShown = actingCh.Value()
 	// Pressed, Incipit's name goes home, as the field lane's Home does.
-	mark := ui.Row(c).Absolute().InsetTop(0).InsetRight(w/2 + gap).H(ui.Px(r.H)).
+	mark := ui.Row(c).Absolute().InsetTop(0).InsetRight(w/2+gap).H(ui.Px(r.H)).
 		TranslateY(r.Y).
 		Align(ui.AlignStart, ui.AlignCenter).PreserveFocus().Cursor(input.CursorPointer).
 		Access(ui.Access{
@@ -112,23 +112,20 @@ func (s *State) horizonStats(c *ui.Ctx, semantic theme.Theme, r stageRect, pillW
 		wrap.PassThrough()
 	}
 	standingCh := components.SpringChannel(c, "horizon-standing", boolFloat(s.actionsStand()), components.MotionQuick, animate)
-	wrap.Bind().TranslateX(pillWCh.Mul(c, 0.5)).Opacity(ui.Lerp(c, 1, 0, s.field.actingCh))
 	away := s.field.acting || s.actionsStand() || s.field.notice != nil || len(s.field.picked) > 0
-	wrap.Body(func() {
+	wrap.Bind().TranslateX(pillWCh.Mul(c, 0.5)).Opacity(ui.Lerp(c, 1, 0, s.field.actingCh)).Body(func() {
 		mid := ui.Box(c).H(ui.Px(r.H))
 		if !s.queryWritten() {
 			mid.PassThrough()
 		}
-		mid.Bind().Opacity(ui.Lerp(c, 1, 0, standingCh))
-		mid.Body(func() {
+		mid.Bind().Opacity(ui.Lerp(c, 1, 0, standingCh)).Body(func() {
 			row := ui.Row(c).H(ui.Px(r.H)).
 				Pad(ui.Edge{Bottom: 2 * lift}).
 				Align(ui.AlignStart, ui.AlignCenter)
 			if !s.queryWritten() {
 				row.PassThrough()
 			}
-			row.Bind().Opacity(ui.Lerp(c, 1, 0, s.field.toldCh))
-			row.Body(func() {
+			row.Bind().Opacity(ui.Lerp(c, 1, 0, s.field.toldCh)).Body(func() {
 				s.field.stats.count.View(c, "stat-count", st.count, size, lineH, ink, animate)
 				ui.Box(c).W(ui.Px(spaceW)).Shrink(0)
 				components.AnimatedText(c, "stat-unit", unit, size, lineH, ink, animate)
@@ -183,185 +180,185 @@ type pillInputSlot struct {
 
 func (s *State) pillView(c *ui.Ctx, semantic theme.Theme, r stageRect, pillWCh ui.Channel, w float32, acts []fieldAction, k float32, animate bool) {
 	ui.Key(c, "pill-view", func() {
-	ui.Scope(c, func(c *ui.Ctx) {
-	pillW := max(0, min(w, pillWCh.Observe(c)))
-	r.W = pillW
-	r.X = w/2 - pillW/2
-	slot := ui.Use[pillInputSlot](c, func(p *pillInputSlot) {
-		p.buf = edit.NewTextBuffer(s.field.words)
-		p.val.Set(s.field.words)
-	})
-	if e := s.field.edit; e != nil {
-		s.field.edit = nil
-		slot.buf.SelectAll()
-		slot.buf.ReplaceText(nil, *e)
-		slot.buf.SetSelectionRunes(math.MaxInt, math.MaxInt)
-		slot.val.Set(*e)
-		s.field.words = *e
-	} else if slot.val.Peek() != s.field.words {
-		slot.buf.SelectAll()
-		slot.buf.ReplaceText(nil, s.field.words)
-		slot.val.Set(s.field.words)
-	}
+		ui.Scope(c, func(c *ui.Ctx) {
+			pillW := max(0, min(w, pillWCh.Observe(c)))
+			r.W = pillW
+			r.X = w/2 - pillW/2
+			slot := ui.Use[pillInputSlot](c, func(p *pillInputSlot) {
+				p.buf = edit.NewTextBuffer(s.field.words)
+				p.val.Set(s.field.words)
+			})
+			if e := s.field.edit; e != nil {
+				s.field.edit = nil
+				slot.buf.SelectAll()
+				slot.buf.ReplaceText(nil, *e)
+				slot.buf.SetSelectionRunes(math.MaxInt, math.MaxInt)
+				slot.val.Set(*e)
+				s.field.words = *e
+			} else if slot.val.Peek() != s.field.words {
+				slot.buf.SelectAll()
+				slot.buf.ReplaceText(nil, s.field.words)
+				slot.val.Set(s.field.words)
+			}
 
-	rightPad := r.H * 0.35
-	if s.actionsAtEnd(acts) {
-		rightPad = 0
-	}
-	pill := ui.Row(c).Absolute().Pos(r.X, 0).Size(ui.Px(r.W), ui.Px(r.H)).
-		TranslateY(r.Y).
-		Radius(r.H/2).Bg(semantic.Surface.Page).
-		Pad(ui.Edge{Left: r.H * 0.4, Right: rightPad}).Gap(pillGap * k).Align(ui.AlignStart, ui.AlignCenter).
-		Cursor(input.CursorText).
-		Access(ui.Access{Role: input.RoleSearch, Label: locales.Search()})
+			rightPad := r.H * 0.35
+			if s.actionsAtEnd(acts) {
+				rightPad = 0
+			}
+			pill := ui.Row(c).Absolute().Pos(r.X, 0).Size(ui.Px(r.W), ui.Px(r.H)).
+				TranslateY(r.Y).
+				Radius(r.H/2).Bg(semantic.Surface.Page).
+				Pad(ui.Edge{Left: r.H * 0.4, Right: rightPad}).Gap(pillGap*k).Align(ui.AlignStart, ui.AlignCenter).
+				Cursor(input.CursorText).
+				Access(ui.Access{Role: input.RoleSearch, Label: locales.Search()})
 
-	var inputRef *ui.Ref
-	textSize := theme.TextDefault.Size(s.Settings.UIFontSize)
-	lineH := theme.TextDefault.LineHeight(s.Settings.UIFontSize)
-	pillStyle := text.Style{
-		Family:     theme.UIFontFamily,
-		Size:       textSize,
-		LineHeight: lineH / max(textSize, 1),
-	}
-	textColor := semantic.Text.Heading
-	placeholderColor := semantic.Text.Muted
+			var inputRef *ui.Ref
+			textSize := theme.TextDefault.Size(s.Settings.UIFontSize)
+			lineH := theme.TextDefault.LineHeight(s.Settings.UIFontSize)
+			pillStyle := text.Style{
+				Family:     theme.UIFontFamily,
+				Size:       textSize,
+				LineHeight: lineH / max(textSize, 1),
+			}
+			textColor := semantic.Text.Heading
+			placeholderColor := semantic.Text.Muted
 
-	pill.Body(func() {
-		ui.Key(c, "pill-input", func() {
-			inputRef = &slot.inputRef
-			edit.TextInput(c, &slot.val, edit.TextInputOpts{
-			Buffer:            slot.buf,
-			Placeholder:       s.pillPlaceholder(),
-			Label:             locales.Search(),
-			Style:             pillStyle,
-			TextColor:         textColor,
-			PlaceholderColor:  placeholderColor,
-			RenderContextMenu: components.RenderEditContextMenu(semantic),
-			OnFocus: func(bool) {
-				s.markDirty()
-			},
-			OnBlur: func() {
-				s.markDirty()
-			},
-			OnChange: func(v string) {
-				s.field.words = v
-				if strings.HasSuffix(s.field.words, " ") && strings.TrimSpace(s.field.words) != "" {
-					if s.takeConditions(s.field.words) {
-						s.setWords(s.field.words)
-					}
-				}
-				s.markDirty()
-					},
-					OnTextInput: func(ev *ui.InputEvent) {
-						if ev.Text == " " && s.interceptSpaceKey() {
-							ev.PreventDefault()
+			pill.Body(func() {
+				ui.Key(c, "pill-input", func() {
+					inputRef = &slot.inputRef
+					edit.TextInput(c, &slot.val, edit.TextInputOpts{
+						Buffer:            slot.buf,
+						Placeholder:       s.pillPlaceholder(),
+						Label:             locales.Search(),
+						Style:             pillStyle,
+						TextColor:         textColor,
+						PlaceholderColor:  placeholderColor,
+						RenderContextMenu: components.RenderEditContextMenu(semantic),
+						OnFocus: func(bool) {
 							s.markDirty()
-						}
-			},
-			OnKeyDown: func(ev *ui.InputEvent) {
-				if s.pillKey(ev, slot.buf.Text()) {
-					ev.StopPropagation()
-					s.markDirty()
-				}
-			},
-			Render: func(c *ui.Ctx, st edit.TextInputRenderState) {
-				ui.Box(c).W(ui.Pct(1)).MinW(ui.Px(0)).H(ui.Px(lineH)).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect).Body(func() {
-					for i, sr := range st.SelectionRects {
-						ui.Key(c, i, func() {
-							ui.Box(c).Absolute().Pos(float32(sr.X), float32(sr.Y)).Size(ui.Px(float32(sr.W)), ui.Px(float32(sr.H))).
-								Bg(semantic.Accent.Muted).PassThrough()
-						})
-					}
-					if st.Empty {
-						ui.Key(c, "empty", func() {
-							ui.Text(c, st.Placeholder, pillStyle).Fg(placeholderColor).NoWrap().
-								OnLayout(func(bounds, _ geom.RectF) {
-									if st.OnTextLayout != nil {
-										st.OnTextLayout(bounds)
-									}
-								})
-						})
-					} else {
-						ui.Key(c, "text", func() {
-							ui.Text(c, st.DisplayText, pillStyle).Fg(textColor).NoWrap().
-								TranslateX(-st.ScrollX).
-								OnLayout(func(bounds, _ geom.RectF) {
-									if st.OnTextLayout != nil {
-										st.OnTextLayout(bounds)
-									}
-								})
-						})
-					}
-					if st.HasMarked {
-						ui.Key(c, "marked", func() {
-							for i, mr := range st.MarkedRects {
-								ui.Key(c, i, func() {
-									ui.Box(c).Absolute().
-										Pos(float32(mr.X), float32(mr.Y+max(mr.H-1.5, 0))).
-										Size(ui.Px(float32(mr.W)), ui.Px(1.5)).
-										Bg(semantic.Accent.Foreground.ScaleAlpha(0.85)).PassThrough()
-								})
+						},
+						OnBlur: func() {
+							s.markDirty()
+						},
+						OnChange: func(v string) {
+							s.field.words = v
+							if strings.HasSuffix(s.field.words, " ") && strings.TrimSpace(s.field.words) != "" {
+								if s.takeConditions(s.field.words) {
+									s.setWords(s.field.words)
+								}
 							}
-						})
-					}
-					if st.CaretVisible && st.CaretRect.H > 0 {
-						ui.Key(c, "caret", func() {
-							ui.Box(c).Absolute().
-								Pos(float32(st.CaretRect.X), float32(st.CaretRect.Y)).
-								Size(ui.Px(max(1.5, float32(st.CaretRect.W))), ui.Px(float32(st.CaretRect.H))).
-								Bg(semantic.Accent.Foreground).PassThrough().
-								Bind().Opacity(st.CaretOpacity)
-						})
+							s.markDirty()
+						},
+						OnTextInput: func(ev *ui.InputEvent) {
+							if ev.Text == " " && s.interceptSpaceKey() {
+								ev.PreventDefault()
+								s.markDirty()
+							}
+						},
+						OnKeyDown: func(ev *ui.InputEvent) {
+							if s.pillKey(ev, slot.buf.Text()) {
+								ev.StopPropagation()
+								s.markDirty()
+							}
+						},
+						Render: func(c *ui.Ctx, st edit.TextInputRenderState) {
+							ui.Box(c).W(ui.Pct(1)).MinW(ui.Px(0)).H(ui.Px(lineH)).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect).Body(func() {
+								for i, sr := range st.SelectionRects {
+									ui.Key(c, i, func() {
+										ui.Box(c).Absolute().Pos(float32(sr.X), float32(sr.Y)).Size(ui.Px(float32(sr.W)), ui.Px(float32(sr.H))).
+											Bg(semantic.Accent.Muted).PassThrough()
+									})
+								}
+								if st.Empty {
+									ui.Key(c, "empty", func() {
+										ui.Text(c, st.Placeholder, pillStyle).Fg(placeholderColor).NoWrap().
+											OnLayout(func(bounds, _ geom.RectF) {
+												if st.OnTextLayout != nil {
+													st.OnTextLayout(bounds)
+												}
+											})
+									})
+								} else {
+									ui.Key(c, "text", func() {
+										ui.Text(c, st.DisplayText, pillStyle).Fg(textColor).NoWrap().
+											TranslateX(-st.ScrollX).
+											OnLayout(func(bounds, _ geom.RectF) {
+												if st.OnTextLayout != nil {
+													st.OnTextLayout(bounds)
+												}
+											})
+									})
+								}
+								if st.HasMarked {
+									ui.Key(c, "marked", func() {
+										for i, mr := range st.MarkedRects {
+											ui.Key(c, i, func() {
+												ui.Box(c).Absolute().
+													Pos(float32(mr.X), float32(mr.Y+max(mr.H-1.5, 0))).
+													Size(ui.Px(float32(mr.W)), ui.Px(1.5)).
+													Bg(semantic.Accent.Foreground.ScaleAlpha(0.85)).PassThrough()
+											})
+										}
+									})
+								}
+								if st.CaretVisible && st.CaretRect.H > 0 {
+									ui.Key(c, "caret", func() {
+										ui.Box(c).Absolute().
+											Pos(float32(st.CaretRect.X), float32(st.CaretRect.Y)).
+											Size(ui.Px(max(1.5, float32(st.CaretRect.W))), ui.Px(float32(st.CaretRect.H))).
+											Bg(semantic.Accent.Foreground).PassThrough().
+											Bind().Opacity(st.CaretOpacity)
+									})
+								}
+							})
+						},
+					}).Ref(inputRef).W(ui.Flex(1)).MinW(ui.Px(0)).H(ui.Pct(1)).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect)
+					if s.field.focus && !s.OnDesk() && !s.field.hidden {
+						s.field.focus = false
+						inputRef.Focus(ui.FocusOpts{PreventScroll: true})
 					}
 				})
-			},
-		}).Ref(inputRef).W(ui.Flex(1)).MinW(ui.Px(0)).H(ui.Pct(1)).Align(ui.AlignStart, ui.AlignCenter).Clip(ui.ClipRect)
-		if s.field.focus && !s.OnDesk() && !s.field.hidden {
-			s.field.focus = false
-			inputRef.Focus(ui.FocusOpts{PreventScroll: true})
-		}
-		})
-		if s.actionsAtEnd(acts) {
-			ui.Key(c, "actions-end", func() {
-				s.actionsButton(c, semantic, acts, r.H, k, animate)
+				if s.actionsAtEnd(acts) {
+					ui.Key(c, "actions-end", func() {
+						s.actionsButton(c, semantic, acts, r.H, k, animate)
+					})
+				}
 			})
-		}
-	})
 
-	caret := slot.buf.RuneSelection()[1]
-	needFrame := s.offer(byteOffset(s.field.words, caret))
-	focused := c.Env().Focused && inputRef.IsFocused(c)
-	if pressing := focused && !s.OnDesk() && !s.field.hidden && s.pressesKeys(); pressing != s.field.pressing && s.AppSettings != nil {
-		s.field.pressing = pressing
-		s.AppSettings.Pressing(pressing)
-	}
-	open := focused
-	if open != s.field.open {
-		s.field.open = open
-		if !open {
-			s.settleQuery()
-		}
-		needFrame = true
-	}
-	if needFrame {
-		s.markDirty()
-		c.RequestFrame()
-	}
-	pill.Input(ui.Input{
-		OnPointerDown: func(*ui.InputEvent) {
-			if !s.field.home {
-				s.homeward()
+			caret := slot.buf.RuneSelection()[1]
+			needFrame := s.offer(byteOffset(s.field.words, caret))
+			focused := c.Env().Focused && inputRef.IsFocused(c)
+			if pressing := focused && !s.OnDesk() && !s.field.hidden && s.pressesKeys(); pressing != s.field.pressing && s.AppSettings != nil {
+				s.field.pressing = pressing
+				s.AppSettings.Pressing(pressing)
 			}
-		},
-		OnClick: func(*ui.InputEvent) {
-			if !focused {
-				s.field.focus = true
+			open := focused
+			if open != s.field.open {
+				s.field.open = open
+				if !open {
+					s.settleQuery()
+				}
+				needFrame = true
 			}
-		},
-	})
-	activeCh := springHandle(c, pill, "focus", boolFloat(focused), components.MotionQuick, animate)
-	pill.Border(ui.Border{Width: pillBorder, Color: ui.Mix(c, semantic.Border.Variant, semantic.Border.Focused, activeCh)})
-	})
+			if needFrame {
+				s.markDirty()
+				c.RequestFrame()
+			}
+			pill.Input(ui.Input{
+				OnPointerDown: func(*ui.InputEvent) {
+					if !s.field.home {
+						s.homeward()
+					}
+				},
+				OnClick: func(*ui.InputEvent) {
+					if !focused {
+						s.field.focus = true
+					}
+				},
+			})
+			activeCh := springHandle(c, pill, "focus", boolFloat(focused), components.MotionQuick, animate)
+			pill.Border(ui.Border{Width: pillBorder, Color: ui.Mix(c, semantic.Border.Variant, semantic.Border.Focused, activeCh)})
+		})
 	})
 }
 

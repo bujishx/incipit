@@ -128,7 +128,7 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 			slot.semantic != semantic ||
 			slot.animate != animate ||
 			!slices.Equal(slot.items, items) {
-			slot.revSt.Set(slot.revSt.Peek() + 1)
+			slot.revSt.Update(func(v uint64) uint64 { return v + 1 })
 			slot.items = items
 		}
 	} else {

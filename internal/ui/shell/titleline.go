@@ -1,11 +1,11 @@
 package shell
 
 import (
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/gfx/geom"
-	"ekesti.dev/etch/ui"
 )
 
 // titleLine is how tall the title line is from the window's top, in the
@@ -74,17 +74,13 @@ func (s *State) columnHead(c *ui.Ctx, semantic theme.Theme, key string, lead, tr
 					if info != nil {
 						groups = append(groups, components.ActionGroup{Key: "info", Label: locales.HeadSheet(), Actions: []func(){info}})
 					}
-					left := ui.Row(c).MinW(ui.Px(0))
-					left.Bind().Opacity(shownCh)
-					left.Body(func() {
+					ui.Row(c).MinW(ui.Px(0)).Bind().Opacity(shownCh).Body(func() {
 						components.ActionDock{Key: "head-strip", Label: locales.HeadColumn(), Groups: groups, Bare: 1, Joined: true, Animate: animate}.
 							View(c, semantic)
 					})
 					ui.Box(c).W(ui.Flex(1))
 					close.icon = components.IconClose
-					right := ui.Row(c).Shrink(0)
-					right.Bind().Opacity(shownCh)
-					right.Body(func() {
+					ui.Row(c).Shrink(0).Bind().Opacity(shownCh).Body(func() {
 						components.ActionDock{Key: "head-close", Label: locales.Close(), Groups: []components.ActionGroup{{Key: "close", Label: locales.Close(),
 							Actions: []func(){func() { close.view(c, semantic, animate) }}}}, Bare: 1, Joined: true, Animate: animate}.
 							View(c, semantic)

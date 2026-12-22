@@ -10,7 +10,6 @@ import (
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/i18n"
 	"ekesti.dev/etch/kit/control"
-	"ekesti.dev/etch/sys/input"
 	sysupdater "ekesti.dev/etch/sys/updater"
 	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/app/markdown"
@@ -538,21 +537,14 @@ func (s *State) updateNotesRow(
 			notesState.version = rel.Version
 			notesState.open.Set(true)
 		}
-		open := notesState.open.Get(c)
+		tr := ui.TransitionSpec{Instant: true}
+		if animate {
+			tr = ui.TransitionSpec{Duration: components.MotionPanel, Curve: components.GlideEase}
+		}
 
-		ui.Col(c).Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0)).Body(func() {
-			ui.Key(c, "updates-notes-toggle", func() {
-				var states input.AccessStates
-				if open {
-					states |= input.AccessExpanded
-				}
-				control.Button(c, func() {
-					notesState.open.Set(!notesState.open.Peek())
-				}, control.ButtonOpts{
-					Label:         locales.UpdatesReleaseNotes(),
-					States:        states,
-					PreserveFocus: true,
-				}).
+		control.Disclosure(c, &notesState.open,
+			func(c *ui.Ctx, h ui.Node, open bool) {
+				h.PreserveFocus().
 					W(ui.Pct(1)).MinW(ui.Px(0)).
 					MinH(ui.Px(metrics.Row+theme.Space08.DIPs(scale))).
 					Align(ui.AlignSpaceBetween, ui.AlignCenter).
@@ -576,31 +568,25 @@ func (s *State) updateNotesRow(
 								Shrink(0).Bind().Rotate(rotCh)
 						})
 					})
-			})
-
-			components.Fold{
-				Key:     "updates-notes-fold",
-				Open:    open,
-				Animate: animate,
-				Appear:  true,
-			}.View(c, func() {
-				ui.Key(c, "updates-notes-body", func() {
-					ui.Col(c).
-						W(ui.Pct(1)).MinW(ui.Px(0)).
-						Pad(ui.EdgeTRBL(0, inset, theme.Space12.DIPs(scale), inset)).
-						Body(func() {
-							ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).
-								Bg(semantic.Surface.Inset).
-								Radius(metrics.InnerRadius).
-								Pad(ui.EdgeTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
-								Gap(theme.Space06.DIPs(scale)).
-								Body(func() {
-									renderReleaseNotes(c, semantic, rel.LocalizedNotes(i18n.Locale()), scale)
-								})
-						})
-				})
-			})
-		})
+			},
+			func(c *ui.Ctx, h ui.Node, _ control.DisclosureState) {
+				h.W(ui.Pct(1)).MinW(ui.Px(0)).
+					Pad(ui.EdgeTRBL(0, inset, theme.Space12.DIPs(scale), inset))
+				ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).
+					Bg(semantic.Surface.Inset).
+					Radius(metrics.InnerRadius).
+					Pad(ui.EdgeTRBL(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset)).
+					Gap(theme.Space06.DIPs(scale)).
+					Body(func() {
+						renderReleaseNotes(c, semantic, rel.LocalizedNotes(i18n.Locale()), scale)
+					})
+			},
+			control.DisclosureOpts{
+				Label:      locales.UpdatesReleaseNotes(),
+				Transition: tr,
+				Fold:       true,
+			},
+		).Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0))
 	})
 }
 

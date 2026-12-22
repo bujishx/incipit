@@ -677,13 +677,6 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 		dx := dxState.dx
 		outer.Absolute().Pos(p.x, p.y).Size(ui.Px(p.w), ui.Px(h)).
 			TransformOrigin(0.5, originY)
-		b := outer.Bind().
-			TranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).
-			Scale(ps.Progress.Remap(c, 0, 1, 0.93, 1)).
-			Opacity(ps.Progress.Mul(c, l.shown*s.field.offered))
-		if dx != 0 && visible {
-			b.TranslateX(ps.Progress.Remap(c, 0, 1, dx, 0))
-		}
 		if moves {
 			outer.Animate(ui.Anim{Key: components.FLIPKey("ribbon-" + key), Props: ui.AnimPos, Spring: components.Settle(components.MotionScene)})
 		}
@@ -691,7 +684,14 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 			outer.PassThrough().Disabled(true)
 		}
 		_ = withMenu
-		outer.Body(func() {
+		b := outer.Bind().
+			TranslateY(ps.Progress.Remap(c, 0, 1, shift, 0)).
+			Scale(ps.Progress.Remap(c, 0, 1, 0.93, 1)).
+			Opacity(ps.Progress.Mul(c, l.shown*s.field.offered))
+		if dx != 0 && visible {
+			b.TranslateX(ps.Progress.Remap(c, 0, 1, dx, 0))
+		}
+		b.Body(func() {
 			btn := ui.Row(c).Fill().
 				Pad(ui.Edge{Left: ribbonStart * k, Right: map[bool]float32{true: ribbonEnd * k, false: ribbonStart * k}[l.closes]}).
 				Gap(6*k).Align(ui.AlignStart, ui.AlignCenter).Radius(h / 2).PreserveFocus().Cursor(input.CursorPointer).

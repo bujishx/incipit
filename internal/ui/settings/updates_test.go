@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"ekesti.dev/etch/sys/input"
+	sysupdater "ekesti.dev/etch/sys/updater"
+	"ekesti.dev/etch/ui"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/sys/input"
-	sysupdater "ekesti.dev/etch/sys/updater"
-	"ekesti.dev/etch/ui"
 )
 
 func TestUpdatesSectionStatesAndActions(t *testing.T) {
@@ -400,4 +400,47 @@ func TestUpdatesManualOnlyErrorAndLocalizedOnlyNotes(t *testing.T) {
 	if !tester.HasText("日本語のみのノート") {
 		t.Fatalf("expected localized-only release notes row to render, got %v", tester.Texts())
 	}
+}
+
+func TestUpdatesReleaseNotesDisclosureToggle(t *testing.T) {
+	state := New()
+	state.Animate = true
+	state.Data = appsettings.DefaultState().Data()
+	state.Updates = appupdater.Snapshot{
+		Status:         appupdater.StatusAvailable,
+		Availability:   sysupdater.Available,
+		CurrentVersion: "1.0.0",
+		Channel:        appupdater.ChannelRelease,
+		CanCheck:       true,
+		Available: &appupdater.Release{
+			Version: "1.0.1",
+			Channel: appupdater.ChannelRelease,
+			Notes:   "- Smooth fold disclosure check",
+		},
+	}
+
+	tester := newTester(t, state.cards(appsettings.Updates), 700, 1400)
+	tester.Frame()
+	tester.Advance(400 * time.Millisecond)
+
+	if !tester.HasText("Smooth fold disclosure check") {
+		t.Fatalf("expected release notes initially open, got %v", tester.Texts())
+	}
+
+	if err := tester.Click(locales.UpdatesReleaseNotes()); err != nil {
+		t.Fatalf("collapse release notes: %v", err)
+	}
+	tester.Advance(500 * time.Millisecond)
+	if tester.HasText("Smooth fold disclosure check") {
+		t.Fatalf("expected release notes collapsed after toggle, got %v", tester.Texts())
+	}
+
+	if err := tester.Click(locales.UpdatesReleaseNotes()); err != nil {
+		t.Fatalf("expand release notes: %v", err)
+	}
+	tester.Advance(500 * time.Millisecond)
+	if !tester.HasText("Smooth fold disclosure check") {
+		t.Fatalf("expected release notes re-expanded after second toggle, got %v", tester.Texts())
+	}
+	tester.tv.AssertNoDevWarnings(t)
 }

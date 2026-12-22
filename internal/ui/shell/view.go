@@ -3,12 +3,12 @@ package shell
 import (
 	"runtime"
 
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/kit/focus"
 	"ekesti.dev/etch/kit/overlay"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 // FocusWithin reports whether the keyboard focus is anywhere in the shell,
@@ -106,7 +106,7 @@ func (s *State) View(c *ui.Ctx) {
 	hidden := s.OnDesk() && settled
 	root.Body(func() {
 		overlay.ProvideTooltipGroup(c, focus.HoverDelayOpts{OpenDelay: theme.TooltipDelay}, func() {
-			ui.Provide(c, ui.EnvFg(), semantic.Text.Default, func() {
+			ui.WithFg(c, semantic.Text.Default, func() {
 				components.Menus(c, semantic, s.Settings.DrawnMenus, func() {
 					room := fieldRoom{w - 2*s.laneRoom(), h, s.Settings.UIFontSize}
 					resized := !hidden && (room != s.field.room || s.field.resizing)

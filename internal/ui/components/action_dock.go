@@ -4,12 +4,12 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/kit/focus"
 	"ekesti.dev/etch/kit/nav"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 type ActionGroup struct {
@@ -224,7 +224,7 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 						p := ui.Spring(c, 0, Glide(MotionNormal), 1)
 						ui.OnSettle(c, p, func() {
 							st.exiting = slices.DeleteFunc(st.exiting, func(e dockExitGroup) bool { return e.key == ex.key })
-							st.exitRev.Set(st.exitRev.Peek() + 1)
+							st.exitRev.Update(func(v uint64) uint64 { return v + 1 })
 						})
 						row := ui.Row(c).
 							Absolute().
@@ -233,11 +233,10 @@ func (d ActionDock) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 							Shrink(0).
 							Align(ui.AlignStart, ui.AlignCenter).
 							Gap(gap)
-						row.Bind().Opacity(p).Scale(ui.Lerp(c, 0.8, 1.0, p))
 						if ex.hasDivider {
 							row = row.PadStart(gap)
 						}
-						row.Body(func() {
+						row.Bind().Opacity(p).Scale(ui.Lerp(c, 0.8, 1.0, p)).Body(func() {
 							if ex.hasDivider {
 								VerticalDivider(c, semantic)
 							}

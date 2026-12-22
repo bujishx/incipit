@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/kit/edit"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
 	"ekesti.dev/etch/ui/uitest"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 func TestActionDockKeepsDocumentTextInputFocus(t *testing.T) {
@@ -300,7 +300,7 @@ func TestToolBarShrinkExpandNoOverlap(t *testing.T) {
 
 	tv.StepFrame(16 * time.Millisecond)
 	for range 3 {
-		canShrink.Set(!canShrink.Peek())
+		canShrink.Update(func(v bool) bool { return !v })
 		tv.StepFrame(16 * time.Millisecond)
 		for range 30 {
 			tv.StepFrame(16 * time.Millisecond)

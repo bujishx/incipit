@@ -42,8 +42,7 @@ func pickerPanel(
 	if onKeyDown != nil {
 		panel = panel.OnKeyDown(onKeyDown)
 	}
-	panel.Bind().Opacity(pop.State.Progress)
-	panel.Body(body)
+	panel.Bind().Opacity(pop.State.Progress).Body(body)
 }
 
 func pickerKeyHandler(

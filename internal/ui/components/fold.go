@@ -108,13 +108,12 @@ func (f Fold) View(c *ui.Ctx, content func()) float32 {
 			}
 
 			fold := ui.Col(c).W(ui.Pct(1)).Clip(ui.ClipRect)
-			fold.Bind().Opacity(alphaCh)
 			if measured || !f.Open || f.Appear {
 				if height < natural-0.25 || height > natural+0.25 || !measured {
 					fold = fold.H(ui.Px(max(0, height)))
 				}
 			}
-			fold.Body(func() {
+			fold.Bind().Opacity(alphaCh).Body(func() {
 				ui.Memo(c, st.parentGen, func(c *ui.Ctx, _ uint64) {
 					ui.Col(c).W(ui.Pct(1)).Shrink(0).
 						OnLayout(func(bounds, _ geom.RectF) {

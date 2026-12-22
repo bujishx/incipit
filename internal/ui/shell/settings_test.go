@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 // settingsState is the field with the app's settings behind it.
@@ -642,7 +642,7 @@ type wordySettings struct{ *fakeSettings }
 
 func (w wordySettings) SectionView(c *ui.Ctx, _ theme.Theme, id string, _ SettingsFind) {
 	for i := range 30 {
-		ui.Text(c, fmt.Sprintf("%s row %d — words that run across the card", id, i), ui.TextStyle{})
+		ui.Textf(c, "%s row %d — words that run across the card", id, i)
 	}
 }
 

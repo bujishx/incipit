@@ -1,10 +1,10 @@
 package shell
 
 import (
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 // chromeButton is one of the shell's icon buttons on the desk's column
@@ -73,9 +73,8 @@ func laneCircleButton(c *ui.Ctx, semantic theme.Theme, key string, icon componen
 				Hover:  ui.Visual{}.Bg(components.Blend(restGround, semantic.GhostElement.Hover, 1)),
 				Spring: components.HoverInSpring(animate),
 			}).
-			Border(ui.Border{Width: 1, Color: semantic.Border.Variant})
-		btn.Bind().BorderOpacity(ui.Lerp(c, 1, 0, onCh))
-		btn.Body(func() {
+			Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
+			Bind().BorderOpacity(ui.Lerp(c, 1, 0, onCh)).Body(func() {
 			components.Icon(c, icon.SVG(), size/2, ink)
 		})
 	})

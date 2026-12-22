@@ -1,11 +1,11 @@
 package components
 
 import (
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/text"
 	"ekesti.dev/etch/i18n"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // RollingNumber animates integer changes by sliding old and new digits
@@ -132,7 +132,7 @@ func (n *RollingNumber) View(c *ui.Ctx, key string, value int, size, lineH float
 							ui.OnSettle(c, a, func() {
 								*exitSettled = true
 								if !inBuild {
-									pruneTick.Set(pruneTick.Peek() + 1)
+									pruneTick.Update(func(v int) int { return v + 1 })
 								}
 							})
 						}

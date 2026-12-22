@@ -4,14 +4,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caelyreth/incipit/internal/text/query"
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/gfx/svg"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/text/query"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // The field lane stands at the window's left edge as the desk lane does
@@ -314,7 +314,7 @@ func (s *State) bookmark(c *ui.Ctx, semantic theme.Theme, r keptRow, current boo
 		wrap.Body(func() {
 			ui.Scope(c, func(c *ui.Ctx) {
 				btn := ui.Row(c).W(ui.Pct(1)).
-					Pad(ui.Edge{Top: 7 * k, Right: tail + 14*k, Bottom: 7 * k, Left: 10 * k}).Gap(8 * k).
+					Pad(ui.Edge{Top: 7 * k, Right: tail + 14*k, Bottom: 7 * k, Left: 10 * k}).Gap(8*k).
 					Align(ui.AlignStart, ui.AlignCenter).Cursor(input.CursorPointer).
 					OnHover(s.hoverSetter(hovered)).
 					Access(ui.Access{Role: input.RoleButton, Label: g.Name, Actions: input.ActionPress})
@@ -326,7 +326,7 @@ func (s *State) bookmark(c *ui.Ctx, semantic theme.Theme, r keptRow, current boo
 						ui.OnSettle(c, stayingCh, func() { s.markDirty() })
 					}
 					h := s.field.keptH[g.ID]
-					btn.H(ui.Px(h*staying)).Pad(ui.Edge{Top: 7*k*staying - 6*k*(1-staying), Right: tail + 14*k, Bottom: 7 * k * staying, Left: 10 * k}).
+					btn.H(ui.Px(h * staying)).Pad(ui.Edge{Top: 7*k*staying - 6*k*(1-staying), Right: tail + 14*k, Bottom: 7 * k * staying, Left: 10 * k}).
 						Clip(ui.ClipRect).PassThrough().Disabled(true).Opacity(staying)
 					if staying < 0.01 {
 						leavingDone = true
@@ -404,9 +404,8 @@ func (s *State) bookmark(c *ui.Ctx, semantic theme.Theme, r keptRow, current boo
 					lbl := components.Label(c, g.Name, theme.TextXSmall, semantic.Surface.Page).MaxLines(2).W(ui.Flex(1)).MinW(ui.Px(0))
 					lbl.Bind().Opacity(outCh)
 					components.Lift(lbl, components.UIOpticalLift(c, s.Settings.UIFontSize))
-					countBox := ui.Box(c).Shrink(0).Align(ui.AlignCenter, ui.AlignCenter).Justify(ui.AlignCenter)
-					countBox.Bind().Opacity(outCh)
-					countBox.Body(func() {
+					ui.Box(c).Shrink(0).Align(ui.AlignCenter, ui.AlignCenter).Justify(ui.AlignCenter).
+						Bind().Opacity(outCh).Body(func() {
 						cnt := components.TabularCenteredLabel(c, thousands(g.Count), theme.TextXSmall, semantic.Surface.Page)
 						cnt.Bind().Opacity(ui.Lerp(c, 1, 0, hoverCh))
 						cb := s.miniCloseButton(c, semantic, locales.DeleteNamed(g.Name), locales.Delete(), 18*k, 11*k,
@@ -481,7 +480,7 @@ func (s *State) draftBookmark(c *ui.Ctx, semantic theme.Theme, visible bool, txt
 		ui.Presence(c, visible, spec, func(c *ui.Ctx, _ ui.PresenceState) {
 			hovered := ui.Use[bool](c)
 			btn := ui.Row(c).W(ui.Pct(1)).
-				Pad(ui.Edge{Top: 7 * k, Right: tail + 14*k, Bottom: 7 * k, Left: 10 * k}).Gap(6 * k).
+				Pad(ui.Edge{Top: 7 * k, Right: tail + 14*k, Bottom: 7 * k, Left: 10 * k}).Gap(6*k).
 				Align(ui.AlignStart, ui.AlignCenter).Cursor(input.CursorPointer).
 				TransformOrigin(0.5, 0.5).
 				OnHover(s.hoverSetter(hovered)).

@@ -333,9 +333,8 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 							in.pointed = false
 						}
 					},
-				})
-			panel.Bind().Opacity(p.State.Progress)
-			panel.Body(func() {
+				}).
+				Bind().Opacity(p.State.Progress).Body(func() {
 				hlInset := components.Rim + pad
 				hl := ui.Box(c).Absolute().
 					InsetLeft(hlInset).InsetRight(hlInset).

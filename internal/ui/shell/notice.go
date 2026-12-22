@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 // Every change to the library is done once, as an entry on the field's
@@ -173,15 +173,13 @@ func (s *State) noticeView(c *ui.Ctx, semantic theme.Theme, r stageRect, pillWCh
 	if text == "" {
 		wrap.PassThrough()
 	}
-	wrap.Bind().TranslateX(pillWCh.Mul(c, 0.5)).Opacity(ui.Lerp(c, 1, 0, s.field.actingCh))
-	wrap.Body(func() {
+	wrap.Bind().TranslateX(pillWCh.Mul(c, 0.5)).Opacity(ui.Lerp(c, 1, 0, s.field.actingCh)).Body(func() {
 		row := ui.Row(c).H(ui.Px(r.H)).
 			MaxW(ui.Px(max(0, w/2-restW/2-2*gap))).Align(ui.AlignStart, ui.AlignCenter).Gap(6 * k)
 		if text == "" {
 			row.PassThrough()
 		}
-		row.Bind().Opacity(toldCh)
-		row.Body(func() {
+		row.Bind().Opacity(toldCh).Body(func() {
 			components.CenteredLabel(c, s.field.lastNotice, theme.RowNote, semantic.Text.Muted).MaxLines(1).Shrink(1).MinW(ui.Px(0))
 			if n == nil {
 				return

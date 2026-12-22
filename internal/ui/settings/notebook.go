@@ -109,7 +109,7 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 			slot.openSt.Set(wantOpen)
 		}
 		if wantOpen && (!slot.open || slot.scale != scale || slot.semantic != semantic || !slices.Equal(slot.backups, s.Backups)) {
-			slot.revSt.Set(slot.revSt.Peek() + 1)
+			slot.revSt.Update(func(v uint64) uint64 { return v + 1 })
 			slot.backups = slices.Clone(s.Backups)
 		} else if !wantOpen {
 			slot.backups = nil
