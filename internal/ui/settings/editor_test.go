@@ -24,7 +24,7 @@ func TestEditorPageTurnsAPolicyOff(t *testing.T) {
 		}
 		state.Data = product.Data()
 	}
-	tester := newTester(t, state.cards(appsettings.Editor), 600, 1400)
+	tester := newTester(t, state.cards(appsettings.Editor), 600, 1800)
 	tester.Frame()
 	tester.Advance(2600 * time.Millisecond)
 	for _, text := range []string{"Markdown", "Notation", "Asterisks for emphasis", "Mark notation"} {
