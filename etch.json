@@ -2,7 +2,7 @@
   "name": "Incipit",
   "slug": "incipit",
   "id": "fm.elm.incipit",
-  "version": "1.0.0-alpha.20",
+  "version": "1.0.0-alpha.21",
   "main": "./cmd/incipit",
   "out": "dist",
   "copyright": "Copyright © 2026 Yu (Caelyreth)",

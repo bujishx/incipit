@@ -1,3 +1,10 @@
+### 1.0.0-alpha.21
+
+Hotfix for a crash when hovering through context-menu submenus, alongside smoother submenu switching and resource cleanup when closing flyouts and windows.
+
+- **Context-menu submenu crash & GPU resource leak fix:** Closing right-click menus, submenus, flyouts, and windows now cleanly releases their GPU renderer, residency sets, and background tasks across macOS, Linux, and Windows, eliminating the crash that could occur after repeatedly hovering between submenus in a session.
+- **Smoother submenu switching & keyboard focus:** Moving between sibling submenus now reuses the open submenu window in place—resizing and repositioning atomically without flashing the previous menu's size—and keeps keyboard focus steady inside submenus instead of snapping back to the first item.
+
 ### 1.0.0-alpha.20
 
 Lighter, smoother Field and Desk animations, restored continuous rounded corners, and fixes for heading conversion and Settings pickers.
