@@ -5,14 +5,13 @@ import (
 	"slices"
 	"strings"
 
+	"ekesti.dev/etch/kit/overlay"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/kit/overlay"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 type fontPickerState struct {
@@ -46,9 +45,7 @@ func (s *State) typefacePreview(c *ui.Ctx, semantic theme.Theme) {
 			Body(func() {
 				ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).PadXY(theme.Space16.DIPs(scale), theme.Space12.DIPs(scale)).
 					Gap(theme.Space06.DIPs(scale)).
-					Radius(theme.DefaultControls.Scaled(scale).Radius).
-					Border(ui.Border{Width: components.Rim, Color: semantic.Border.Variant}).
-					Bg(semantic.Surface.Inset).Body(func() {
+					Apply(components.InsetSurface(semantic, scale)).Body(func() {
 					ui.Row(c).W(ui.Pct(1)).Align(ui.AlignStart, ui.AlignBaseline).Gap(theme.Space12.DIPs(scale)).Body(func() {
 						ui.Text(c, "Ag", ui.TextStyle{Family: family, Size: 22 * k, Weight: 600}).
 							Fg(semantic.Text.Heading).MaxLines(1).Shrink(0)
@@ -152,33 +149,21 @@ func (s *State) fontPickerRow(c *ui.Ctx, semantic theme.Theme) {
 		Control: func() {
 			overlay.Popover(c, &slot.openSt,
 				func(c *ui.Ctx, trigH ui.Node, opened bool) {
-					choicePopoverTrigger(c, trigH, semantic, buttonLabel, opened, animate)
+					components.StyleChoiceTrigger(c, trigH, semantic, buttonLabel, opened, animate)
 				},
 				func(c *ui.Ctx, p overlay.PopoverContent) {
 					_ = slot.revSt.Get(c)
 					items := s.fontPickerItems()
 					s.fontPickerPanel(c, semantic, p, items, &slot.revSt)
 				},
-				overlay.PopoverOpts{
-					Anchor: ui.AnchorOpts{
-						Side:   ui.AnchorBottom,
-						Align:  ui.AnchorEnd,
-						Offset: theme.Space04.DIPs(scale),
-						Margin: 8,
-					},
-					ZOrder:     220,
-					HasPopup:   input.PopupDialog,
-					Label:      locales.ProseFont(),
-					Transition: components.PopoverTransition(scale, animate),
-					OnOpenChange: func(opened bool) {
-						s.fontPicker.open = opened
-						s.fontPicker.wasOpen = false
-						if opened {
-							s.fontPicker.query = ""
-							s.fontPicker.active = 0
-						}
-					},
-				},
+				pickerPopoverOpts(scale, locales.ProseFont(), animate, func(opened bool) {
+					s.fontPicker.open = opened
+					s.fontPicker.wasOpen = false
+					if opened {
+						s.fontPicker.query = ""
+						s.fontPicker.active = 0
+					}
+				}),
 			)
 		},
 	}.View(c, semantic)
@@ -277,7 +262,6 @@ func (s *State) fontPickerPanel(
 ) {
 	scale := s.Theme.UIFontSize
 	k := scale / theme.DefaultUIFontSize
-	pad := theme.Space08.DIPs(scale)
 	controls := theme.DefaultControls.Scaled(scale)
 	animate := s.motion(c)
 
@@ -300,46 +284,9 @@ func (s *State) fontPickerPanel(
 		s.Bump()
 	}
 
-	handleKey := func(ev *ui.InputEvent) {
-		switch ev.Key {
-		case input.KeyDown:
-			if ev.Mods != 0 {
-				return
-			}
-			if len(items) > 0 {
-				s.fontPicker.active = (s.fontPicker.active + 1) % len(items)
-				s.fontPicker.revealActive = true
-				revSt.Touch()
-			}
-			ev.StopPropagation()
-			s.Bump()
-		case input.KeyUp:
-			if ev.Mods != 0 {
-				return
-			}
-			if len(items) > 0 {
-				s.fontPicker.active = (s.fontPicker.active - 1 + len(items)) % len(items)
-				s.fontPicker.revealActive = true
-				revSt.Touch()
-			}
-			ev.StopPropagation()
-			s.Bump()
-		case input.KeyEnter:
-			if ev.Mods != 0 {
-				return
-			}
-			pickActive()
-			ev.StopPropagation()
-		}
-	}
+	handleKey := pickerKeyHandler(len(items), &s.fontPicker.active, &s.fontPicker.revealActive, revSt, pickActive, s.Bump)
 
-	panel := components.ElevatedSurface(pop.Handle, semantic, scale, components.PopoverElevation).
-		W(ui.Px(310 * k)).MaxW(ui.Pct(1)).PadAll(pad).
-		Access(ui.Access{Role: input.RoleDialog, Label: locales.ProseFont()}).
-		OnKeyDown(handleKey)
-	panel.Bind().Opacity(pop.State.Progress)
-
-	panel.Body(func() {
+	pickerPanel(c, semantic, scale, pop, 310*k, locales.ProseFont(), handleKey, func() {
 		autoFocus := !s.fontPicker.wasOpen
 		s.fontPicker.wasOpen = true
 		ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space08.DIPs(scale)).Body(func() {
@@ -397,57 +344,16 @@ func (s *State) fontPickerOption(
 		pop.Close()
 		s.Bump()
 	}
-	states := input.AccessFocusable
-	if item.selected {
-		states |= input.AccessSelected
-	}
 	ui.Key(c, item.key, func() {
-		rowRef := ui.Use[ui.Ref](c)
-		row := ui.Row(c).
-			Ref(rowRef).
-			Focusable().PreserveFocus().Cursor(input.CursorPointer).
-			Access(ui.Access{
-				Role:    input.RoleListItem,
-				Label:   item.label,
-				States:  states,
-				Actions: input.ActionPress,
-				OnAction: func(kind input.AccessActionKind, _ input.AccessActionEvent) bool {
-					if kind == input.AccessPress {
-						activate()
-						return true
-					}
-					return false
-				},
-			}).
-			W(ui.Pct(1)).MinW(ui.Px(0)).MinH(ui.Px(controls.Height)).
-			PadXY(theme.Space08.DIPs(scale), theme.Space04.DIPs(scale)).
-			Gap(theme.Space08.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).
-			Radius(controls.Radius).
-			OnClick(func(*ui.InputEvent) { activate() })
-
-		switch {
-		case item.selected:
-			row = row.Bg(semantic.Element.Selected)
-		case highlighted:
-			row = row.Bg(semantic.GhostElement.Hover)
-		default:
-			row = row.Interactive(ui.Interactive{
-				Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
-				Spring: components.HoverInSpring(animate),
-			})
-		}
-		if highlighted && s.fontPicker.revealActive {
-			s.fontPicker.revealActive = false
-			rowRef.ScrollIntoView(ui.ScrollIntoOpts{Margin: ui.EdgeAll(4)})
-		}
-
-		row.Body(func() {
-			mark := ui.Box(c).Size(ui.Px(14*k), ui.Px(14*k)).Shrink(0).Align(ui.AlignCenter, ui.AlignCenter)
-			if item.selected {
-				mark.Body(func() {
-					components.Icon(c, components.IconCheck.SVG(), 14*k, semantic.Accent.Foreground)
-				})
-			}
+		pickerOptionRow(c, semantic, scale, controls, pickerRowOpts{
+			label:       item.label,
+			selected:    item.selected,
+			highlighted: highlighted,
+			reveal:      &s.fontPicker.revealActive,
+			animate:     animate,
+			activate:    activate,
+		}, func() {
+			pickerCheckSlot(c, semantic, item.selected, k)
 			ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(1).Body(func() {
 				components.Label(c, item.label, theme.TextSmall, semantic.Text.Default).MaxLines(1).Truncate(ui.TruncateEnd)
 				if item.note != "" {
@@ -455,10 +361,7 @@ func (s *State) fontPickerOption(
 				}
 			})
 			if item.badge != "" {
-				components.BadgeFrame(ui.Box(c).Bg(semantic.Tag.Background), scale).
-					Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
-					components.CenteredLabel(c, item.badge, theme.TextXSmall, semantic.Tag.Foreground)
-				})
+				components.Badge(c, item.badge, semantic.Tag.Background, semantic.Tag.Foreground)
 			}
 		})
 	})

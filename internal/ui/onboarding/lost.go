@@ -3,12 +3,12 @@ package onboarding
 import (
 	"path/filepath"
 
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/text"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // Lost is a notebook recorded on an earlier launch that is not there now,
@@ -109,7 +109,7 @@ func (s *State) reopen(root string) {
 func (s *State) lostView(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool) {
 	lost := s.lost
 	ui.Col(c).W(ui.Pct(1)).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
-		ui.Col(c).W(ui.Px(lostMeasure*m.k)).MaxW(ui.Pct(1)).Gap(14 * m.k).Body(func() {
+		ui.Col(c).W(ui.Px(lostMeasure * m.k)).MaxW(ui.Pct(1)).Gap(14 * m.k).Body(func() {
 			s.enter(c, components.Icon(c, components.IconFolderSearch.SVG(), 30*m.k, semantic.Accent.Foreground).
 				Pad(ui.Edge{Bottom: 6 * m.k}), 0, animate)
 			s.enter(c, ui.Text(c, locales.OnboardingLostHeadline(), text.Style{
@@ -146,16 +146,12 @@ func (s *State) lostView(c *ui.Ctx, semantic theme.Theme, m metrics, animate boo
 // no notebook, or one that would not open, and why; under it what the
 // last look found.
 func (s *State) lostFolder(c *ui.Ctx, semantic theme.Theme, m metrics, lost *Lost) ui.Node {
-	return ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).PadXY(22*m.k, 18*m.k).Gap(8*m.k).
-		Radius(m.radius).Bg(semantic.Surface.Page).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Body(func() {
+	return ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).PadXY(22*m.k, 18*m.k).Gap(8 * m.k).
+		Apply(components.CardSurface(semantic, m.scale)).Body(func() {
 		ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(10*m.k).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
 			components.Icon(c, components.IconFolder.SVG(), 18*m.k, semantic.Text.Muted).Shrink(0)
-			ui.Text(c, filepath.Base(lost.Root), text.Style{
-				Family:     theme.UIFontFamily,
-				Size:       theme.TextLarge.Size(m.scale),
-				LineHeight: theme.TextLarge.LineHeight(m.scale) / max(theme.TextLarge.Size(m.scale), 1),
-				Weight:     600,
-			}).Fg(semantic.Text.Heading).MaxLines(1).Truncate(ui.TruncateEnd).W(ui.Flex(1)).MinW(ui.Px(0))
+			components.StrongLabel(c, filepath.Base(lost.Root), theme.TextLarge, semantic.Text.Heading).
+				MaxLines(1).Truncate(ui.TruncateEnd).W(ui.Flex(1)).MinW(ui.Px(0))
 		})
 		ui.Text(c, shortPath(lost.Root), text.Style{
 			Family:     theme.MonoFontFamily,
@@ -171,12 +167,7 @@ func (s *State) lostFolder(c *ui.Ctx, semantic theme.Theme, m metrics, lost *Los
 				components.Label(c, locales.OnboardingLostMissing(), theme.TextSmall, ink).W(ui.Flex(1)).MinW(ui.Px(0))
 				return
 			}
-			ui.Text(c, locales.OnboardingNotebookFailed(), text.Style{
-				Family:     theme.UIFontFamily,
-				Size:       theme.TextSmall.Size(m.scale),
-				LineHeight: theme.TextSmall.LineHeight(m.scale) / max(theme.TextSmall.Size(m.scale), 1),
-				Weight:     600,
-			}).Fg(ink).W(ui.Flex(1)).MinW(ui.Px(0))
+			components.StrongLabel(c, locales.OnboardingNotebookFailed(), theme.TextSmall, ink).W(ui.Flex(1)).MinW(ui.Px(0))
 		})
 		if lost.Reason != "" {
 			components.Label(c, lost.Reason, theme.TextSmall, semantic.Text.Default).W(ui.Pct(1)).MinW(ui.Px(0))

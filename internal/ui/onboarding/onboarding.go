@@ -14,16 +14,16 @@ import (
 	"sync/atomic"
 	"time"
 
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/kit/pane"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/internal/ui/theme"
-	"ekesti.dev/etch/gfx/geom"
-	"ekesti.dev/etch/kit/pane"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 // Result is what the walkthrough set up: the notebook's folder, and the
@@ -431,15 +431,7 @@ func (s *State) View(c *ui.Ctx) {
 							}, pane.ScrollAreaOpts{
 								Axes:       ui.ScrollVertical,
 								ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
-								Scrollbar: pane.ScrollbarStyle{
-									Enabled:        true,
-									ThumbColor:     semantic.Scrollbar.Thumb,
-									HoverColor:     semantic.Scrollbar.ThumbHover,
-									Thickness:      6,
-									HoverThickness: 8,
-									Inset:          2,
-									AutoHide:       true,
-								},
+								Scrollbar:  components.Scrollbar(semantic),
 							}).W(ui.Pct(1)).H(ui.Flex(1)).MinH(ui.Px(0)).
 								OnLayout(func(b, _ geom.RectF) {
 									h := float32(b.H)

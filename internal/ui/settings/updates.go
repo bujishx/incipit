@@ -6,13 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/app/markdown"
-	appupdater "github.com/caelyreth/incipit/internal/app/updater"
-	"github.com/caelyreth/incipit/internal/editor/doc"
-	"github.com/caelyreth/incipit/internal/editor/profile"
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/i18n"
@@ -20,6 +13,13 @@ import (
 	"ekesti.dev/etch/sys/input"
 	sysupdater "ekesti.dev/etch/sys/updater"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/app/markdown"
+	appupdater "github.com/caelyreth/incipit/internal/app/updater"
+	"github.com/caelyreth/incipit/internal/editor/doc"
+	"github.com/caelyreth/incipit/internal/editor/profile"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 const (
@@ -108,7 +108,7 @@ func (s *State) updateStatusRow(
 						Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space12.DIPs(scale)).Body(func() {
 						s.updateStatusBadge(c, semantic, snap, animate, scale)
 						ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
-							s.updateHeadline(c, semantic, snap, scale)
+							s.updateHeadline(c, semantic, snap)
 							s.updateSubline(c, semantic, snap, scale)
 						})
 					})
@@ -208,7 +208,7 @@ func (s *State) updateStatusBadge(
 	})
 }
 
-func (s *State) updateHeadline(c *ui.Ctx, semantic theme.Theme, snap appupdater.Snapshot, scale float32) {
+func (s *State) updateHeadline(c *ui.Ctx, semantic theme.Theme, snap appupdater.Snapshot) {
 	var title string
 	switch {
 	case snap.Status == appupdater.StatusAvailable && snap.Available != nil:
@@ -226,13 +226,7 @@ func (s *State) updateHeadline(c *ui.Ctx, semantic theme.Theme, snap appupdater.
 	default:
 		title = locales.UpdatesVersionSection()
 	}
-	pt := theme.TextDefault.Size(scale)
-	ui.Text(c, title, ui.TextStyle{
-		Family:     theme.UIFontFamily,
-		Size:       pt,
-		LineHeight: theme.TextDefault.LineHeight(scale) / max(pt, 1),
-		Weight:     600,
-	}).Fg(semantic.Text.Heading).W(ui.Pct(1)).MinW(ui.Px(0))
+	components.StrongLabel(c, title, theme.TextDefault, semantic.Text.Heading).W(ui.Pct(1)).MinW(ui.Px(0))
 }
 
 func (s *State) updateSubline(c *ui.Ctx, semantic theme.Theme, snap appupdater.Snapshot, scale float32) {
@@ -286,9 +280,7 @@ func (s *State) updateSubline(c *ui.Ctx, semantic theme.Theme, snap appupdater.S
 	ui.Wrap(c).W(ui.Pct(1)).MinW(ui.Px(0)).Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space08.DIPs(scale)).Body(func() {
 		components.Label(c, line, theme.TextSmall, ink).MinW(ui.Px(0)).Shrink(1)
 		if snap.Channel == appupdater.ChannelPrerelease {
-			components.BadgeFrame(ui.Row(c), scale).Bg(semantic.Accent.Tint).Body(func() {
-				components.CenteredLabel(c, locales.UpdatesChannelPrerelease(), theme.TextXSmall, semantic.Accent.Foreground)
-			})
+			components.Badge(c, locales.UpdatesChannelPrerelease(), semantic.Accent.Tint, semantic.Accent.Foreground)
 		}
 	})
 }

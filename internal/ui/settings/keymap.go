@@ -4,13 +4,13 @@ import (
 	"slices"
 	"strings"
 
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 // The keymap lists every action by what it acts on: the pages, the
@@ -194,7 +194,7 @@ func (s *State) shortcutRow(
 					part = part.Shrink(0)
 				}
 				if animate {
-					part = part.Animate(ui.Anim{Key: settingsFLIPKey(string(shortcut.Command) + "/" + key), Props: ui.AnimPos, Spring: components.Settle(components.MotionNormal)})
+					part = part.Animate(ui.Anim{Key: components.FLIPKey(string(shortcut.Command) + "/" + key), Props: ui.AnimPos, Spring: components.Settle(components.MotionNormal)})
 				}
 				part.Body(content)
 			})
@@ -333,7 +333,7 @@ func (s *State) shortcutKeys(c *ui.Ctx, semantic theme.Theme, shortcut appsettin
 			}
 		})
 	if animate {
-		button = button.Animate(ui.Anim{Key: settingsFLIPKey("keys-" + tkey), Props: ui.AnimPos, Spring: components.Settle(components.MotionNormal)})
+		button = button.Animate(ui.Anim{Key: components.FLIPKey("keys-" + tkey), Props: ui.AnimPos, Spring: components.Settle(components.MotionNormal)})
 	}
 	button.Body(func() {
 		if len(shortcut.Bindings) == 0 {
@@ -371,12 +371,7 @@ func (s *State) keycaps(c *ui.Ctx, semantic theme.Theme, chord keymap.Chord, com
 }
 
 func (s *State) tag(c *ui.Ctx, semantic theme.Theme, text string) {
-	scale := s.Theme.UIFontSize
-	tag := ui.Row(c)
-	components.BadgeFrame(tag, scale).
-		Bg(semantic.Surface.Inset).Body(func() {
-		components.CenteredLabel(c, text, theme.TextXSmall, semantic.Text.Muted)
-	})
+	components.Badge(c, text, semantic.Surface.Inset, semantic.Text.Muted)
 }
 
 // policyBadge names the policy declaring an editing command, and finds
@@ -425,7 +420,7 @@ func (s *State) policyBadge(c *ui.Ctx, semantic theme.Theme, shortcut appsetting
 				ev.StopPropagation()
 			}
 		})
-	components.BadgeFrame(badge, scale).Body(func() {
+	badge.Apply(components.BadgeStyle(scale)).Body(func() {
 		components.CenteredLabel(c, title, theme.TextXSmall, semantic.Text.Muted)
 	})
 }
@@ -433,18 +428,6 @@ func (s *State) policyBadge(c *ui.Ctx, semantic theme.Theme, shortcut appsetting
 // recordShortcut assigns chord to command, unless another action holds it
 // or the system keeps it: then the recording stays open and its line says
 // so, for the person to replace, try another chord or give up.
-func settingsFLIPKey(key string) uint64 {
-	var h uint64 = 14695981039346656037
-	for i := 0; i < len(key); i++ {
-		h ^= uint64(key[i])
-		h *= 1099511628211
-	}
-	if h == 0 {
-		return 1
-	}
-	return h
-}
-
 func (s *State) recordShortcut(command keymap.CommandID, chord keymap.Chord) {
 	if s.Reserved != nil {
 		if label, reserved := s.Reserved(chord); reserved {

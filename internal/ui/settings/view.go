@@ -3,12 +3,12 @@ package settings
 import (
 	"strings"
 
+	"ekesti.dev/etch/kit/pane"
+	"ekesti.dev/etch/ui"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/kit/pane"
-	"ekesti.dev/etch/ui"
 )
 
 // The settings stand in the field as cards (field-and-desk.md §4.4.1):
@@ -18,24 +18,11 @@ import (
 // find in a section, as one option of a policy or one shortcut of a
 // group, is what it shows of it.
 
-// themedScrollbar returns the shared overlay scrollbar style for settings pickers.
-func themedScrollbar(semantic theme.Theme) pane.ScrollbarStyle {
-	return pane.ScrollbarStyle{
-		Enabled:        true,
-		ThumbColor:     semantic.Scrollbar.Thumb,
-		HoverColor:     semantic.Scrollbar.ThumbHover,
-		Thickness:      6,
-		HoverThickness: 8,
-		Inset:          2,
-		AutoHide:       true,
-	}
-}
-
 // autoScrollArea wraps pane.ScrollArea so vertical lists shrink-wrap content up to maxH.
 func autoScrollArea(c *ui.Ctx, sc *ui.ScrollState, semantic theme.Theme, maxH float32, body func(*ui.Ctx)) {
 	pane.ScrollArea(c, sc, body, pane.ScrollAreaOpts{
 		Axes:       ui.ScrollVertical,
-		Scrollbar:  themedScrollbar(semantic),
+		Scrollbar:  components.Scrollbar(semantic),
 		ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
 	}).W(ui.Pct(1)).MaxH(ui.Px(maxH))
 }

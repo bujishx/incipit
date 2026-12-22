@@ -6,6 +6,7 @@ import (
 
 	rtmotion "ekesti.dev/etch/motion"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
 )
 
 // The field's order is one the eye can read (field-and-desk.md §4.7.5): a
@@ -77,14 +78,14 @@ func (s *State) reveal(c *ui.Ctx, frames []stageFrame, f found) {
 			if rem := arrivalFor - now.Sub(a.seen); rem < soonest {
 				soonest = rem
 			}
-			reset ^= shellFLIPKey(id) ^ uint64(a.seen.UnixNano())
+			reset ^= components.FLIPKey(id) ^ uint64(a.seen.UnixNano())
 			continue
 		}
 		at := slices.IndexFunc(f.cards, func(cd card) bool { return cd.id == id || slices.Contains(cd.rows, id) })
 		if at >= 0 && at < len(frames) {
 			a.seen = now
 			s.inView(frames[at].Rect)
-			reset ^= shellFLIPKey(id) ^ uint64(now.UnixNano())
+			reset ^= components.FLIPKey(id) ^ uint64(now.UnixNano())
 		} else if rem := arrivalFor - now.Sub(a.looked); rem < soonest {
 			soonest = rem
 		}

@@ -4,14 +4,12 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/gfx/svg"
 	"ekesti.dev/etch/gfx/text"
-	"ekesti.dev/etch/kit/pane"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
 )
 
 func shellTextSystem(c *ui.Ctx) *text.System {
@@ -51,18 +49,6 @@ func (s *State) frameNow(c *ui.Ctx) time.Time {
 		return s.clockEpoch.Add(c.Now())
 	}
 	return frameNow(c)
-}
-
-func shellFLIPKey(key string) uint64 {
-	var h uint64 = 14695981039346656037
-	for i := 0; i < len(key); i++ {
-		h ^= uint64(key[i])
-		h *= 1099511628211
-	}
-	if h == 0 {
-		return 1
-	}
-	return h
 }
 
 // measureText lays out txt at maxW (<=0 disables wrapping) and returns its DIP size.
@@ -149,18 +135,6 @@ func hoverHandle(c *ui.Ctx, h ui.Node, hovered, animate bool) ui.Channel {
 		d = components.HoverIn
 	}
 	return springHandle(c, h, "hover", target, d, true)
-}
-
-func themedScrollbar(semantic theme.Theme) pane.ScrollbarStyle {
-	return pane.ScrollbarStyle{
-		Enabled:        true,
-		ThumbColor:     semantic.Scrollbar.Thumb,
-		HoverColor:     semantic.Scrollbar.ThumbHover,
-		Thickness:      6,
-		HoverThickness: 8,
-		Inset:          2,
-		AutoHide:       true,
-	}
 }
 
 func passiveContextMenuOpts() components.ContextMenuOpts {

@@ -1,8 +1,6 @@
 package components
 
 import (
-	"github.com/caelyreth/incipit/internal/app/keymap"
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/gfx/svg"
 	"ekesti.dev/etch/kit/control"
@@ -10,6 +8,8 @@ import (
 	rtmotion "ekesti.dev/etch/motion"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/app/keymap"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 const DisabledOpacity = float32(0.4)
@@ -237,11 +237,7 @@ func buttonElement(
 		rest = *options.fill
 		hover = Blend(rest, semantic.Surface.Page, 0.15)
 	}
-	inverse := rest == semantic.Surface.Inverse
-	pressBg := Blend(rest, semantic.GhostElement.Selected, 1)
-	if inverse {
-		pressBg = Blend(hover, semantic.Text.Muted, 0.35)
-	}
+	pressBg := buttonPressColor(semantic, rest, hover)
 
 	var btn ui.Node
 	build := func() {
@@ -323,6 +319,13 @@ func buttonColors(
 	default:
 		return semantic.Element.Background, semantic.Element.Hover, semantic.Border.Default
 	}
+}
+
+func buttonPressColor(semantic theme.Theme, rest, hover ui.Color) ui.Color {
+	if rest == semantic.Surface.Inverse {
+		return Blend(hover, semantic.Text.Muted, 0.35)
+	}
+	return Blend(rest, semantic.GhostElement.Selected, 1)
 }
 
 func buttonTextColor(semantic theme.Theme, style ButtonStyle, selected bool) ui.Color {

@@ -5,14 +5,13 @@ import (
 	"slices"
 	"strings"
 
+	"ekesti.dev/etch/kit/overlay"
+	"ekesti.dev/etch/ui"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/app/themes"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/kit/overlay"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 type themePickerState struct {
@@ -181,33 +180,21 @@ func (s *State) themePickerRow(c *ui.Ctx, semantic theme.Theme, dark bool, label
 			ui.Key(c, slotKey, func() {
 				overlay.Popover(c, &slot.openSt,
 					func(c *ui.Ctx, trigH ui.Node, opened bool) {
-						choicePopoverTrigger(c, trigH, semantic, themeDisplayName(current), opened, animate)
+						components.StyleChoiceTrigger(c, trigH, semantic, themeDisplayName(current), opened, animate)
 					},
 					func(c *ui.Ctx, p overlay.PopoverContent) {
 						_ = slot.revSt.Get(c)
 						items := s.themePickerItems(dark, current.Spec.ID)
 						s.themePickerPanel(c, semantic, p, dark, items, label, &slot.revSt)
 					},
-					overlay.PopoverOpts{
-						Anchor: ui.AnchorOpts{
-							Side:   ui.AnchorBottom,
-							Align:  ui.AnchorEnd,
-							Offset: theme.Space04.DIPs(scale),
-							Margin: 8,
-						},
-						ZOrder:     220,
-						HasPopup:   input.PopupDialog,
-						Label:      themeDisplayName(current),
-						Transition: components.PopoverTransition(scale, animate),
-						OnOpenChange: func(opened bool) {
-							if opened {
-								s.themePicker = themePickerState{open: true, dark: dark}
-							} else if s.themePicker.dark == dark {
-								s.themePicker.open = false
-								s.themePicker.wasOpen = false
-							}
-						},
-					},
+					pickerPopoverOpts(scale, themeDisplayName(current), animate, func(opened bool) {
+						if opened {
+							s.themePicker = themePickerState{open: true, dark: dark}
+						} else if s.themePicker.dark == dark {
+							s.themePicker.open = false
+							s.themePicker.wasOpen = false
+						}
+					}),
 				)
 			})
 		},
@@ -345,7 +332,6 @@ func (s *State) themePickerPanel(
 ) {
 	scale := s.Theme.UIFontSize
 	k := scale / theme.DefaultUIFontSize
-	pad := theme.Space08.DIPs(scale)
 	controls := theme.DefaultControls.Scaled(scale)
 	animate := s.motion(c)
 
@@ -364,46 +350,9 @@ func (s *State) themePickerPanel(
 		s.Bump()
 	}
 
-	handleKey := func(ev *ui.InputEvent) {
-		switch ev.Key {
-		case input.KeyDown:
-			if ev.Mods != 0 {
-				return
-			}
-			if len(items) > 0 {
-				s.themePicker.active = (s.themePicker.active + 1) % len(items)
-				s.themePicker.revealActive = true
-				revSt.Touch()
-			}
-			ev.StopPropagation()
-			s.Bump()
-		case input.KeyUp:
-			if ev.Mods != 0 {
-				return
-			}
-			if len(items) > 0 {
-				s.themePicker.active = (s.themePicker.active - 1 + len(items)) % len(items)
-				s.themePicker.revealActive = true
-				revSt.Touch()
-			}
-			ev.StopPropagation()
-			s.Bump()
-		case input.KeyEnter:
-			if ev.Mods != 0 {
-				return
-			}
-			pickActive()
-			ev.StopPropagation()
-		}
-	}
+	handleKey := pickerKeyHandler(len(items), &s.themePicker.active, &s.themePicker.revealActive, revSt, pickActive, s.Bump)
 
-	panel := components.ElevatedSurface(pop.Handle, semantic, scale, components.PopoverElevation).
-		W(ui.Px(320 * k)).MaxW(ui.Pct(1)).PadAll(pad).
-		Access(ui.Access{Role: input.RoleDialog, Label: label}).
-		OnKeyDown(handleKey)
-	panel.Bind().Opacity(pop.State.Progress)
-
-	panel.Body(func() {
+	pickerPanel(c, semantic, scale, pop, 320*k, label, handleKey, func() {
 		autoFocus := !s.themePicker.wasOpen
 		s.themePicker.wasOpen = true
 		ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space08.DIPs(scale)).Body(func() {
@@ -465,56 +414,16 @@ func (s *State) themePickerOption(
 				pop.Close()
 				s.Bump()
 			}
-			states := input.AccessFocusable
-			if item.selected {
-				states |= input.AccessSelected
-			}
-			rowRef := ui.Use[ui.Ref](c)
-			row := ui.Row(c).
-				Ref(rowRef).
-				Focusable().PreserveFocus().Cursor(input.CursorPointer).
-				Access(ui.Access{
-					Role:    input.RoleListItem,
-					Label:   item.label,
-					States:  states,
-					Actions: input.ActionPress,
-					OnAction: func(kind input.AccessActionKind, _ input.AccessActionEvent) bool {
-						if kind == input.AccessPress {
-							activate()
-							return true
-						}
-						return false
-					},
-				}).
-				W(ui.Flex(1)).MinW(ui.Px(0)).MinH(ui.Px(controls.Height)).
-				PadXY(theme.Space08.DIPs(scale), theme.Space04.DIPs(scale)).
-				Gap(theme.Space08.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).
-				Radius(controls.Radius).
-				OnClick(func(*ui.InputEvent) { activate() })
-
-			switch {
-			case item.selected:
-				row = row.Bg(semantic.Element.Selected)
-			case highlighted:
-				row = row.Bg(semantic.GhostElement.Hover)
-			default:
-				row = row.Interactive(ui.Interactive{
-					Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
-					Spring: components.HoverInSpring(animate),
-				})
-			}
-			if highlighted && s.themePicker.revealActive {
-				s.themePicker.revealActive = false
-				rowRef.ScrollIntoView(ui.ScrollIntoOpts{Margin: ui.EdgeAll(4)})
-			}
-
-			row.Body(func() {
-				mark := ui.Box(c).Size(ui.Px(14*k), ui.Px(14*k)).Shrink(0).Align(ui.AlignCenter, ui.AlignCenter)
-				if item.selected {
-					mark.Body(func() {
-						components.Icon(c, components.IconCheck.SVG(), 14*k, semantic.Accent.Foreground)
-					})
-				}
+			pickerOptionRow(c, semantic, scale, controls, pickerRowOpts{
+				label:       item.label,
+				selected:    item.selected,
+				highlighted: highlighted,
+				reveal:      &s.themePicker.revealActive,
+				flexWidth:   true,
+				animate:     animate,
+				activate:    activate,
+			}, func() {
+				pickerCheckSlot(c, semantic, item.selected, k)
 				themeSwatch(c, item.entry.Palette, k)
 				ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(1).Body(func() {
 					components.Label(c, item.label, theme.TextSmall, semantic.Text.Default).MaxLines(1).Truncate(ui.TruncateEnd)
@@ -523,10 +432,7 @@ func (s *State) themePickerOption(
 					}
 				})
 				if item.badge != "" {
-					components.BadgeFrame(ui.Box(c).Bg(semantic.Tag.Background), scale).
-						Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
-						components.CenteredLabel(c, item.badge, theme.TextXSmall, semantic.Tag.Foreground)
-					})
+					components.Badge(c, item.badge, semantic.Tag.Background, semantic.Tag.Foreground)
 				}
 			})
 			if !item.entry.Builtin && s.RemoveTheme != nil {

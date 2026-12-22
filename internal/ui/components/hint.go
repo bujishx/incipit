@@ -1,9 +1,9 @@
 package components
 
 import (
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/kit/overlay"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 // HintSide is where a hint stands by its control: toward the open space
@@ -48,22 +48,20 @@ func Hint(c *ui.Ctx, semantic theme.Theme, el ui.Node, label, binding string, si
 
 	return overlay.AttachTooltip(c, el,
 		func(c *ui.Ctx, h ui.Node, st overlay.OverlayState) {
-			h = h.PadXY(8*k, 4*k).
+			h = h.Apply(RaisedSurface(semantic, scale)).
+				PadXY(8*k, 4*k).
+				Radius(8 * k).
+				Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
 				Shadow(ui.Shadow{OffsetY: 2 * k, Blur: 10 * k, Color: ui.RGBA(0, 0, 0, 0.14)})
 			h.Bind().Opacity(st.Progress)
-			ElevatedSurface(
-				h,
-				semantic, scale, PopoverElevation,
-			).Radius(8*k).
-				Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
-				Body(func() {
-					ui.Row(c).Align(ui.AlignStart, ui.AlignCenter).Gap(8 * k).Body(func() {
-						CenteredLabel(c, label, theme.TextSmall, semantic.Text.Default)
-						if binding != "" {
-							CenteredLabel(c, binding, theme.TextSmall, semantic.Text.Muted)
-						}
-					})
+			h.Body(func() {
+				ui.Row(c).Align(ui.AlignStart, ui.AlignCenter).Gap(8 * k).Body(func() {
+					CenteredLabel(c, label, theme.TextSmall, semantic.Text.Default)
+					if binding != "" {
+						CenteredLabel(c, binding, theme.TextSmall, semantic.Text.Muted)
+					}
 				})
+			})
 		},
 		overlay.TooltipOpts{
 			OpenDelay:    theme.TooltipDelay,

@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"time"
 
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 // toastWidth is how wide a toast is at the default type size, as narrow
@@ -157,10 +157,8 @@ func noticeToastCard(
 	k := scale / theme.DefaultUIFontSize
 	shown := entry.notice
 	rise := 12 * k
-	root := components.ElevatedSurface(
-		ui.Row(c),
-		semantic, scale, components.PanelElevation,
-	).
+	root := ui.Row(c).
+		Apply(components.RaisedSurface(semantic, scale)).
 		W(ui.Px(toastWidth*k)).
 		MaxW(ui.Pct(1)).
 		Align(ui.AlignStart, ui.AlignStart).
@@ -168,7 +166,7 @@ func noticeToastCard(
 		Pad(ui.EdgeTRBL(theme.Space12.DIPs(scale), theme.Space08.DIPs(scale), theme.Space12.DIPs(scale), theme.Space12.DIPs(scale))).
 		Access(ui.Access{Role: input.RoleAlert, Label: shown.Title})
 	if animate {
-		root = root.Animate(ui.Anim{Key: windowFLIPKey(fmt.Sprintf("notice-%s-%d", entry.id, entry.seq)), Props: ui.AnimPos, Spring: toastSpring})
+		root = root.Animate(ui.Anim{Key: components.FLIPKey(fmt.Sprintf("notice-%s-%d", entry.id, entry.seq)), Props: ui.AnimPos, Spring: toastSpring})
 		b := root.Bind().Opacity(progress).Scale(ui.Lerp(c, 0.96, 1, progress))
 		if entering {
 			b.TranslateY(ui.Lerp(c, rise, 0, progress))
@@ -232,18 +230,6 @@ func noticeTransition(animate bool) ui.PresenceSpec {
 		return ui.PresenceSpec{Enter: snap, Exit: snap}
 	}
 	return ui.PresenceSpec{Enter: toastSpring, Exit: toastSpring}
-}
-
-func windowFLIPKey(key string) uint64 {
-	var h uint64 = 14695981039346656037
-	for i := 0; i < len(key); i++ {
-		h ^= uint64(key[i])
-		h *= 1099511628211
-	}
-	if h == 0 {
-		return 1
-	}
-	return h
 }
 
 func (k NoticeKind) icon() components.IconName {

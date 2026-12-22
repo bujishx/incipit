@@ -9,6 +9,11 @@ import (
 	"strings"
 	"time"
 
+	"ekesti.dev/etch/gfx/geom"
+	"ekesti.dev/etch/gfx/svg"
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/components"
@@ -16,11 +21,6 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/gfx/geom"
-	"ekesti.dev/etch/gfx/svg"
-	"ekesti.dev/etch/gfx/text"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 // metrics are the walkthrough's sizes at its UI size.
@@ -186,16 +186,12 @@ func (s *State) choiceRow(c *ui.Ctx, m metrics, label string, order int, animate
 func (s *State) notebook(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool) {
 	holds := s.holdsNotebook()
 	folder := ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).PadXY(28*m.k, 24*m.k).Gap(10 * m.k).
-		Radius(m.radius).Bg(semantic.Surface.Page).Border(ui.Border{Width: 1, Color: semantic.Border.Variant})
+		Apply(components.CardSurface(semantic, m.scale))
 	folder.Body(func() {
 		ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(10*m.k).Align(ui.AlignStart, ui.AlignCenter).Body(func() {
 			components.Icon(c, components.IconFolder.SVG(), 20*m.k, semantic.Accent.Foreground).Shrink(0)
-			ui.Text(c, filepath.Base(s.root), text.Style{
-				Family:     theme.UIFontFamily,
-				Size:       theme.TextLarge.Size(m.scale),
-				LineHeight: theme.TextLarge.LineHeight(m.scale) / max(theme.TextLarge.Size(m.scale), 1),
-				Weight:     600,
-			}).Fg(semantic.Text.Heading).MaxLines(1).Truncate(ui.TruncateEnd).W(ui.Flex(1)).MinW(ui.Px(0))
+			components.StrongLabel(c, filepath.Base(s.root), theme.TextLarge, semantic.Text.Heading).
+				MaxLines(1).Truncate(ui.TruncateEnd).W(ui.Flex(1)).MinW(ui.Px(0))
 		})
 		ui.Text(c, shortPath(s.root), text.Style{
 			Family:     theme.MonoFontFamily,
@@ -274,12 +270,7 @@ func (s *State) writing(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool
 	prose.Family = s.settings().Prose().Family
 	for i, choice := range choices {
 		script := s.showcase(choice.policy)
-		s.enter(c, ui.Text(c, choice.label, text.Style{
-			Family:     theme.UIFontFamily,
-			Size:       theme.TextDefault.Size(m.scale),
-			LineHeight: theme.TextDefault.LineHeight(m.scale) / max(theme.TextDefault.Size(m.scale), 1),
-			Weight:     600,
-		}).Fg(semantic.Text.Heading), 3+2*i, animate)
+		s.enter(c, components.StrongLabel(c, choice.label, theme.TextDefault, semantic.Text.Heading), 3+2*i, animate)
 		s.choiceRow(c, m, choice.label, 4+2*i, animate, func() {
 			for j, a := range choice.answers {
 				components.Specimen{
@@ -304,12 +295,7 @@ func (s *State) writing(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool
 // look chooses the theme and the typeface, each answer a small page set
 // as it would be; choosing turns the window too.
 func (s *State) look(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool) {
-	s.enter(c, ui.Text(c, locales.Theme(), text.Style{
-		Family:     theme.UIFontFamily,
-		Size:       theme.TextDefault.Size(m.scale),
-		LineHeight: theme.TextDefault.LineHeight(m.scale) / max(theme.TextDefault.Size(m.scale), 1),
-		Weight:     600,
-	}).Fg(semantic.Text.Heading), 3, animate)
+	s.enter(c, components.StrongLabel(c, locales.Theme(), theme.TextDefault, semantic.Text.Heading), 3, animate)
 	family := s.settings().Prose().Family
 	s.choiceRow(c, m, locales.Theme(), 4, animate, func() {
 		themes := []struct {
@@ -333,12 +319,7 @@ func (s *State) look(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool) {
 			})
 		}
 	})
-	s.enter(c, ui.Text(c, locales.Typeface(), text.Style{
-		Family:     theme.UIFontFamily,
-		Size:       theme.TextDefault.Size(m.scale),
-		LineHeight: theme.TextDefault.LineHeight(m.scale) / max(theme.TextDefault.Size(m.scale), 1),
-		Weight:     600,
-	}).Fg(semantic.Text.Heading).Pad(ui.Edge{Top: 6 * m.k}), 5, animate)
+	s.enter(c, components.StrongLabel(c, locales.Typeface(), theme.TextDefault, semantic.Text.Heading).Pad(ui.Edge{Top: 6 * m.k}), 5, animate)
 	s.choiceRow(c, m, locales.Typeface(), 6, animate, func() {
 		faces := []struct {
 			key            string
@@ -432,18 +413,13 @@ func (s *State) done(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, n
 	if s.failure != "" {
 		ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(4 * m.k).PadAll(12 * m.k).Radius(m.radius).Bg(semantic.Status.Danger.Background).
 			Border(ui.Border{Width: 1, Color: semantic.Status.Danger.Border}).Access(ui.Access{Role: input.RoleStatus}).Body(func() {
-			ui.Text(c, locales.OnboardingNotebookFailed(), text.Style{
-				Family:     theme.UIFontFamily,
-				Size:       theme.TextSmall.Size(m.scale),
-				LineHeight: theme.TextSmall.LineHeight(m.scale) / max(theme.TextSmall.Size(m.scale), 1),
-				Weight:     600,
-			}).Fg(semantic.Status.Danger.Foreground).W(ui.Pct(1)).MinW(ui.Px(0))
+			components.StrongLabel(c, locales.OnboardingNotebookFailed(), theme.TextSmall, semantic.Status.Danger.Foreground).
+				W(ui.Pct(1)).MinW(ui.Px(0))
 			components.Label(c, s.failure, theme.TextSmall, semantic.Text.Default).W(ui.Pct(1)).MinW(ui.Px(0))
 		})
 	}
 	lines := s.summary()
-	s.enter(c, ui.Col(c).W(ui.Pct(1)).PadXY(28*m.k, 10*m.k).Radius(m.radius).
-		Bg(semantic.Surface.Page).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Body(func() {
+	s.enter(c, ui.Col(c).W(ui.Pct(1)).PadXY(28*m.k, 10*m.k).Apply(components.CardSurface(semantic, m.scale)).Body(func() {
 		for i, line := range lines {
 			s.summaryLine(c, semantic, m, line, i == len(lines)-1)
 		}
@@ -481,7 +457,7 @@ func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, s
 			el.Bind().Scale(ui.Lerp(c, 0.86, 1, shownCh))
 		}
 		if animate {
-			return el.Animate(ui.Anim{Key: onboardingFLIPKey(key), Props: ui.AnimPos, Spring: footTransition(animate)})
+			return el.Animate(ui.Anim{Key: components.FLIPKey(key), Props: ui.AnimPos, Spring: footTransition(animate)})
 		}
 		return el
 	}
@@ -515,12 +491,7 @@ func (s *State) foot(c *ui.Ctx, semantic theme.Theme, m metrics, animate bool, s
 				})
 			})
 		})
-		ui.Text(c, count, text.Style{
-			Family:     theme.UIFontFamily,
-			Size:       theme.TextSmall.Size(m.scale),
-			LineHeight: theme.TextSmall.LineHeight(m.scale) / max(theme.TextSmall.Size(m.scale), 1),
-			Features:   "tnum",
-		}).Fg(semantic.Text.Muted)
+		components.TabularLabel(c, count, theme.TextSmall, semantic.Text.Muted)
 		ui.Box(c).W(ui.Flex(1))
 		// The way on comes up with the first page counted, and as its words
 		// change, each button grows or shrinks to them.
@@ -546,16 +517,4 @@ func footTransition(animate bool) ui.SpringSpec {
 		return ui.SpringSpec{Instant: true}
 	}
 	return components.Settle(components.MotionPanel)
-}
-
-func onboardingFLIPKey(key string) uint64 {
-	var h uint64 = 14695981039346656037
-	for i := 0; i < len(key); i++ {
-		h ^= uint64(key[i])
-		h *= 1099511628211
-	}
-	if h == 0 {
-		return 1
-	}
-	return h
 }

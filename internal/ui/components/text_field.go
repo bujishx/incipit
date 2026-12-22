@@ -1,13 +1,13 @@
 package components
 
 import (
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/svg"
 	"ekesti.dev/etch/gfx/text"
 	"ekesti.dev/etch/kit/edit"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 type TextField struct {
@@ -64,7 +64,6 @@ func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 			LineHeight: ts.LineHeight(scale) / max(pt, 1),
 		}
 
-		borderCol := semantic.Border.Variant
 		field = ui.Row(c).
 			W(ui.Pct(1)).
 			H(ui.Px(height)).
@@ -72,9 +71,7 @@ func (f TextField) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 			Pad(ui.EdgeTRBL(0, theme.Space04.DIPs(scale), 0, theme.Space08.DIPs(scale))).
 			Align(ui.AlignStart, ui.AlignCenter).
 			Gap(theme.Space06.DIPs(scale)).
-			Radius(metrics.Radius).
-			Border(ui.Border{Width: 1, Color: borderCol}).
-			Bg(semantic.Surface.Inset).
+			Apply(InsetSurface(semantic, scale)).
 			Cursor(input.CursorText).
 			OnClick(func(*ui.InputEvent) {
 				if !inputRef.IsFocused(nil) {

@@ -7,15 +7,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/caelyreth/incipit/internal/text/query"
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/gfx/text"
 	rtmotion "ekesti.dev/etch/motion"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/text/query"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 type ribbonKind uint8
@@ -685,7 +685,7 @@ func (s *State) ribbon(c *ui.Ctx, semantic theme.Theme, key string, p ribbonPlac
 			b.TranslateX(ps.Progress.Remap(c, 0, 1, dx, 0))
 		}
 		if moves {
-			outer.Animate(ui.Anim{Key: shellFLIPKey("ribbon-" + key), Props: ui.AnimPos, Spring: components.Settle(components.MotionScene)})
+			outer.Animate(ui.Anim{Key: components.FLIPKey("ribbon-" + key), Props: ui.AnimPos, Spring: components.Settle(components.MotionScene)})
 		}
 		if !visible || shown < 0.5 {
 			outer.PassThrough().Disabled(true)

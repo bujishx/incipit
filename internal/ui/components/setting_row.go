@@ -1,11 +1,11 @@
 package components
 
 import (
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/svg"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // SettingRow is one labeled control inside a SettingGroup. Rows other than
@@ -85,9 +85,8 @@ func (g SettingGroup) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 		out = ui.Col(c).
 			Access(ui.Access{Role: input.RoleGroup, Label: g.Label}).
 			Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0)).
-			Radius(theme.DefaultControls.Scaled(scale).PanelRadius).
-			Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
-			Bg(semantic.Surface.Page).Clip(ui.ClipRounded).
+			Apply(CardSurface(semantic, scale)).
+			Clip(ui.ClipRounded).
 			Body(g.Children)
 	})
 	return out
@@ -104,13 +103,7 @@ func (s SectionHeader) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	return ui.Col(c).Shrink(0).W(ui.Pct(1)).MinW(ui.Px(0)).
 		PadXY(theme.Space04.DIPs(scale), 0).Gap(theme.Space02.DIPs(scale)).
 		Access(ui.Access{Role: input.RoleHeading, Label: s.Label}).Body(func() {
-		pt := theme.TextDefault.Size(scale)
-		ui.Text(c, s.Label, ui.TextStyle{
-			Family:     theme.UIFontFamily,
-			Size:       pt,
-			LineHeight: theme.TextDefault.LineHeight(scale) / max(pt, 1),
-			Weight:     600,
-		}).Fg(semantic.Text.Heading).W(ui.Pct(1)).MinW(ui.Px(0))
+		StrongLabel(c, s.Label, theme.TextDefault, semantic.Text.Heading).W(ui.Pct(1)).MinW(ui.Px(0))
 		if s.Description != "" {
 			Label(c, s.Description, theme.TextSmall, semantic.Text.Muted).W(ui.Pct(1)).MinW(ui.Px(0))
 		}

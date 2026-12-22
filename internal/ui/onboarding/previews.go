@@ -1,12 +1,12 @@
 package onboarding
 
 import (
+	"ekesti.dev/etch/gfx/text"
+	"ekesti.dev/etch/ui"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/gfx/text"
-	"ekesti.dev/etch/ui"
 )
 
 // previewHeight is how tall an answer's preview stands, at the default UI
@@ -48,7 +48,7 @@ func miniPage(c *ui.Ctx, m metrics, semantic theme.Theme, family string, left, r
 		l, rr := leftPad(left, radius), leftPad(right, radius)
 		ui.Col(c).Fill().Bg(semantic.Surface.Page).
 			Corners(l, rr, 0, 0).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
-			PadXY(12*m.k, 10*m.k).Gap(5*m.k).Body(func() {
+			PadXY(12*m.k, 10*m.k).Gap(5 * m.k).Body(func() {
 			ui.Text(c, locales.Notebook(), text.Style{Family: family, Size: 13 * m.k, Weight: 600}).
 				Fg(semantic.Text.Heading).MaxLines(1).Truncate(ui.TruncateEnd)
 			ui.Text(c, locales.OnboardingSample(), text.Style{Family: family, Size: 11 * m.k, LineHeight: 1.5}).
@@ -91,7 +91,7 @@ func menuPreview(c *ui.Ctx, m metrics, semantic theme.Theme, drawn bool) {
 		panel := ui.Col(c).Absolute().InsetLeft(34 * m.k).InsetTop(10 * m.k).W(ui.Px(150 * m.k)).PadAll(5 * m.k)
 		dark := semantic.Dark
 		if drawn {
-			components.ElevatedSurface(panel, semantic, m.scale, components.PopoverElevation).
+			panel.Apply(components.RaisedSurface(semantic, m.scale)).
 				Border(ui.Border{Width: components.Rim, Color: semantic.Text.Default.ScaleAlpha(0.1)})
 		} else {
 			material := ui.RGBA(246/255.0, 246/255.0, 246/255.0, 0.94)
@@ -99,7 +99,7 @@ func menuPreview(c *ui.Ctx, m metrics, semantic theme.Theme, drawn bool) {
 			if dark {
 				material, rim = ui.RGBA(50/255.0, 50/255.0, 52/255.0, 0.94), ui.RGBA(1, 1, 1, 0.14)
 			}
-			panel.Bg(material).Radius(8*m.k).Border(ui.Border{Width: 0.5, Color: rim}).
+			panel.Bg(material).Radius(8 * m.k).Border(ui.Border{Width: 0.5, Color: rim}).
 				Shadow(ui.Shadow{OffsetY: 8 * m.k, Blur: 24 * m.k, Color: ui.RGBA(0, 0, 0, 0.28)})
 		}
 		panel.Body(func() {

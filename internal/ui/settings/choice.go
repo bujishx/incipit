@@ -1,10 +1,10 @@
 package settings
 
 import (
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 // choiceOption is one option of a list of them, of which one is chosen,
@@ -95,14 +95,7 @@ func (s *State) choiceView(c *ui.Ctx, semantic theme.Theme, o choiceOption) {
 					ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
 						components.Label(c, o.label, theme.TextDefault, semantic.Text.Default).MaxLines(1).Truncate(ui.TruncateEnd)
 						if o.note != "" {
-							scale := s.Theme.UIFontSize
-							pt := theme.TextSmall.Size(scale)
-							ui.Text(c, o.note, ui.TextStyle{
-								Family:     theme.UIFontFamily,
-								Size:       pt,
-								LineHeight: theme.TextSmall.LineHeight(scale) / max(pt, 1),
-								Features:   "tnum",
-							}).Fg(semantic.Text.Muted).MaxLines(1).Truncate(ui.TruncateEnd)
+							components.TabularLabel(c, o.note, theme.TextSmall, semantic.Text.Muted).MaxLines(1).Truncate(ui.TruncateEnd)
 						}
 					})
 				})

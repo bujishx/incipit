@@ -3,12 +3,12 @@ package settings
 import (
 	"fmt"
 
+	"ekesti.dev/etch/ui"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/ui"
 )
 
 // editorSection draws the policy id as a card. A policy is a
@@ -94,13 +94,7 @@ func (s *State) policyHeader(c *ui.Ctx, semantic theme.Theme, card appsettings.P
 		Pad(ui.EdgeTRBL(theme.Space16.DIPs(scale), inset, theme.Space16.DIPs(scale), inset)).
 		Body(func() {
 			ui.Col(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
-				pt := theme.TextDefault.Size(scale)
-				ui.Text(c, card.Title, ui.TextStyle{
-					Family:     theme.UIFontFamily,
-					Size:       pt,
-					LineHeight: theme.TextDefault.LineHeight(scale) / max(pt, 1),
-					Weight:     600,
-				}).Fg(semantic.Text.Heading)
+				components.StrongLabel(c, card.Title, theme.TextDefault, semantic.Text.Heading)
 				if card.Description != "" {
 					s.phrase(c, semantic, host, card.Description, theme.TextSmall, semantic.Text.Muted)
 				}

@@ -4,15 +4,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/i18n"
 	"ekesti.dev/etch/kit/focus"
 	"ekesti.dev/etch/kit/overlay"
 	rtmotion "ekesti.dev/etch/motion"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // A sheet's information is all that is known of it, shown over the window
@@ -106,39 +106,39 @@ func (s *State) infoView(c *ui.Ctx, semantic theme.Theme, animate bool) {
 		pad := theme.Space20.DIPs(scale)
 		d.Backdrop.Bg(semantic.Surface.Background.ScaleAlpha(0.6)).PadAll(pad)
 		d.Backdrop.Bind().Opacity(d.State.Progress)
-		panel := components.ElevatedSurface(d.Panel, semantic, scale, components.PanelElevation).
+		panel := d.Panel.Apply(components.RaisedSurface(semantic, scale)).
 			W(ui.Px(infoWidth * k)).MaxW(ui.Pct(1)).PadAll(pad)
 		panel.Bind().Opacity(d.State.Progress)
 		panel.Body(func() {
-				ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space16.DIPs(scale)).Body(func() {
-					ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
-						components.Headline(c, sheet.Title, theme.HeadlineSmall, semantic.Text.Heading).
-							MaxLines(1).MinW(ui.Px(0)).Access(ui.Access{Role: input.RoleHeading})
-						components.Label(c, sheet.Place, theme.TextSmall, semantic.Text.Muted).
-							MaxLines(1).MinW(ui.Px(0))
-					})
-					now := s.frameNow(c)
-					s.infoRows(c, func() {
-						s.infoTime(c, semantic, locales.InfoCreated(), sheet.Created, now)
-						s.infoTime(c, semantic, locales.InfoEdited(), sheet.Updated, now)
-						s.infoTime(c, semantic, locales.InfoViewed(), sheet.Viewed, now)
-					})
-					components.HorizontalDivider(c, semantic, components.VariantDivider)
-					s.infoRows(c, func() {
-						s.infoRow(c, semantic, locales.InfoWords(), thousands(sheet.Words), "")
-						s.infoRow(c, semantic, locales.InfoCharacters(), thousands(sheet.Characters), "")
-						if sheet.CJK > 0 {
-							s.infoRow(c, semantic, locales.InfoCJK(), thousands(sheet.CJK), "")
-						}
-						if all := sheet.Tasks.All(); all > 0 {
-							s.infoRow(c, semantic, locales.InfoTasks(), locales.TasksDone(thousands(sheet.Tasks.Done), thousands(all)), "")
-						}
-						if len(sheet.Tags) > 0 {
-							s.infoRow(c, semantic, locales.Tags(), strings.Join(sheet.Tags, locales.ListSeparator()), "")
-						}
-					})
+			ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space16.DIPs(scale)).Body(func() {
+				ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
+					components.Headline(c, sheet.Title, theme.HeadlineSmall, semantic.Text.Heading).
+						MaxLines(1).MinW(ui.Px(0)).Access(ui.Access{Role: input.RoleHeading})
+					components.Label(c, sheet.Place, theme.TextSmall, semantic.Text.Muted).
+						MaxLines(1).MinW(ui.Px(0))
+				})
+				now := s.frameNow(c)
+				s.infoRows(c, func() {
+					s.infoTime(c, semantic, locales.InfoCreated(), sheet.Created, now)
+					s.infoTime(c, semantic, locales.InfoEdited(), sheet.Updated, now)
+					s.infoTime(c, semantic, locales.InfoViewed(), sheet.Viewed, now)
+				})
+				components.HorizontalDivider(c, semantic, components.VariantDivider)
+				s.infoRows(c, func() {
+					s.infoRow(c, semantic, locales.InfoWords(), thousands(sheet.Words), "")
+					s.infoRow(c, semantic, locales.InfoCharacters(), thousands(sheet.Characters), "")
+					if sheet.CJK > 0 {
+						s.infoRow(c, semantic, locales.InfoCJK(), thousands(sheet.CJK), "")
+					}
+					if all := sheet.Tasks.All(); all > 0 {
+						s.infoRow(c, semantic, locales.InfoTasks(), locales.TasksDone(thousands(sheet.Tasks.Done), thousands(all)), "")
+					}
+					if len(sheet.Tags) > 0 {
+						s.infoRow(c, semantic, locales.Tags(), strings.Join(sheet.Tags, locales.ListSeparator()), "")
+					}
 				})
 			})
+		})
 	}, overlay.DialogOpts{
 		Label:      locales.CommandSheetInfo(),
 		ZOrder:     220,

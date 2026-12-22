@@ -4,9 +4,9 @@ import (
 	"math"
 	"sync"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/gfx/text"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 // UIFontSize returns the window's current rem size in DIPs.
@@ -93,6 +93,16 @@ func Label(
 	color ui.Color,
 ) ui.Node {
 	return labelStyled(c, text, size, color, "")
+}
+
+// StrongLabel is Label in semibold weight (600) for card titles and headings.
+func StrongLabel(
+	c *ui.Ctx,
+	text string,
+	size theme.TextSize,
+	color ui.Color,
+) ui.Node {
+	return labelStyled(c, text, size, color, "").Weight(600)
 }
 
 // TabularLabel is Label with tabular numerals ("tnum") enabled.

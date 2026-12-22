@@ -3,9 +3,24 @@ package components
 import (
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
+	"ekesti.dev/etch/kit/pane"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
+
+// Scrollbar returns Incipit's shared overlay scrollbar style for scrollable
+// chrome lists, shelves, and pickers.
+func Scrollbar(semantic theme.Theme) pane.ScrollbarStyle {
+	return pane.ScrollbarStyle{
+		Enabled:        true,
+		ThumbColor:     semantic.Scrollbar.Thumb,
+		HoverColor:     semantic.Scrollbar.ThumbHover,
+		Thickness:      6,
+		HoverThickness: 8,
+		Inset:          2,
+		AutoHide:       true,
+	}
+}
 
 // Floating builds fn's elements inside a high-Z portal layer anchored over window content.
 func Floating(c *ui.Ctx, fn func()) {

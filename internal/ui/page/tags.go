@@ -5,6 +5,10 @@ import (
 	"strings"
 	"time"
 
+	"ekesti.dev/etch/gfx/text"
+	kitctrl "ekesti.dev/etch/kit/control"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/present"
 	"github.com/caelyreth/incipit/internal/editor/profile"
@@ -12,10 +16,6 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/gfx/text"
-	kitctrl "ekesti.dev/etch/kit/control"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 // A tag being written opens a picker under it: the notebook's tags its
@@ -303,7 +303,7 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 		} else {
 			panel = panel.Pos(left, r.Y+r.H+gap)
 		}
-		panel = components.OutlinedSurface(panel, semantic, scale).
+		panel = panel.Apply(components.RaisedSurface(semantic, scale)).
 			Input(ui.Input{
 				OnPointerMove: func(ev *ui.InputEvent) {
 					p := components.PtF{X: ev.LocalX, Y: ev.LocalY}
@@ -353,7 +353,7 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 						Bg(ui.Transparent()).
 						Access(ui.Access{Role: input.RoleListItem, Label: label, States: states, Actions: input.ActionPress})
 					if animate {
-						btn = btn.Animate(ui.Anim{Key: tagFLIPKey(key), Props: ui.AnimPos, Spring: slide})
+						btn = btn.Animate(ui.Anim{Key: components.FLIPKey(key), Props: ui.AnimPos, Spring: slide})
 					}
 					btn.Body(func() {
 						components.TagChip(c, "#"+tr.name, theme.TextSmall, chipPad, width, semantic.Tag.Background, semantic.Tag.Foreground)
@@ -368,16 +368,4 @@ func (el *Element) tagPickerView(c *ui.Ctx, focused bool) {
 			}
 		})
 	})
-}
-
-func tagFLIPKey(key string) uint64 {
-	var h uint64 = 14695981039346656037
-	for i := 0; i < len(key); i++ {
-		h ^= uint64(key[i])
-		h *= 1099511628211
-	}
-	if h == 0 {
-		return 1
-	}
-	return h
 }

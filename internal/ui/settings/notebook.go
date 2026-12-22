@@ -3,51 +3,14 @@ package settings
 import (
 	"slices"
 
+	"ekesti.dev/etch/kit/overlay"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/kit/overlay"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 const notebookStorageKey = "storage"
-
-func choicePopoverTrigger(c *ui.Ctx, h ui.Node, semantic theme.Theme, label string, selected, animate bool) ui.Node {
-	scale := components.UIFontSize(c)
-	k := scale / theme.DefaultUIFontSize
-	metrics := theme.DefaultControls.Scaled(scale)
-	rest, hover := semantic.GhostElement.Background, semantic.GhostElement.Hover
-	ink, chevron := semantic.Text.Default, semantic.Icon.Muted
-	if selected {
-		rest, hover = semantic.Surface.Inverse, semantic.Text.Default
-		ink, chevron = semantic.Text.OnInverse, semantic.Text.OnInverse
-	}
-	press := components.Blend(rest, semantic.GhostElement.Selected, 1)
-	if selected {
-		press = components.Blend(hover, semantic.Text.Muted, 0.35)
-	}
-	return h.
-		PreserveFocus().
-		H(ui.Px(metrics.Height)).
-		Shrink(0).
-		Pad(ui.EdgeTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space08.DIPs(scale))).
-		Gap(theme.Space04.DIPs(scale)).
-		Align(ui.AlignStart, ui.AlignCenter).
-		Radius(metrics.Radius).
-		Border(ui.Border{Width: 1, Color: ui.Transparent()}).
-		Bg(rest).
-		Interactive(ui.Interactive{
-			Hover:  ui.Visual{}.Bg(hover),
-			Press:  ui.Visual{}.Bg(press),
-			Focus:  ui.Visual{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
-			Spring: components.HoverInSpring(animate),
-		}).
-		Body(func() {
-			components.CenteredLabel(c, label, theme.TextSmall, ink).Shrink(0)
-			components.Icon(c, components.IconChevronDown.SVG(), 12*k, chevron)
-		})
-}
 
 func (s *State) notebookSections(add func(key, title, description string, match func() bool), only, query string) {
 	if only != "" && only != notebookStorageKey {
@@ -87,9 +50,8 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 					ui.Row(c).W(ui.Pct(1)).MinW(ui.Px(0)).
 						Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space08.DIPs(scale)).
 						PadXY(theme.Space12.DIPs(scale), theme.Space08.DIPs(scale)).
-						Radius(controls.InnerRadius).
-						Border(ui.Border{Width: components.Rim, Color: semantic.Border.Variant}).
-						Bg(semantic.Surface.Inset).Body(func() {
+						Apply(components.InsetSurface(semantic, scale)).
+						Radius(controls.InnerRadius).Body(func() {
 						components.Icon(c, components.IconFolder.SVG(), controls.InlineIcon, semantic.Icon.Muted).Shrink(0)
 						pt := theme.TextSmall.Size(scale)
 						ui.Text(c, shown, ui.TextStyle{
@@ -174,27 +136,15 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 				}
 				overlay.Popover(c, &slot.openSt,
 					func(c *ui.Ctx, trigH ui.Node, opened bool) {
-						choicePopoverTrigger(c, trigH, semantic, locales.RestoreBackupEllipsis(), opened, animate)
+						components.StyleChoiceTrigger(c, trigH, semantic, locales.RestoreBackupEllipsis(), opened, animate)
 					},
 					func(c *ui.Ctx, p overlay.PopoverContent) {
 						_ = slot.revSt.Get(c)
 						s.backupsPanel(c, semantic, p)
 					},
-					overlay.PopoverOpts{
-						Anchor: ui.AnchorOpts{
-							Side:   ui.AnchorBottom,
-							Align:  ui.AnchorEnd,
-							Offset: theme.Space04.DIPs(scale),
-							Margin: 8,
-						},
-						ZOrder:     220,
-						HasPopup:   input.PopupDialog,
-						Label:      locales.RestoreBackupEllipsis(),
-						Transition: components.PopoverTransition(scale, animate),
-						OnOpenChange: func(opened bool) {
-							s.backupsOpen = opened
-						},
-					},
+					pickerPopoverOpts(scale, locales.RestoreBackupEllipsis(), animate, func(opened bool) {
+						s.backupsOpen = opened
+					}),
 				)
 			},
 		}.View(c, semantic)
@@ -204,16 +154,10 @@ func (s *State) notebookSection(c *ui.Ctx, semantic theme.Theme, sec Section) {
 func (s *State) backupsPanel(c *ui.Ctx, semantic theme.Theme, pop overlay.PopoverContent) {
 	scale := s.Theme.UIFontSize
 	k := scale / theme.DefaultUIFontSize
-	pad := theme.Space08.DIPs(scale)
 	controls := theme.DefaultControls.Scaled(scale)
 	animate := s.motion(c)
 
-	panel := components.ElevatedSurface(pop.Handle, semantic, scale, components.PopoverElevation).
-		W(ui.Px(320 * k)).MaxW(ui.Pct(1)).PadAll(pad).
-		Access(ui.Access{Role: input.RoleDialog, Label: locales.NotebookBackups()})
-	panel.Bind().Opacity(pop.State.Progress)
-
-	panel.Body(func() {
+	pickerPanel(c, semantic, scale, pop, 320*k, locales.NotebookBackups(), nil, func() {
 		autoScrollArea(c, nil, semantic, 260*k, func(c *ui.Ctx) {
 			ui.Col(c).W(ui.Pct(1)).MinW(ui.Px(0)).Gap(theme.Space02.DIPs(scale)).Body(func() {
 				for i, option := range s.Backups {
@@ -226,39 +170,13 @@ func (s *State) backupsPanel(c *ui.Ctx, semantic theme.Theme, pop overlay.Popove
 						}
 						s.Bump()
 					}
-					var row ui.Node
 					ui.Key(c, i, func() {
-						row = ui.Row(c).
-							Focusable().PreserveFocus().Cursor(input.CursorPointer).
-							Access(ui.Access{
-								Role:    input.RoleListItem,
-								Label:   option.Date,
-								States:  input.AccessFocusable,
-								Actions: input.ActionPress,
-								OnAction: func(kind input.AccessActionKind, _ input.AccessActionEvent) bool {
-									if kind == input.AccessPress {
-										activate()
-										return true
-									}
-									return false
-								},
-							}).
-							W(ui.Pct(1)).MinW(ui.Px(0)).MinH(ui.Px(controls.Height)).
-							PadXY(theme.Space08.DIPs(scale), theme.Space04.DIPs(scale)).
-							Gap(theme.Space08.DIPs(scale)).Align(ui.AlignStart, ui.AlignCenter).
-							Radius(controls.Radius).
-							Interactive(ui.Interactive{
-								Hover:  ui.Visual{}.Bg(semantic.GhostElement.Hover),
-								Spring: components.HoverInSpring(animate),
-							}).
-							OnKeyDown(func(ev *ui.InputEvent) {
-								if ev.Mods == 0 && (ev.Key == input.KeyEnter || ev.Key == input.KeySpace) {
-									activate()
-									ev.StopPropagation()
-								}
-							}).
-							OnClick(func(*ui.InputEvent) { activate() })
-						row.Body(func() {
+						pickerOptionRow(c, semantic, scale, controls, pickerRowOpts{
+							label:       option.Date,
+							keyActivate: true,
+							animate:     animate,
+							activate:    activate,
+						}, func() {
 							components.Label(c, option.Date, theme.TextSmall, semantic.Text.Default).
 								W(ui.Flex(1)).MinW(ui.Px(0)).MaxLines(1).Truncate(ui.TruncateEnd)
 							components.Label(c, option.Size, theme.TextXSmall, semantic.Text.Muted).

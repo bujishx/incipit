@@ -1,9 +1,9 @@
 package components
 
 import (
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 // Rim is the hairline a framed box is drawn in. It is laid out inside the
@@ -20,29 +20,41 @@ func Within(outer, pad float32) float32 { return outer - 2*(Rim+pad) }
 // in from the rim on either side: the inverse of Within.
 func Around(inner, pad float32) float32 { return inner + 2*(Rim+pad) }
 
-// Elevation names the two raised surfaces used by the app. Popovers keep a
-// stronger, fixed-DIP shadow; dialogs and notices scale with the UI.
-type Elevation uint8
-
-const (
-	PanelElevation Elevation = iota
-	PopoverElevation
-)
-
-// ElevatedSurface gives an element the shared flat raised material—crisp
-// border and elevated surface fill—while leaving its contents, interaction,
-// and transition to its owner.
-func ElevatedSurface(element ui.Node, semantic theme.Theme, scale float32, _ Elevation) ui.Node {
-	return element.Radius(theme.DefaultControls.Scaled(scale).PanelRadius).
-		Border(ui.Border{Width: Rim, Color: semantic.Border.Default}).
-		Bg(semantic.Surface.Elevated)
+// RaisedSurface returns a Node.Apply style modifier giving a panel, popover,
+// dialog, or toast Incipit's shared flat raised material: panel radius, crisp
+// Rim border, and elevated surface fill. Intended for low-cardinality
+// containers rather than per-row loops.
+func RaisedSurface(semantic theme.Theme, scale float32) func(ui.Node) ui.Node {
+	radius := theme.DefaultControls.Scaled(scale).PanelRadius
+	return func(h ui.Node) ui.Node {
+		return h.Radius(radius).
+			Border(ui.Border{Width: Rim, Color: semantic.Border.Default}).
+			Bg(semantic.Surface.Elevated)
+	}
 }
 
-// OutlinedSurface is the raised material set apart by its border alone.
-func OutlinedSurface(element ui.Node, semantic theme.Theme, scale float32) ui.Node {
-	return element.Radius(theme.DefaultControls.Scaled(scale).PanelRadius).
-		Border(ui.Border{Width: Rim, Color: semantic.Border.Default}).
-		Bg(semantic.Surface.Elevated)
+// CardSurface returns a Node.Apply style modifier for page-surface cards and
+// bordered panels: panel radius, variant hairline border, and page fill.
+// Intended for low-cardinality containers rather than per-row loops.
+func CardSurface(semantic theme.Theme, scale float32) func(ui.Node) ui.Node {
+	radius := theme.DefaultControls.Scaled(scale).PanelRadius
+	return func(h ui.Node) ui.Node {
+		return h.Radius(radius).
+			Border(ui.Border{Width: Rim, Color: semantic.Border.Variant}).
+			Bg(semantic.Surface.Page)
+	}
+}
+
+// InsetSurface returns a Node.Apply style modifier for recessed wells and
+// control frames: control radius, variant hairline border, and inset fill.
+// Intended for low-cardinality containers rather than per-row loops.
+func InsetSurface(semantic theme.Theme, scale float32) func(ui.Node) ui.Node {
+	radius := theme.DefaultControls.Scaled(scale).Radius
+	return func(h ui.Node) ui.Node {
+		return h.Radius(radius).
+			Border(ui.Border{Width: Rim, Color: semantic.Border.Variant}).
+			Bg(semantic.Surface.Inset)
+	}
 }
 
 // EdgeFade caches the top and bottom eased fade gradient brushes for a background

@@ -8,18 +8,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/app/export"
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/page"
-	"github.com/caelyreth/incipit/internal/ui/pdf"
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/gfx/svg"
 	"ekesti.dev/etch/kit/control"
 	"ekesti.dev/etch/kit/pane"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/app/export"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/page"
+	"github.com/caelyreth/incipit/internal/ui/pdf"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // The export window shows what an export will write before it is written,
@@ -75,31 +75,31 @@ func (a *AppState) exportView(c *ui.Ctx) {
 	}
 	components.ProvideReducedMotion(c, a.reduceMotion(), func() {
 		theme.Provide(c, a.Shell.Settings, semantic, func() {
-		components.Menus(c, semantic, a.Shell.Settings.DrawnMenus, func() {
-			m := newExportMetrics(c)
-			ui.Col(c).
-				Fill().
-				Bg(semantic.Surface.Background).
-				PadAll(m.pad).
-				Gap(theme.Space16.DIPs(m.scale)).
-				OnKeyDown(func(ev *ui.InputEvent) {
-					if a.exportKey(c, job, ev) {
-						a.bumpExport()
-						ev.StopPropagation()
-					}
-				}).
-				Body(func() {
-					animate := components.MotionEnabled(c, a.Shell.Appearance.Motion)
-					a.exportHeader(c, semantic, m, job)
-					ui.Row(c).W(ui.Pct(1)).H(ui.Flex(1)).MinH(ui.Px(0)).Gap(m.gap).Align(ui.AlignStart, ui.AlignStretch).Body(func() {
-						ui.Col(c).W(ui.Px(320 * m.k)).H(ui.Pct(1)).Shrink(0).MinH(ui.Px(0)).Gap(m.gap).Body(func() {
-							a.exportFiles(c, semantic, m, job, animate)
-							a.exportOptions(c, semantic, m, job, animate)
+			components.Menus(c, semantic, a.Shell.Settings.DrawnMenus, func() {
+				m := newExportMetrics(c)
+				ui.Col(c).
+					Fill().
+					Bg(semantic.Surface.Background).
+					PadAll(m.pad).
+					Gap(theme.Space16.DIPs(m.scale)).
+					OnKeyDown(func(ev *ui.InputEvent) {
+						if a.exportKey(c, job, ev) {
+							a.bumpExport()
+							ev.StopPropagation()
+						}
+					}).
+					Body(func() {
+						animate := components.MotionEnabled(c, a.Shell.Appearance.Motion)
+						a.exportHeader(c, semantic, m, job)
+						ui.Row(c).W(ui.Pct(1)).H(ui.Flex(1)).MinH(ui.Px(0)).Gap(m.gap).Align(ui.AlignStart, ui.AlignStretch).Body(func() {
+							ui.Col(c).W(ui.Px(320 * m.k)).H(ui.Pct(1)).Shrink(0).MinH(ui.Px(0)).Gap(m.gap).Body(func() {
+								a.exportFiles(c, semantic, m, job, animate)
+								a.exportOptions(c, semantic, m, job, animate)
+							})
+							a.exportPreview(c, semantic, m, job)
 						})
-						a.exportPreview(c, semantic, m, job)
+						a.exportFoot(c, semantic, m, job, animate)
 					})
-					a.exportFoot(c, semantic, m, job, animate)
-				})
 			})
 		})
 	})
@@ -191,8 +191,8 @@ func (a *AppState) exportSummary(job *exportJob) string {
 
 // panel is a bordered surface holding a part of the window.
 func panel(c *ui.Ctx, semantic theme.Theme, m exportMetrics, key string) ui.Node {
-	return ui.Col(c).MinW(ui.Px(0)).MinH(ui.Px(0)).Radius(m.radius).
-		Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).Bg(semantic.Surface.Page).Clip(ui.ClipRounded)
+	return ui.Col(c).MinW(ui.Px(0)).MinH(ui.Px(0)).
+		Apply(components.CardSurface(semantic, m.scale)).Clip(ui.ClipRounded)
 }
 
 // panelHead is a panel's heading row, what follows it under a line.
@@ -339,9 +339,7 @@ func (a *AppState) exportRow(c *ui.Ctx, semantic theme.Theme, m exportMetrics, j
 			components.CenteredLabel(c, f.Name(), theme.RowTitle, semantic.Text.Default).
 				Truncate(ui.TruncateMiddle).MinW(ui.Px(0)).W(ui.Flex(1))
 			if f.Wanted != "" {
-				badge := components.BadgeFrame(ui.Row(c), m.scale).Bg(semantic.Status.Warning.Background).Body(func() {
-					components.CenteredLabel(c, locales.ExportRenamed(), theme.TextXSmall, semantic.Status.Warning.Foreground)
-				})
+				badge := components.Badge(c, locales.ExportRenamed(), semantic.Status.Warning.Background, semantic.Status.Warning.Foreground)
 				components.Hint(c, semantic, badge, locales.ExportRenamedHint(f.Wanted), "", components.HintAbove)
 			}
 			components.TabularCenteredLabel(c, fileMeasure(*job.plan, f), theme.RowMeta, semantic.Text.Muted).

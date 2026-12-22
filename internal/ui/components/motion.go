@@ -226,6 +226,20 @@ func PopoverPresence(_ float32, animate bool) ui.PresenceSpec {
 	}
 }
 
+// FLIPKey hashes a stable string identifier into a non-zero uint64 key for
+// ui.Anim layout/position FLIP transitions.
+func FLIPKey(key string) uint64 {
+	var h uint64 = 14695981039346656037
+	for i := 0; i < len(key); i++ {
+		h ^= uint64(key[i])
+		h *= 1099511628211
+	}
+	if h == 0 {
+		return 1
+	}
+	return h
+}
+
 // PopoverTransition returns the enter/exit TransitionSpec for anchored menus and popovers.
 func PopoverTransition(_ float32, animate bool) rtmotion.TransitionSpec {
 	if !animate {

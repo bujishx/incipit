@@ -4,12 +4,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/kit/control"
 	"ekesti.dev/etch/kit/focus"
 	"ekesti.dev/etch/kit/overlay"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 type ToolShape uint8
@@ -184,8 +184,8 @@ func (b ToolBar) capView(c *ui.Ctx, semantic theme.Theme, key string, shown bool
 	}
 	Keycaps(c, style, []string{key}, "").
 		Absolute().
-		InsetRight(-3*unit).
-		InsetBottom(-3*unit).
+		InsetRight(-3 * unit).
+		InsetBottom(-3 * unit).
 		PassThrough().
 		Opacity(opacity).
 		Scale(scaleVal).
@@ -277,7 +277,7 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Node, ps overlay
 	scale := UIFontSize(c)
 	pad := theme.Space04.DIPs(scale)
 	row := theme.DefaultControls.Scaled(scale).Height
-	container := OutlinedSurface(panel, semantic, scale).
+	container := panel.Apply(RaisedSurface(semantic, scale)).
 		PadAll(pad).
 		MinW(ui.Px(220 * scale / theme.DefaultUIFontSize)).
 		Access(ui.Access{Role: input.RoleMenu, Label: g.Label})

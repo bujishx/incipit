@@ -4,10 +4,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/caelyreth/incipit/internal/text/query"
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/gfx/text"
 	"ekesti.dev/etch/kit/edit"
@@ -15,6 +11,10 @@ import (
 	"ekesti.dev/etch/kit/overlay"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/text/query"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 type queryInput struct {
@@ -312,7 +312,7 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 			if width <= 0 {
 				width = 240
 			}
-			components.OutlinedSurface(panel, semantic, scale).
+			panel.Apply(components.RaisedSurface(semantic, scale)).
 				W(ui.Px(width)).PadAll(pad).
 				Access(ui.Access{Role: input.RoleList, Label: locales.Suggestions()}).
 				Input(ui.Input{
@@ -343,7 +343,7 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 					Radius(metrics.PanelRadius - pad).Bg(semantic.GhostElement.Hover).ZOrder(-1).
 					PassThrough()
 				if animate {
-					hl.Animate(ui.Anim{Key: shellFLIPKey("qf-hl-" + prefix), Props: ui.AnimPos, Spring: components.Settle(components.MotionNormal)})
+					hl.Animate(ui.Anim{Key: components.FLIPKey("qf-hl-" + prefix), Props: ui.AnimPos, Spring: components.Settle(components.MotionNormal)})
 				}
 				for _, item := range items {
 					item := item

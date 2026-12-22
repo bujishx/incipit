@@ -3,11 +3,11 @@ package components
 import (
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/kit/control"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 // inkDraw is how long a ring of ink takes to draw itself round a choice.
@@ -87,10 +87,8 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Node 
 				Focusable().
 				Cursor(input.CursorPointer).
 				PadAll(pad).
-				Radius(controls.PanelRadius).
 				W(ui.Flex(1)).Shrink(1).MinW(ui.Px(0)).
-				Bg(semantic.Surface.Page).
-				Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
+				Apply(CardSurface(semantic, scale)).
 				Interactive(ui.Interactive{
 					Hover: ui.Visual{}.
 						Bg(Blend(semantic.Surface.Page, semantic.Surface.Elevated, 0.5)).
@@ -105,13 +103,7 @@ func (s Specimen) View(c *ui.Ctx, semantic theme.Theme, preview func()) ui.Node 
 					ui.Box(c).W(ui.Pct(1)).Radius(controls.InnerRadius).Clip(ui.ClipRounded).Body(preview)
 					ui.Col(c).W(ui.Pct(1)).Pad(ui.EdgeTRBL(0, theme.Space04.DIPs(scale), theme.Space02.DIPs(scale), theme.Space04.DIPs(scale))).
 						Gap(theme.Space02.DIPs(scale)).Body(func() {
-						pt := theme.TextDefault.Size(scale)
-						ui.Text(c, s.Title, ui.TextStyle{
-							Family:     theme.UIFontFamily,
-							Size:       pt,
-							LineHeight: theme.TextDefault.LineHeight(scale) / max(pt, 1),
-							Weight:     600,
-						}).Fg(semantic.Text.Heading).MaxLines(1)
+						StrongLabel(c, s.Title, theme.TextDefault, semantic.Text.Heading).MaxLines(1)
 						if s.Caption != "" {
 							Label(c, s.Caption, theme.TextSmall, semantic.Text.Muted)
 						}

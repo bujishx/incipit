@@ -1,13 +1,13 @@
 package components
 
 import (
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/svg"
 	"ekesti.dev/etch/kit/control"
 	rtmotion "ekesti.dev/etch/motion"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // TagChip is a tag as the app shows one beside the page, in the sheet
@@ -26,11 +26,26 @@ func TagChip(c *ui.Ctx, text string, size theme.TextSize, pad, width float32, fi
 		})
 }
 
-// BadgeFrame gives el a pill badge's geometry at the UI size scale.
-func BadgeFrame(el ui.Node, scale float32) ui.Node {
+// BadgeStyle returns a Node.Apply style modifier giving a node pill-badge
+// geometry at scale. Intended for low-cardinality badges; inside lists/rows
+// prefer the standalone Badge component to avoid closure allocations.
+func BadgeStyle(scale float32) func(ui.Node) ui.Node {
 	height := theme.DefaultControls.Scaled(scale).Badge
-	return el.Shrink(0).H(ui.Px(height)).PadXY(theme.Space06.DIPs(scale), 0).
-		Radius(height/2).Align(ui.AlignStart, ui.AlignCenter)
+	padX := theme.Space06.DIPs(scale)
+	return func(h ui.Node) ui.Node {
+		return h.Shrink(0).H(ui.Px(height)).PadXY(padX, 0).
+			Radius(height/2).Align(ui.AlignCenter, ui.AlignCenter)
+	}
+}
+
+// Badge renders a pill badge with centered XSmall text in fg over bg.
+func Badge(c *ui.Ctx, text string, bg, fg ui.Color) ui.Node {
+	scale := UIFontSize(c)
+	height := theme.DefaultControls.Scaled(scale).Badge
+	return ui.Row(c).Shrink(0).H(ui.Px(height)).PadXY(theme.Space06.DIPs(scale), 0).
+		Radius(height/2).Align(ui.AlignCenter, ui.AlignCenter).Bg(bg).Body(func() {
+		CenteredLabel(c, text, theme.TextXSmall, fg)
+	})
 }
 
 type Swatch struct {
@@ -155,6 +170,41 @@ func (b ChoiceButton) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 		Align(ui.AlignStart, ui.AlignCenter)
 }
 
+// StyleChoiceTrigger styles a headless popover trigger handle with Incipit's
+// standard medium subtle choice-button appearance (label + trailing chevron).
+func StyleChoiceTrigger(c *ui.Ctx, h ui.Node, semantic theme.Theme, label string, selected, animate bool) ui.Node {
+	scale := UIFontSize(c)
+	k := scale / theme.DefaultUIFontSize
+	metrics := theme.DefaultControls.Scaled(scale)
+	rest, hover, border := buttonColors(semantic, SubtleButton, selected)
+	press := buttonPressColor(semantic, rest, hover)
+	ink := buttonTextColor(semantic, SubtleButton, selected)
+	chevron := semantic.Icon.Muted
+	if selected {
+		chevron = semantic.Text.OnInverse
+	}
+	return h.
+		PreserveFocus().
+		H(ui.Px(metrics.Height)).
+		Shrink(0).
+		Pad(ui.EdgeTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space08.DIPs(scale))).
+		Gap(theme.Space04.DIPs(scale)).
+		Align(ui.AlignStart, ui.AlignCenter).
+		Radius(metrics.Radius).
+		Border(ui.Border{Width: 1, Color: border}).
+		Bg(rest).
+		Interactive(ui.Interactive{
+			Hover:  ui.Visual{}.Bg(hover),
+			Press:  ui.Visual{}.Bg(press),
+			Focus:  ui.Visual{}.Border(ui.Border{Width: 1.5, Color: semantic.Border.Focused}),
+			Spring: HoverInSpring(animate),
+		}).
+		Body(func() {
+			CenteredLabel(c, label, theme.TextSmall, ink).Shrink(0)
+			Icon(c, IconChevronDown.SVG(), 12*k, chevron)
+		})
+}
+
 type NumberField struct {
 	Key         string
 	Label       string
@@ -173,8 +223,7 @@ func (n NumberField) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 	ui.Key(c, n.Key, func() {
 		out = ui.Row(c).H(ui.Px(metrics.Height)).Shrink(0).Align(ui.AlignStart, ui.AlignCenter).
 			Gap(theme.Space04.DIPs(scale)).PadXY(theme.Space04.DIPs(scale), 0).
-			Radius(metrics.Radius).Border(ui.Border{Width: 1, Color: semantic.Border.Variant}).
-			Bg(semantic.Surface.Inset).Body(func() {
+			Apply(InsetSurface(semantic, scale)).Body(func() {
 			IconButton{
 				Key: "decrease", Label: locales.Decrease(n.Label), Icon: IconMinus.SVG(),
 				Style: SubtleButton, Size: CompactButton, Disabled: !n.CanDecrease,
@@ -182,13 +231,7 @@ func (n NumberField) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 			}.View(c, semantic)
 			ui.Box(c).MinW(ui.Px(58*scale/theme.DefaultUIFontSize)).
 				Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
-				pt := theme.TextSmall.Size(scale)
-				Lift(ui.Text(c, n.Value, ui.TextStyle{
-					Family:     theme.UIFontFamily,
-					Size:       pt,
-					LineHeight: theme.TextSmall.LineHeight(scale) / max(pt, 1),
-					Features:   "tnum",
-				}).Fg(semantic.Text.Default).MaxLines(1), capLift(c, pt))
+				TabularCenteredLabel(c, n.Value, theme.TextSmall, semantic.Text.Default).MaxLines(1)
 			})
 			IconButton{
 				Key: "increase", Label: locales.Increase(n.Label), Icon: IconPlus.SVG(),

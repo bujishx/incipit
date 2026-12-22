@@ -3,12 +3,12 @@ package shell
 import (
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/kit/pane"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 // A shelf is a box resting in a lane, almost all of it past the window's
@@ -101,7 +101,7 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 
 	renderBox := func(c *ui.Ctx, box ui.Node, heldHSt *ui.State[float32]) {
 		hovered := ui.Use[bool](c)
-		box.Absolute().W(ui.Px(paper+tail)).Clip(ui.ClipRect).
+		box.Absolute().W(ui.Px(paper + tail)).Clip(ui.ClipRect).
 			PreserveFocus().
 			OnHover(s.hoverSetter(hovered)).
 			Access(ui.Access{Role: input.RoleGroup, Label: sh.label})
@@ -155,7 +155,7 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 			ui.Memo(c, gen, func(c *ui.Ctx, _ uint64) {
 				listMaxH := max(0, most-padTop-padFoot)
 				content := ui.Col(c).Absolute().InsetLeft(padLeft).InsetRight(padRight).InsetBottom(padFoot).
-					MaxH(ui.Px(listMaxH)).Gap(6*k).
+					MaxH(ui.Px(listMaxH)).Gap(6 * k).
 					OnLayout(func(b, _ geom.RectF) {
 						if h := float32(b.H); abs32(h-st.heldH) > 0.5 {
 							st.heldH = h
@@ -175,7 +175,7 @@ func (s *State) shelfView(c *ui.Ctx, semantic theme.Theme, sh shelf, st *shelfSt
 								ui.Col(c).W(ui.Pct(1)).Gap(6 * k).Body(func() { list(outCh) })
 							}, pane.ScrollAreaOpts{
 								Axes:       ui.ScrollVertical,
-								Scrollbar:  themedScrollbar(semantic),
+								Scrollbar:  components.Scrollbar(semantic),
 								ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
 							}).W(ui.Pct(1)).MaxH(ui.Px(listMaxH))
 							ui.Box(c).Absolute().Fill().PassThrough().Draw(func(p *ui.Canvas, r geom.RectF) {

@@ -4,12 +4,12 @@ import (
 	"math"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/components"
-	"github.com/caelyreth/incipit/internal/ui/theme"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/gfx/geom"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
+	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // The desk is where sheets are written (references/field-and-desk.md):
@@ -161,7 +161,7 @@ func (s *State) deskView(c *ui.Ctx, semantic theme.Theme, layout theme.Layout, s
 		} else {
 			s.desk.pointed = false
 			if !on && settled {
-			area.OnHover(s.hoverSetter(deskHovered))
+				area.OnHover(s.hoverSetter(deskHovered))
 			} else {
 				*deskHovered = false
 			}
@@ -513,7 +513,7 @@ func (s *State) column(c *ui.Ctx, of deskColumn, w, settled, origin float32, int
 	if animate {
 		colSpring = components.Glide(components.MotionPanel)
 	}
-	col = col.Animate(ui.Anim{Key: shellFLIPKey("desk-col-" + key), Props: ui.AnimPos, Spring: colSpring})
+	col = col.Animate(ui.Anim{Key: components.FLIPKey("desk-col-" + key), Props: ui.AnimPos, Spring: colSpring})
 	col.OnLayout(func(b, _ geom.RectF) {
 		if s.desk.colBounds == nil {
 			s.desk.colBounds = map[string]geom.RectF{}

@@ -6,15 +6,15 @@ import (
 	"strings"
 	"time"
 
+	"ekesti.dev/etch/i18n"
+	"ekesti.dev/etch/kit/pane"
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/i18n"
-	"ekesti.dev/etch/kit/pane"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 // The desk's switcher (M3) is the scrubber grown open: Go to Sheet (⌘P)
@@ -80,8 +80,8 @@ type switchState struct {
 	query     string
 	lastQuery string
 	input     queryInput
-	at     int
-	reveal bool
+	at        int
+	reveal    bool
 	// rows are the rows listed for rowsFor, at the library's revision
 	// rowsAt; total is how many sheets what is written finds.
 	rows    []switchRow
@@ -378,12 +378,12 @@ func (s *State) switcherView(c *ui.Ctx, semantic theme.Theme, width, list float3
 				}
 				if len(rows) == 0 {
 					components.CenteredLabel(c, locales.NoSheetHolds(), theme.RowNote, semantic.Text.Muted).
-						H(ui.Px(metrics.Height * 1.5)).PadXY(theme.Space08.DIPs(scale), 0)
+						H(ui.Px(metrics.Height*1.5)).PadXY(theme.Space08.DIPs(scale), 0)
 				}
 			})
 		}, pane.ScrollAreaOpts{
 			Axes:       ui.ScrollVertical,
-			Scrollbar:  themedScrollbar(semantic),
+			Scrollbar:  components.Scrollbar(semantic),
 			ScrollOpts: ui.ScrollOpts{WheelOverscroll: true},
 		}).W(ui.Pct(1)).H(ui.Px(list)).Shrink(0).PadXY(inset, 0)
 		sw.reveal = false
@@ -521,10 +521,7 @@ func (s *State) switchRowView(c *ui.Ctx, semantic theme.Theme, i int, row switch
 				components.Label(c, switchMeta(row, s.frameNow(c)), theme.RowNote, semantic.Text.Muted).NoWrap().MaxLines(1).Truncate(ui.TruncateEnd).W(ui.Pct(1))
 			})
 			if row.front {
-				components.BadgeFrame(ui.Row(c), scale).Shrink(0).
-					Bg(semantic.Element.Hover).Body(func() {
-					components.CenteredLabel(c, locales.InFront(), theme.TextXSmall, semantic.Text.Muted)
-				})
+				components.Badge(c, locales.InFront(), semantic.Element.Hover, semantic.Text.Muted)
 			} else if at {
 				components.Keycaps(c, components.KeycapStyle(semantic, scale, true), keymap.Keycaps(keymap.NewChord("enter", keymap.ModifiersNone), keymap.PlatformCurrent), "").Shrink(0)
 			}
