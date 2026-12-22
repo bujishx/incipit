@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
+	"ekesti.dev/etch/sys/input"
+	"ekesti.dev/etch/ui"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/app/themes"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
-	"ekesti.dev/etch/sys/input"
-	"ekesti.dev/etch/ui"
 )
 
 func TestThemeModeAndColorSchemePicker(t *testing.T) {
@@ -206,5 +206,81 @@ func TestThemePickerUpDownScrollsActiveItemIntoView(t *testing.T) {
 	}
 	if _, sy := state.themePicker.scroll.Offset(); sy != 0 {
 		t.Fatalf("expected theme picker scroll Y == 0 after KeyUp back to top (active=%d), got %v", state.themePicker.active, sy)
+	}
+}
+
+func TestSettingsChoiceTriggersLayoutHorizontally(t *testing.T) {
+	t.Parallel()
+	product := appsettings.DefaultState()
+	state := New()
+	state.Animate = false
+	state.Themes = themes.Builtins()
+	state.Data = product.Data()
+	state.Appearance = product.Appearance.Appearance
+
+	tester := newTester(t, state.cards(appsettings.Appearance), 640, 1400)
+	tester.Frame()
+
+	snap := tester.tv.Root().Dev().TreeSnapshot()
+	byID := make(map[ui.NodeID]ui.DevNodeInfo, len(snap))
+	for _, n := range snap {
+		byID[n.ID] = n
+	}
+	isDescendant := func(node, ancestor ui.NodeID) bool {
+		for cur := node; cur != 0; cur = byID[cur].Parent {
+			if cur == ancestor {
+				return true
+			}
+		}
+		return false
+	}
+
+	scale := state.Theme.UIFontSize
+	gap := float64(theme.Space04.DIPs(scale))
+	padL := float64(theme.Space08.DIPs(scale))
+	padR := float64(theme.Space06.DIPs(scale))
+
+	for _, want := range []struct {
+		accessLabel string
+		text        string
+	}{
+		{accessLabel: locales.ThemeStarfield(), text: locales.ThemeStarfield()},
+		{accessLabel: locales.ThemeDaybreak(), text: locales.ThemeDaybreak()},
+		{accessLabel: locales.ProseFont(), text: locales.SystemDefault()},
+	} {
+		var trig ui.DevNodeInfo
+		found := false
+		for _, n := range snap {
+			if n.Role == input.RoleButton && n.Label == want.accessLabel {
+				trig, found = n, true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("settings trigger %q not found", want.accessLabel)
+		}
+		var lbl, chev ui.DevNodeInfo
+		var gotLbl, gotChev bool
+		for _, n := range snap {
+			if n.ID == trig.ID || !isDescendant(n.ID, trig.ID) {
+				continue
+			}
+			if n.Kind == "Text" && n.Text == want.text {
+				lbl, gotLbl = n, true
+			} else if n.Kind == "Box" && n.ChildCount == 0 && n.Bounds.W > 0 && n.Bounds.H > 0 {
+				chev, gotChev = n, true
+			}
+		}
+		if !gotLbl || !gotChev {
+			t.Fatalf("trigger %q missing label/chevron: gotLbl=%v gotChev=%v", want.accessLabel, gotLbl, gotChev)
+		}
+		if chev.Bounds.X < lbl.Bounds.X+lbl.Bounds.W+gap-0.5 {
+			t.Fatalf("trigger %q chevron overlaps label: label=%+v chevron=%+v gap=%.1f", want.accessLabel, lbl.Bounds, chev.Bounds, gap)
+		}
+		minW := 2 + padL + lbl.Bounds.W + gap + chev.Bounds.W + padR
+		if trig.Bounds.W < minW-0.5 {
+			t.Fatalf("trigger %q width %.2f too narrow (want >= %.2f): trig=%+v label=%+v chevron=%+v",
+				want.accessLabel, trig.Bounds.W, minW, trig.Bounds, lbl.Bounds, chev.Bounds)
+		}
 	}
 }

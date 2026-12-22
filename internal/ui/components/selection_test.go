@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
 	"ekesti.dev/etch/ui/uitest"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 type selectionFixture struct {
@@ -184,6 +184,137 @@ func TestSegmentedArrowsMoveFocusAndChoose(t *testing.T) {
 	tv.StepFrame(16 * time.Millisecond)
 	if selected != "Daybreak" || !tv.MustFindByText(t, "Daybreak").Focused {
 		t.Fatalf("Right chose %q with focus on Daybreak=%v", selected, tv.MustFindByText(t, "Daybreak").Focused)
+	}
+}
+
+func TestSegmentedMouseClickPreservesFocusWithoutFocusVisible(t *testing.T) {
+	t.Parallel()
+	settings := theme.DefaultSettings()
+	semantic := settings.Semantic()
+	selected := "Starfield"
+	priorRef := &ui.Ref{}
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
+		theme.Provide(c, settings, semantic, func() {
+			ui.Col(c).Gap(12).PadAll(12).Bg(semantic.Surface.Background).Body(func() {
+				ui.Box(c).
+					Ref(priorRef).
+					Focusable().
+					Size(ui.Px(160), ui.Px(28)).
+					Bg(semantic.Surface.Inset).
+					Access(ui.Access{Role: input.RoleTextField, Label: "Prior focus"})
+				options := make([]SegmentOption, 0, 2)
+				for _, label := range []string{"Starfield", "Daybreak"} {
+					label := label
+					options = append(options, SegmentOption{
+						Key: "option-" + label, Label: label, Selected: selected == label,
+						Action: func() { selected = label },
+					})
+				}
+				Segmented{Key: "theme", Label: "Theme", Options: options, Animate: false}.View(c, semantic)
+			})
+		})
+	}, uitest.TestRootOpts{Width: 320, Height: 140, Scale: 1, Backend: "software"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tv.Close()
+
+	tv.StepFrame(16 * time.Millisecond)
+
+	// Helper: count pixels along the perimeter of node n close to semantic.Border.Focused.
+	fr, fg, fb, _ := semantic.Border.Focused.RGBA()
+	wantR, wantG, wantB := int(fr*255+0.5), int(fg*255+0.5), int(fb*255+0.5)
+	focusBorderPixels := func(n uitest.Node) int {
+		w, h, px := tv.Readback()
+		x0, y0 := max(0, int(n.Bounds.X)), max(0, int(n.Bounds.Y))
+		x1, y1 := min(w-1, int(n.Bounds.X+n.Bounds.W-1)), min(h-1, int(n.Bounds.Y+n.Bounds.H-1))
+		matches := 0
+		check := func(x, y int) {
+			i := (y*w + x) * 4
+			dr := int(px[i]) - wantR
+			dg := int(px[i+1]) - wantG
+			db := int(px[i+2]) - wantB
+			if dr < 0 {
+				dr = -dr
+			}
+			if dg < 0 {
+				dg = -dg
+			}
+			if db < 0 {
+				db = -db
+			}
+			if dr <= 24 && dg <= 24 && db <= 24 {
+				matches++
+			}
+		}
+		for x := x0 + 4; x <= x1-4; x++ {
+			check(x, y0)
+			check(x, y1)
+		}
+		return matches
+	}
+
+	// 1. Clicking a segment with no prior focus chooses it without focusing or showing FocusVisible.
+	daybreak := tv.MustFindByText(t, "Daybreak")
+	tv.Click(daybreak)
+	tv.StepFrame(16 * time.Millisecond)
+	if selected != "Daybreak" {
+		t.Fatalf("mouse click did not select Daybreak: got %q", selected)
+	}
+	if key, ok := tv.Root().FocusedKey(); ok {
+		t.Fatalf("mouse click on Segmented unexpectedly focused key=%v", key)
+	}
+	daybreak = tv.MustFindByText(t, "Daybreak")
+	if daybreak.Focused {
+		t.Fatal("Daybreak segment became focused on mouse click")
+	}
+	if px := focusBorderPixels(daybreak); px > 0 {
+		t.Fatalf("Daybreak segment rendered FocusVisible border after mouse click (%d matching border px)", px)
+	}
+
+	// 2. Focus a prior control via keyboard Tab, then click Starfield:
+	//    prior focus must be preserved and Segmented must not activate FocusVisible.
+	tv.PressKey(input.KeyTab)
+	tv.StepFrame(16 * time.Millisecond)
+	prior := tv.MustFindByText(t, "Prior focus")
+	if !prior.Focused || !priorRef.IsFocused(nil) || !priorRef.IsFocusVisible(nil) {
+		t.Fatalf("Prior focus did not receive keyboard focus: node.Focused=%v ref.Focused=%v ref.FocusVisible=%v",
+			prior.Focused, priorRef.IsFocused(nil), priorRef.IsFocusVisible(nil))
+	}
+	priorKey, ok := tv.Root().FocusedKey()
+	if !ok {
+		t.Fatal("expected FocusedKey to be set on Prior focus")
+	}
+
+	starfield := tv.MustFindByText(t, "Starfield")
+	tv.Click(starfield)
+	tv.StepFrame(16 * time.Millisecond)
+	if selected != "Starfield" {
+		t.Fatalf("mouse click did not select Starfield: got %q", selected)
+	}
+	afterKey, ok := tv.Root().FocusedKey()
+	if !ok || afterKey != priorKey || !priorRef.IsFocused(nil) {
+		t.Fatalf("mouse click on Segmented stole prior focus: before=%v after=%v (ok=%v) priorRef.IsFocused=%v",
+			priorKey, afterKey, ok, priorRef.IsFocused(nil))
+	}
+	starfield = tv.MustFindByText(t, "Starfield")
+	daybreak = tv.MustFindByText(t, "Daybreak")
+	if starfield.Focused || daybreak.Focused {
+		t.Fatalf("segment became focused on mouse click: starfield=%v daybreak=%v", starfield.Focused, daybreak.Focused)
+	}
+	if px := focusBorderPixels(starfield); px > 0 {
+		t.Fatalf("Starfield segment rendered FocusVisible border after mouse click (%d matching border px)", px)
+	}
+
+	// 3. Positive control: Tab into Segmented activates keyboard focus and FocusVisible border.
+	tv.PressKey(input.KeyTab)
+	tv.StepFrame(16 * time.Millisecond)
+	starfield = tv.MustFindByText(t, "Starfield")
+	if !starfield.Focused {
+		t.Fatal("Tab did not move focus to active Starfield segment")
+	}
+	if px := focusBorderPixels(starfield); px == 0 {
+		t.Fatal("expected FocusVisible border on Starfield segment after keyboard Tab (positive control failed)")
 	}
 }
 

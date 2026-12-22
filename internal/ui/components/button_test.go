@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
+	"ekesti.dev/etch/kit/overlay"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
 	"ekesti.dev/etch/ui/uitest"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 func TestButtonsUseSourceGeometryAndActions(t *testing.T) {
@@ -364,5 +365,132 @@ func TestUnmodifiedButtonShortcutDoesNotHijackTextInput(t *testing.T) {
 	tv.StepFrame(16 * time.Millisecond)
 	if modCount != 1 {
 		t.Fatalf("modified button shortcut count=%d, want 1", modCount)
+	}
+}
+
+func TestStyleChoiceTriggerPopoverHorizontalLayout(t *testing.T) {
+	t.Parallel()
+	settings := theme.DefaultSettings()
+	semantic := settings.Semantic()
+	scale := settings.UIFontSize
+	openSt := ui.NewState(false)
+
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
+		theme.Provide(c, settings, semantic, func() {
+			ui.Col(c).Gap(12).PadAll(16).Body(func() {
+				overlay.Popover(c, openSt,
+					func(c *ui.Ctx, trigH ui.Node, opened bool) {
+						StyleChoiceTrigger(c, trigH, semantic, "Starfield", opened, false)
+					},
+					func(c *ui.Ctx, p overlay.PopoverContent) {
+						p.Handle.PadAll(8).Bg(semantic.Surface.Elevated).Body(func() {
+							CenteredLabel(c, "Popover content", theme.TextSmall, semantic.Text.Default)
+						})
+					},
+					overlay.PopoverOpts{
+						Label:    "Starfield",
+						HasPopup: input.PopupDialog,
+					},
+				)
+				ChoiceButton{
+					Key:   "ref-choice",
+					Label: "Starfield",
+					Size:  MediumButton,
+				}.View(c, semantic)
+			})
+		})
+	}, uitest.TestRootOpts{Width: 400, Height: 200, Scale: 1, Backend: "software"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tv.Close()
+
+	tv.StepFrame(16 * time.Millisecond)
+
+	snap := tv.Root().Dev().TreeSnapshot()
+	byID := make(map[ui.NodeID]ui.DevNodeInfo, len(snap))
+	for _, n := range snap {
+		byID[n.ID] = n
+	}
+	isDescendant := func(node, ancestor ui.NodeID) bool {
+		for cur := node; cur != 0; cur = byID[cur].Parent {
+			if cur == ancestor {
+				return true
+			}
+		}
+		return false
+	}
+	findParts := func(root ui.DevNodeInfo, wantLabel string) (lbl, chev ui.DevNodeInfo) {
+		t.Helper()
+		var gotLbl, gotChev bool
+		for _, n := range snap {
+			if n.ID == root.ID || !isDescendant(n.ID, root.ID) {
+				continue
+			}
+			if n.Kind == "Text" && n.Text == wantLabel {
+				lbl, gotLbl = n, true
+			} else if n.Kind == "Box" && n.ChildCount == 0 && n.Bounds.W > 0 && n.Bounds.H > 0 {
+				chev, gotChev = n, true
+			}
+		}
+		if !gotLbl || !gotChev {
+			t.Fatalf("trigger %q missing parts: gotLbl=%v gotChev=%v", wantLabel, gotLbl, gotChev)
+		}
+		return lbl, chev
+	}
+
+	var buttons []ui.DevNodeInfo
+	for _, n := range snap {
+		if n.Role == input.RoleButton && n.Label == "Starfield" {
+			buttons = append(buttons, n)
+		}
+	}
+	if len(buttons) != 2 {
+		t.Fatalf("expected 2 Starfield buttons (popover trigger + ChoiceButton), got %d", len(buttons))
+	}
+	trig, refBtn := buttons[0], buttons[1]
+	lbl, chev := findParts(trig, "Starfield")
+	refLbl, refChev := findParts(refBtn, "Starfield")
+
+	gap := float64(theme.Space04.DIPs(scale))
+	padL := float64(theme.Space08.DIPs(scale))
+	padR := float64(theme.Space06.DIPs(scale))
+
+	// Chevron must sit strictly to the right of the label with gap (zero overlap).
+	if chev.Bounds.X < lbl.Bounds.X+lbl.Bounds.W+gap-0.5 {
+		t.Fatalf("chevron overlaps or crowds label: label=%+v chevron=%+v gap=%.1f", lbl.Bounds, chev.Bounds, gap)
+	}
+	// Trigger width must fit border + padL + label + gap + chevron + padR + border.
+	minW := 2 + padL + lbl.Bounds.W + gap + chev.Bounds.W + padR
+	if trig.Bounds.W < minW-0.5 {
+		t.Fatalf("trigger width %.2f too narrow for contents (want >= %.2f): trig=%+v label=%+v chevron=%+v",
+			trig.Bounds.W, minW, trig.Bounds, lbl.Bounds, chev.Bounds)
+	}
+	// Geometry and alignment must match ChoiceButton{Size: MediumButton}.
+	if math.Abs(trig.Bounds.W-refBtn.Bounds.W) > 0.5 || math.Abs(trig.Bounds.H-refBtn.Bounds.H) > 0.5 {
+		t.Fatalf("StyleChoiceTrigger bounds %+v do not match ChoiceButton %+v", trig.Bounds, refBtn.Bounds)
+	}
+	trigRelLblX := lbl.Bounds.X - trig.Bounds.X
+	refRelLblX := refLbl.Bounds.X - refBtn.Bounds.X
+	trigRelChevX := chev.Bounds.X - trig.Bounds.X
+	refRelChevX := refChev.Bounds.X - refBtn.Bounds.X
+	if math.Abs(trigRelLblX-refRelLblX) > 0.5 || math.Abs(trigRelChevX-refRelChevX) > 0.5 {
+		t.Fatalf("relative X mismatch: trigger(lbl=%.2f chev=%.2f) vs ChoiceButton(lbl=%.2f chev=%.2f)",
+			trigRelLblX, trigRelChevX, refRelLblX, refRelChevX)
+	}
+	trigCenterY := trig.Bounds.Y + trig.Bounds.H/2
+	chevCenterY := chev.Bounds.Y + chev.Bounds.H/2
+	if math.Abs(chevCenterY-trigCenterY) > 1.0 {
+		t.Fatalf("chevron not vertically centered in trigger: trig=%+v chevron=%+v", trig.Bounds, chev.Bounds)
+	}
+
+	// Clicking the chevron side of the trigger opens the popover (full hit area).
+	tv.ClickAt(chev.Bounds.X+chev.Bounds.W/2, chev.Bounds.Y+chev.Bounds.H/2)
+	tv.StepFrame(16 * time.Millisecond)
+	if !openSt.Peek() {
+		t.Fatal("clicking chevron on StyleChoiceTrigger did not open popover")
+	}
+	if _, ok := tv.FindByText("Popover content"); !ok {
+		t.Fatal("popover content not rendered after clicking chevron")
 	}
 }

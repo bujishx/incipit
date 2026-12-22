@@ -172,6 +172,8 @@ func (b ChoiceButton) View(c *ui.Ctx, semantic theme.Theme) ui.Node {
 
 // StyleChoiceTrigger styles a headless popover trigger handle with Incipit's
 // standard medium subtle choice-button appearance (label + trailing chevron).
+// Because overlay.Popover creates its trigger handle as a stacking ui.Box, the
+// label and chevron sit inside an inner ui.Row so they lay out horizontally.
 func StyleChoiceTrigger(c *ui.Ctx, h ui.Node, semantic theme.Theme, label string, selected, animate bool) ui.Node {
 	scale := UIFontSize(c)
 	k := scale / theme.DefaultUIFontSize
@@ -188,7 +190,6 @@ func StyleChoiceTrigger(c *ui.Ctx, h ui.Node, semantic theme.Theme, label string
 		H(ui.Px(metrics.Height)).
 		Shrink(0).
 		Pad(ui.EdgeTRBL(0, theme.Space06.DIPs(scale), 0, theme.Space08.DIPs(scale))).
-		Gap(theme.Space04.DIPs(scale)).
 		Align(ui.AlignStart, ui.AlignCenter).
 		Radius(metrics.Radius).
 		Border(ui.Border{Width: 1, Color: border}).
@@ -200,8 +201,14 @@ func StyleChoiceTrigger(c *ui.Ctx, h ui.Node, semantic theme.Theme, label string
 			Spring: HoverInSpring(animate),
 		}).
 		Body(func() {
-			CenteredLabel(c, label, theme.TextSmall, ink).Shrink(0)
-			Icon(c, IconChevronDown.SVG(), 12*k, chevron)
+			ui.Row(c).
+				H(ui.Pct(1)).
+				Gap(theme.Space04.DIPs(scale)).
+				Align(ui.AlignStart, ui.AlignCenter).
+				Body(func() {
+					CenteredLabel(c, label, theme.TextSmall, ink).Shrink(0)
+					Icon(c, IconChevronDown.SVG(), 12*k, chevron).Shrink(0)
+				})
 		})
 }
 
