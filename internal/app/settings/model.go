@@ -203,6 +203,7 @@ const (
 	SetCJKForms
 	SetDrawnMenus
 	SetCaretMotion
+	SetPlainEmphasis
 )
 
 // AppearanceChange is one neutral theme or text-size request. The accent
@@ -223,6 +224,9 @@ type AppearanceChange struct {
 	Drawn bool
 	// CaretMotion is SetCaretMotion's choice.
 	CaretMotion CaretMotion
+	// PlainEmphasis is SetPlainEmphasis's choice: plain weight and italics
+	// instead of tinted bold/italic highlights.
+	PlainEmphasis bool
 }
 
 func NewAppearanceChange(change AppearanceChange) Change {

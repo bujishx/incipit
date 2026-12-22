@@ -45,6 +45,8 @@ type ShowcaseStage struct {
 	Radius  float32
 	// Off dims the stage, for a feature that is turned off.
 	Off bool
+	// PlainEmphasis renders bold and italic text without tinted highlights.
+	PlainEmphasis bool
 	// Animate plays the script; without it the finished page shows still.
 	Animate bool
 }
@@ -166,7 +168,7 @@ func (st *stageState) paint(p *ui.Canvas, rect geom.RectF, s ShowcaseStage, anim
 		return
 	}
 	el := st.element
-	el.Theme, el.Prose = s.Theme, s.Prose
+	el.Theme, el.Prose, el.PlainEmphasis = s.Theme, s.Prose, s.PlainEmphasis
 
 	// The page centers the text it has: a line grows from the middle, and
 	// a second line lifts the first. The offset lands on whole device

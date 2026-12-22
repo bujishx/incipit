@@ -354,6 +354,7 @@ func (a *AppState) sheetView(c *ui.Ctx, open shell.Page, frame shell.SheetFrame)
 			el.LayoutWidth, el.Inset = frame.LayoutWidth, frame.Inset
 			el.Typewriter = a.Product.Presentation.Typewriter
 			el.CaretMotion = pageCaretMotion(a.Product.Appearance.CaretMotion)
+			el.PlainEmphasis = a.Product.Appearance.PlainEmphasis
 			el.Keys = a.Product.Keymap
 			el.UIFontSize = frame.UIFontSize
 			el.Inactive = !a.Shell.OnDesk()

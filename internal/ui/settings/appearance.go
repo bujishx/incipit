@@ -40,6 +40,7 @@ func (s *State) interfaceInfo() sectionInfo {
 // by: its title, description and rows.
 func (s *State) appearanceSections() []sectionInfo {
 	environment := locales.WritingEnvironment() + " " + locales.WritingEnvironmentKeywords() + " " +
+		locales.HighlightEmphasis() + " " + locales.HighlightEmphasisDescription() + " " +
 		locales.CaretMotion() + " " + locales.CaretMotionDescription()
 	for _, setting := range s.Data.Appearance {
 		environment += " " + setting.Label + " " + setting.Description
@@ -102,9 +103,32 @@ func (s *State) appearanceSection(c *ui.Ctx, semantic theme.Theme, sec Section) 
 					},
 				}.View(c, semantic)
 			}
+			s.highlightEmphasisRow(c, semantic)
 			s.caretMotionRow(c, semantic)
 		})
 	}
+}
+
+// highlightEmphasisRow toggles whether bold and italic text are tinted with
+// a soft highlight or drawn in plain weight and italics.
+func (s *State) highlightEmphasisRow(c *ui.Ctx, semantic theme.Theme) {
+	components.SettingRow{
+		Label:       locales.HighlightEmphasis(),
+		Description: locales.HighlightEmphasisDescription(),
+		Control: func() {
+			components.Switch{
+				Key:      "appearance-highlight-emphasis",
+				Label:    locales.HighlightEmphasis(),
+				Selected: !s.Data.AppearanceValues.PlainEmphasis,
+				Animate:  s.motion(c),
+				Action: func(value bool) {
+					s.apply(appsettings.NewAppearanceChange(appsettings.AppearanceChange{
+						Kind: appsettings.SetPlainEmphasis, PlainEmphasis: !value,
+					}))
+				},
+			}.View(c, semantic)
+		},
+	}.View(c, semantic)
 }
 
 // caretMotionRow chooses how the editor's caret glides: smooth, fast, or instant.

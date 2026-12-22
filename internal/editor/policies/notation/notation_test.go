@@ -147,3 +147,67 @@ func TestAClickOnATaskBoxTogglesIt(t *testing.T) {
 		t.Fatalf("a shift-click should select, not toggle: %v", got)
 	}
 }
+
+func TestBulletDotDrawsTypographicBulletsByDepthAndKeepsTasksAndEditing(t *testing.T) {
+	t.Parallel()
+	prog, err := policy.Compile(policy.Manifest{Profile: profile.Profile,
+		Enabled: []*policy.Policy{core.Policy, Policy, pairs.Policy, markdown.Policy, lists.Policy, navigation.Policy},
+		Strict:  true,
+	}, policy.Values{"notation.bullet": BulletDot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := profile.EmptyPage(1, 5, doc.NewInterner())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := engine.New(snap, prog, engine.Options{Trace: true})
+	e.OpenView(1)
+	p := &page{t: t, e: e, now: time.Unix(10, 0)}
+
+	markerOf := func(unitIdx int) string {
+		units := p.e.Units(1)
+		if unitIdx >= len(units) {
+			return ""
+		}
+		pres := p.e.Present(1, []doc.ID{units[unitIdx].ID})[0]
+		if len(pres.Surfaces) == 0 {
+			return ""
+		}
+		var out string
+		for _, it := range pres.Surfaces[0].Flow.Items {
+			if it.Kind == present.GhostItem {
+				out += string(it.Spelling)
+			}
+		}
+		return out
+	}
+
+	p.typeText("- top")
+	p.do(vocab.Break{})
+	p.typeText("second")
+	p.do(profile.Nest{Dir: vocab.Forward})
+	p.do(vocab.Break{})
+	p.typeText("third")
+	p.do(profile.Nest{Dir: vocab.Forward})
+	if got := markerOf(0); got != "• " {
+		t.Fatalf("depth 1 bullet = %q, want %q", got, "• ")
+	}
+	if got := markerOf(1); got != "◦ " {
+		t.Fatalf("depth 2 bullet = %q, want %q", got, "◦ ")
+	}
+	if got := markerOf(2); got != "▪ " {
+		t.Fatalf("depth 3 bullet = %q, want %q", got, "▪ ")
+	}
+
+	// Task items retain their task box spelling.
+	p.do(vocab.Break{})
+	p.do(vocab.Break{})
+	p.do(vocab.Break{})
+	p.do(vocab.Break{})
+	p.typeText("- [ ] task")
+	last := len(p.e.Units(1)) - 1
+	if got := markerOf(last); got != "- [ ] " {
+		t.Fatalf("task marker = %q, want %q", got, "- [ ] ")
+	}
+}

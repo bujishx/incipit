@@ -46,6 +46,12 @@ const (
 	RevealHidden = "hidden"
 )
 
+// Bullet marker styles, as option values.
+const (
+	BulletDash = "dash"
+	BulletDot  = "dot"
+)
+
 // Options.
 var (
 	// Reveal is whether marks' signs are drawn (§13.6); it changes what is
@@ -54,13 +60,23 @@ var (
 		{Value: RevealShown, Label: "settings.notation.reveal.shown"},
 		{Value: RevealHidden, Label: "settings.notation.reveal.hidden"},
 	}, policy.Label("settings.notation.reveal"), policy.Description("settings.notation.reveal.description"))
+	// Bullet selects how unordered list markers are drawn: as Markdown dashes
+	// ("- ") or typographic bullets ("• " / "◦ " / "▪ ").
+	Bullet = policy.Enum("bullet", BulletDash, []policy.Choice[string]{
+		{Value: BulletDash, Label: "settings.notation.bullet.dash"},
+		{Value: BulletDot, Label: "settings.notation.bullet.dot"},
+	}, policy.Label("settings.notation.bullet"), policy.Description("settings.notation.bullet.description"))
 	// Underscores spells emphasis and strong with underscores.
 	Underscores = policy.Bool("underscores", false, policy.Label("settings.notation.underscores"), policy.Description("settings.notation.underscores.description"))
 )
 
 // Policy is the notation policy.
 var Policy = policy.Define(ID, func(p *policy.P) {
-	sp := spelling{Underscores: policy.Get(p, Underscores), Hidden: policy.Get(p, Reveal) == RevealHidden}
+	sp := spelling{
+		Underscores: policy.Get(p, Underscores),
+		Hidden:      policy.Get(p, Reveal) == RevealHidden,
+		BulletDot:   policy.Get(p, Bullet) == BulletDot,
+	}
 
 	k := kinds{
 		signs: policy.KeyedFacts(p, "sign", func(g markGhost) doc.MarkKind { return g.Mark.Kind }, policy.Projects()),
@@ -230,6 +246,31 @@ func analyzeFences(k kinds) func(u *policy.Unit, e *policy.Emit) {
 type spelling struct {
 	Underscores bool
 	Hidden      bool
+	BulletDot   bool
+}
+
+// markerSpelling is how a block marker is drawn under s. Unordered list items
+// without a task box use typographic bullets (•, ◦, ▪ by nesting depth) when
+// BulletDot is set; every glyph stays one grapheme plus a space so stops and
+// editing behave identically.
+func (s spelling) markerSpelling(m profile.Marker, enclosing []doc.Kind) vocab.Spelling {
+	if s.BulletDot && m.Kind == profile.Item && m.Style == profile.Bullet && m.Task == profile.NoTask {
+		depth := 0
+		for _, k := range enclosing {
+			if k == profile.List {
+				depth++
+			}
+		}
+		switch (max(depth, 1) - 1) % 3 {
+		case 0:
+			return "• "
+		case 1:
+			return "◦ "
+		default:
+			return "▪ "
+		}
+	}
+	return m.Spelling()
 }
 
 // of is the spelling of a mark kind, or false for marks notation does not
@@ -391,7 +432,7 @@ func analyze(sp spelling, k kinds) func(u *policy.Unit, e *policy.Emit) {
 				// A marker attaches to its block's start, before the text:
 				// a stop before its first glyph and after each, then its
 				// separator, then the text's own stop.
-				k.markers.Glyph(e, 0, policy.Glyph{Spelling: marker.Spelling(), Attach: policy.AttachBefore,
+				k.markers.Glyph(e, 0, policy.Glyph{Spelling: sp.markerSpelling(*marker, u.Enclosing), Attach: policy.AttachBefore,
 					Groups: []vocab.Group{vocab.GroupGhost}, Block: true}, markerGhost{Marker: *marker})
 			}
 			for _, o := range opening {

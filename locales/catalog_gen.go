@@ -12,7 +12,7 @@ import (
 var catalogLanguages = []string{"en", "ja", "zh-Hans", "zh-Hant"}
 
 func init() {
-	i18n.RegisterCatalog("locales", "en", catalogLanguages, 1015)
+	i18n.RegisterCatalog("locales", "en", catalogLanguages, 1021)
 }
 
 // Languages returns the catalog's supported languages in priority order.
@@ -37,6 +37,8 @@ var msgTblAnimations = [4]string{"Animations", "アニメーション", "动画�
 var msgTblAnimationsDescription = [4]string{"Animate panels, lists and theme changes. System reduced motion takes precedence.", "パネル、リスト、テーマ切り替えにアニメーションを適用します。システムの「視差効果を減らす」設定が優先されます。", "为面板、列表和主题切换添加动画。若系统已开启“减弱动态效果”，则以系统为准。", "為面板、清單與主題切換加入動畫效果；若系統已開啟「減少動態效果」，則以系統設定為準。"}
 var msgTblTypewriterMode = [4]string{"Typewriter mode", "タイプライターモード", "打字机模式", "打字機模式"}
 var msgTblTypewriterModeDescription = [4]string{"Keep the writing line near the center of the page.", "入力中の行を常にページ中央付近に保ちます。", "让当前输入行始终保持在页面中央附近。", "讓目前書寫的行保持在頁面中央附近。"}
+var msgTblHighlightEmphasis = [4]string{"Highlight emphasis", "強調ハイライト", "强调高亮", "強調高亮"}
+var msgTblHighlightEmphasisDescription = [4]string{"Tint bold and italic text with a soft highlight; off uses plain weight and italics.", "太字と斜体に淡いハイライトを付けます。オフにすると通常の太字と斜体で表示します。", "为加粗和斜体文本添加柔和的高亮底色；关闭后仅使用常规粗细和斜体。", "為粗體與斜體文字加上柔和的高亮底色；關閉後僅使用一般字重與斜體。"}
 var msgTblCaretMotion = [4]string{"Caret motion", "カーソルの動き", "光标移动", "游標移動"}
 var msgTblCaretMotionDescription = [4]string{"Choose whether the caret glides smoothly, moves faster, or jumps immediately.", "入力や移動時のカーソルをなめらかに追従させるか、速く動かすか、即座に移動するかを選びます。", "选择输入和移动时光标是平滑过渡、快速跟随，还是立即跳转。", "選擇輸入與移動時游標要平滑過渡、快速跟隨，或立即跳轉。"}
 var msgTblCaretMotionSmooth = [4]string{"Smooth", "なめらか", "平滑", "平滑"}
@@ -466,6 +468,10 @@ var msgTblSettingsMarkdownTables = [4]string{"Tables", "表", "表格", "表格"
 var msgTblSettingsNotationReveal = [4]string{"Mark notation", "記法の表示", "语法标记显示", "標記顯示方式"}
 var msgTblSettingsNotationRevealShown = [4]string{"Shown", "表示", "显示", "顯示"}
 var msgTblSettingsNotationRevealHidden = [4]string{"Hidden", "非表示", "隐藏", "隱藏"}
+var msgTblSettingsNotationBullet = [4]string{"Unordered list marker", "箇条書きの記号", "无序列表标记", "無序清單標記"}
+var msgTblSettingsNotationBulletDescription = [4]string{"Draw unordered list items with Markdown dashes or typographic bullets.", "箇条書きの先頭を Markdown のハイフン（-）にするか、中黒点（•）にするかを選びます。", "选择无序列表显示为 Markdown 短横线（-），还是排版圆点（•）。", "選擇無序清單顯示為 Markdown 連字號（-），還是排版圓點（•）。"}
+var msgTblSettingsNotationBulletDash = [4]string{"Dash", "ハイフン", "短横线", "連字號"}
+var msgTblSettingsNotationBulletDot = [4]string{"Bullet", "中黒点", "圆点", "圓點"}
 var msgTblSettingsNotationUnderscores = [4]string{"Spell emphasis with underscores", "強調にアンダースコアを使用", "用下划线表示强调", "以底線表示強調"}
 var msgTblSettingsWordsNearbyContent = [4]string{"Select nearby content from spaces", "空白のダブルクリックで近接要素を選択", "双击空白时选中邻近内容", "雙擊空白時選取鄰近內容"}
 var msgTblSettingsPairsAutoClose = [4]string{"Close brackets and quotes", "括弧と引用符を自動で閉じる", "自动闭合括号与引号", "自動閉合括號與引號"}
@@ -929,6 +935,25 @@ func (msgs Messages) TypewriterModeDescription() string {
 }
 func TypewriterModeDescriptionText() i18n.Text {
 	return i18n.Dynamic(func(_loc string) string { return In(_loc).TypewriterModeDescription() })
+}
+
+// HighlightEmphasis returns "Highlight emphasis".
+// A setting: whether bold and italic text are tinted with a soft background highlight.
+func HighlightEmphasis() string { return In(i18n.Locale()).HighlightEmphasis() }
+func (msgs Messages) HighlightEmphasis() string {
+	return catalogStatic(msgs.locale, &msgTblHighlightEmphasis)
+}
+func HighlightEmphasisText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).HighlightEmphasis() })
+}
+
+// HighlightEmphasisDescription returns "Tint bold and italic text with a soft highlight; off uses plain weight and italics.".
+func HighlightEmphasisDescription() string { return In(i18n.Locale()).HighlightEmphasisDescription() }
+func (msgs Messages) HighlightEmphasisDescription() string {
+	return catalogStatic(msgs.locale, &msgTblHighlightEmphasisDescription)
+}
+func HighlightEmphasisDescriptionText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).HighlightEmphasisDescription() })
 }
 
 // CaretMotion returns "Caret motion".
@@ -7696,6 +7721,48 @@ func (msgs Messages) SettingsNotationRevealHidden() string {
 }
 func SettingsNotationRevealHiddenText() i18n.Text {
 	return i18n.Dynamic(func(_loc string) string { return In(_loc).SettingsNotationRevealHidden() })
+}
+
+// SettingsNotationBullet returns "Unordered list marker".
+// The name of an editor setting, settings.notation.bullet.
+func SettingsNotationBullet() string { return In(i18n.Locale()).SettingsNotationBullet() }
+func (msgs Messages) SettingsNotationBullet() string {
+	return catalogStatic(msgs.locale, &msgTblSettingsNotationBullet)
+}
+func SettingsNotationBulletText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).SettingsNotationBullet() })
+}
+
+// SettingsNotationBulletDescription returns "Draw unordered list items with Markdown dashes or typographic bullets.".
+// The description of an editor setting, settings.notation.bullet.
+func SettingsNotationBulletDescription() string {
+	return In(i18n.Locale()).SettingsNotationBulletDescription()
+}
+func (msgs Messages) SettingsNotationBulletDescription() string {
+	return catalogStatic(msgs.locale, &msgTblSettingsNotationBulletDescription)
+}
+func SettingsNotationBulletDescriptionText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).SettingsNotationBulletDescription() })
+}
+
+// SettingsNotationBulletDash returns "Dash".
+// The name of an editor setting, settings.notation.bullet.dash.
+func SettingsNotationBulletDash() string { return In(i18n.Locale()).SettingsNotationBulletDash() }
+func (msgs Messages) SettingsNotationBulletDash() string {
+	return catalogStatic(msgs.locale, &msgTblSettingsNotationBulletDash)
+}
+func SettingsNotationBulletDashText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).SettingsNotationBulletDash() })
+}
+
+// SettingsNotationBulletDot returns "Bullet".
+// The name of an editor setting, settings.notation.bullet.dot.
+func SettingsNotationBulletDot() string { return In(i18n.Locale()).SettingsNotationBulletDot() }
+func (msgs Messages) SettingsNotationBulletDot() string {
+	return catalogStatic(msgs.locale, &msgTblSettingsNotationBulletDot)
+}
+func SettingsNotationBulletDotText() i18n.Text {
+	return i18n.Dynamic(func(_loc string) string { return In(_loc).SettingsNotationBulletDot() })
 }
 
 // SettingsNotationUnderscores returns "Spell emphasis with underscores".
@@ -14855,6 +14922,8 @@ var staticKeyTables = map[string]*[4]string{
 	"animationsDescription":                  &msgTblAnimationsDescription,
 	"typewriterMode":                         &msgTblTypewriterMode,
 	"typewriterModeDescription":              &msgTblTypewriterModeDescription,
+	"highlightEmphasis":                      &msgTblHighlightEmphasis,
+	"highlightEmphasisDescription":           &msgTblHighlightEmphasisDescription,
 	"caretMotion":                            &msgTblCaretMotion,
 	"caretMotionDescription":                 &msgTblCaretMotionDescription,
 	"caretMotionSmooth":                      &msgTblCaretMotionSmooth,
@@ -15284,6 +15353,10 @@ var staticKeyTables = map[string]*[4]string{
 	"settingsNotationReveal":                      &msgTblSettingsNotationReveal,
 	"settingsNotationRevealShown":                 &msgTblSettingsNotationRevealShown,
 	"settingsNotationRevealHidden":                &msgTblSettingsNotationRevealHidden,
+	"settingsNotationBullet":                      &msgTblSettingsNotationBullet,
+	"settingsNotationBulletDescription":           &msgTblSettingsNotationBulletDescription,
+	"settingsNotationBulletDash":                  &msgTblSettingsNotationBulletDash,
+	"settingsNotationBulletDot":                   &msgTblSettingsNotationBulletDot,
 	"settingsNotationUnderscores":                 &msgTblSettingsNotationUnderscores,
 	"settingsWordsNearbyContent":                  &msgTblSettingsWordsNearbyContent,
 	"settingsPairsAutoClose":                      &msgTblSettingsPairsAutoClose,

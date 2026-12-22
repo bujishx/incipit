@@ -60,6 +60,9 @@ type Element struct {
 	Typewriter bool
 	// CaretMotion controls how the caret glides when moving.
 	CaretMotion CaretMotion
+	// PlainEmphasis renders bold and italic text in plain weight and italics
+	// instead of tinted background highlights.
+	PlainEmphasis bool
 	// Keys are the keymap the page's keys resolve through, and its guides
 	// show; nil is the defaults (keys).
 	Keys *keymap.Keymap
@@ -82,9 +85,10 @@ type Element struct {
 	// in-app motion controls disable page animations and caret breathing.
 	ReduceMotion func() bool
 
-	cachedTheme   theme.Theme
-	cachedPresent present.Theme
-	hasTheme      bool
+	cachedTheme         theme.Theme
+	cachedPlainEmphasis bool
+	cachedPresent       present.Theme
+	hasTheme            bool
 
 	client *client
 	// scroll is the page's clamped offset, which glide moves and hand scroll
@@ -310,15 +314,21 @@ func (el *Element) relayout() *pageLayout {
 	if el.print != nil {
 		m = el.print.metrics(m)
 	}
-	if !el.hasTheme || el.cachedTheme != el.Theme {
+	type themeKey struct {
+		theme theme.Theme
+		plain bool
+		print bool
+	}
+	if !el.hasTheme || el.cachedTheme != el.Theme || el.cachedPlainEmphasis != el.PlainEmphasis {
 		el.cachedTheme = el.Theme
-		el.cachedPresent = Theme(el.Theme)
+		el.cachedPlainEmphasis = el.PlainEmphasis
+		el.cachedPresent = ThemeWith(el.Theme, ThemeOpts{PlainEmphasis: el.PlainEmphasis})
 		if el.print != nil {
 			el.cachedPresent = printTheme(el.Theme)
 		}
 		el.hasTheme = true
 	}
-	ed.SetStyle(el.cachedTheme, el.cachedPresent, m)
+	ed.SetStyle(themeKey{el.cachedTheme, el.cachedPlainEmphasis, el.print != nil}, el.cachedPresent, m)
 	el.column = max((w-m.Width)/2, 0)
 	if el.LayoutWidth > 0 {
 		el.column = el.Inset

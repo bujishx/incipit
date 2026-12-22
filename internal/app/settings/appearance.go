@@ -110,6 +110,9 @@ type AppearanceSettings struct {
 	DrawnMenus bool
 	// CaretMotion chooses how the editor's caret glides: smooth, fast, or instant.
 	CaretMotion CaretMotion
+	// PlainEmphasis draws bold and italic text in plain weight and italics
+	// without tinted background highlights.
+	PlainEmphasis bool
 }
 
 // ThemeNumber returns the stable one-based number of the appearance shown
@@ -234,6 +237,8 @@ func (s *AppearanceSettings) Apply(change AppearanceChange) bool {
 			return false
 		}
 		s.CaretMotion = change.CaretMotion
+	case SetPlainEmphasis:
+		s.PlainEmphasis = change.PlainEmphasis
 	default:
 		return false
 	}

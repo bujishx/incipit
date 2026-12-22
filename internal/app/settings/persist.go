@@ -40,6 +40,7 @@ type persisted struct {
 	CJKForms     string                     `json:"cjkForms,omitempty"`
 	Menus        string                     `json:"menus,omitempty"`
 	CaretMotion  string                     `json:"caretMotion,omitempty"`
+	Emphasis     string                     `json:"emphasis,omitempty"`
 	Keymap       map[string]*persistedChord `json:"keymap,omitempty"`
 	PolicyValues map[string]json.RawMessage `json:"policy,omitempty"`
 }
@@ -74,6 +75,7 @@ func (s State) Encode() ([]byte, error) {
 		CJKForms:     s.Appearance.CJKForms,
 		Menus:        menusName(s.Appearance.DrawnMenus),
 		CaretMotion:  caretMotionName(s.Appearance.CaretMotion),
+		Emphasis:     emphasisName(s.Appearance.PlainEmphasis),
 		Keymap:       persistedOverrides(s.Keymap),
 		PolicyValues: policyValues,
 	}
@@ -129,6 +131,7 @@ func (s *State) Decode(data []byte) error {
 			CJKForms:      record.CJKForms,
 			DrawnMenus:    record.Menus == "drawn",
 			CaretMotion:   parseCaretMotion(record.CaretMotion),
+			PlainEmphasis: record.Emphasis == "plain",
 		}.Normalized(),
 		Keymap:  keys,
 		Policy:  values,
@@ -143,6 +146,13 @@ func (s *State) Decode(data []byte) error {
 func menusName(drawn bool) string {
 	if drawn {
 		return "drawn"
+	}
+	return ""
+}
+
+func emphasisName(plain bool) string {
+	if plain {
+		return "plain"
 	}
 	return ""
 }

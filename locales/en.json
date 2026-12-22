@@ -18,6 +18,11 @@
     "description": "A setting: the writing line stays near the page's center."
   },
   "typewriterModeDescription": "Keep the writing line near the center of the page.",
+  "highlightEmphasis": "Highlight emphasis",
+  "@highlightEmphasis": {
+    "description": "A setting: whether bold and italic text are tinted with a soft background highlight."
+  },
+  "highlightEmphasisDescription": "Tint bold and italic text with a soft highlight; off uses plain weight and italics.",
   "caretMotion": "Caret motion",
   "@caretMotion": {
     "description": "A setting: how the editor's text caret moves while typing or navigating."
@@ -2018,6 +2023,22 @@
   "settingsNotationRevealHidden": "Hidden",
   "@settingsNotationRevealHidden": {
     "description": "The name of an editor setting, settings.notation.reveal.hidden."
+  },
+  "settingsNotationBullet": "Unordered list marker",
+  "@settingsNotationBullet": {
+    "description": "The name of an editor setting, settings.notation.bullet."
+  },
+  "settingsNotationBulletDescription": "Draw unordered list items with Markdown dashes or typographic bullets.",
+  "@settingsNotationBulletDescription": {
+    "description": "The description of an editor setting, settings.notation.bullet."
+  },
+  "settingsNotationBulletDash": "Dash",
+  "@settingsNotationBulletDash": {
+    "description": "The name of an editor setting, settings.notation.bullet.dash."
+  },
+  "settingsNotationBulletDot": "Bullet",
+  "@settingsNotationBulletDot": {
+    "description": "The name of an editor setting, settings.notation.bullet.dot."
   },
   "settingsNotationUnderscores": "Spell emphasis with underscores",
   "@settingsNotationUnderscores": {

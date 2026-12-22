@@ -19,9 +19,21 @@ import (
 // headingScale is each heading level's size over the body's.
 var headingScale = [7]float32{1, 1.75, 1.45, 1.25, 1.12, 1.05, 1}
 
+// ThemeOpts adjusts how a page's semantic colors style inline text.
+type ThemeOpts struct {
+	// PlainEmphasis sets strong and emphasis in plain weight and italics
+	// instead of tinted background highlights.
+	PlainEmphasis bool
+}
+
 // Theme maps the vocabulary's highlight groups to styles in the product's
 // semantic colors. Policy groups fall back to these through their chains.
 func Theme(t theme.Theme) present.Theme {
+	return ThemeWith(t, ThemeOpts{})
+}
+
+// ThemeWith maps the vocabulary's highlight groups to styles in t under opts.
+func ThemeWith(t theme.Theme, opts ThemeOpts) present.Theme {
 	th := present.Theme{
 		vocab.GroupText: {Set: present.SetFont | present.SetColor, Font: present.FontBody, Color: pack(t.Prose.Text)},
 		profile.GroupHeading: {Set: present.SetFont | present.SetWeight | present.SetColor | present.SetSpace, Font: present.FontHeading,
@@ -110,6 +122,10 @@ func Theme(t theme.Theme) present.Theme {
 		LineColor: pack(t.Families[theme.Regolith].Foreground), Outline: pack(t.Families[theme.Regolith].Foreground)}
 	for level := 1; level <= 6; level++ {
 		th[profile.GroupHeadings[level]] = present.Style{Set: present.SetSize, Size: headingScale[level]}
+	}
+	if opts.PlainEmphasis {
+		th[profile.GroupStrong] = present.Style{Set: present.SetWeight | present.SetColor, Weight: 700, Color: pack(t.Prose.Strong)}
+		th[profile.GroupEmphasis] = present.Style{Set: present.SetItalic, Italic: true}
 	}
 	return th
 }

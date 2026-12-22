@@ -139,8 +139,9 @@ func (s *State) policyShowcase(c *ui.Ctx, semantic theme.Theme, card appsettings
 			Height:  132 * scale / theme.DefaultUIFontSize,
 			Padding: theme.Space24.DIPs(scale),
 			Radius:  10 * scale / theme.DefaultUIFontSize,
-			Off:     !card.Enabled,
-			Animate: s.motion(c),
+			Off:           !card.Enabled,
+			PlainEmphasis: s.Data.AppearanceValues.PlainEmphasis,
+			Animate:       s.motion(c),
 		}.View(c)
 	})
 }

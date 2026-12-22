@@ -23,6 +23,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 		CJKForms:      "jp",
 		DrawnMenus:    true,
 		CaretMotion:   CaretFast,
+		PlainEmphasis: true,
 	}
 	keys, err := state.Keymap.Remap(keymap.Typewriter, keymap.NewChord("y", keymap.ModifiersPrimary|keymap.ModifiersShift), "")
 	if err != nil {
@@ -30,6 +31,9 @@ func TestSettingsRoundTrip(t *testing.T) {
 	}
 	state.Keymap = keys
 	if _, err := state.Apply(SetOption("notation.reveal", "hidden")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.Apply(SetOption("notation.bullet", "dot")); err != nil {
 		t.Fatal(err)
 	}
 
