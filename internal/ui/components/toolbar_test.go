@@ -1,12 +1,14 @@
 package components
 
 import (
+	"math"
 	"testing"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/theme"
+	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
 	"ekesti.dev/etch/ui/uitest"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
 // A bar's groups hold while what they are offered for keeps changing, as
@@ -150,5 +152,111 @@ func TestToolChoiceOpensAndRunsUnderParentRebuilds(t *testing.T) {
 	}
 	if open != "" {
 		t.Fatalf("choice stayed open after selecting item: open=%q", open)
+	}
+}
+
+func TestToolChoiceMenuRowsSpanPanelWithoutOverlap(t *testing.T) {
+	t.Parallel()
+	settings := theme.DefaultSettings()
+	semantic := settings.Semantic()
+	open := "kind"
+	var settle ToolSettle
+	groups := []ToolGroup{{
+		Key:   "kind",
+		Label: "Turn Into",
+		Shape: ToolChoice,
+		Tools: []Tool{
+			{ID: "paragraph", Label: "Paragraph", Binding: "⌥⌘0", Cap: "P", Enabled: true, On: true},
+			{ID: "heading3", Label: "Heading 3", Binding: "⌥⌘3", Cap: "3", Enabled: true},
+			{ID: "quote", Label: "Quote", Cap: "Q", Enabled: true},
+			{ID: "code", Label: "Code Block", Cap: "C", Enabled: true},
+		},
+	}}
+	tv, err := uitest.NewTestRoot(func(c *ui.Ctx) {
+		theme.Provide(c, settings, semantic, func() {
+			ui.Col(c).Fill().Align(ui.AlignStart, ui.AlignStart).PadAll(12).Body(func() {
+				ToolBar{
+					Key:     "dock",
+					Label:   "Dock",
+					Groups:  groups,
+					Room:    440,
+					Animate: false,
+					Keyed:   true,
+					Armed:   true,
+					Side:    HintBelow,
+					Open:    &open,
+					Settle:  &settle,
+				}.View(c, semantic)
+			})
+		})
+	}, uitest.TestRootOpts{Width: 500, Height: 420, Scale: 1, Backend: "software"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tv.Close()
+
+	tv.StepFrame(16 * time.Millisecond)
+
+	menu := tv.MustFindByRole(t, input.RoleMenu, "Turn Into")
+	if menu.Bounds.W < 219.5 {
+		t.Fatalf("menu width = %.1f, want >= 220", menu.Bounds.W)
+	}
+	rows := tv.FindAllByRole(input.RoleMenuItem)
+	if len(rows) != len(groups[0].Tools) {
+		t.Fatalf("menu item count = %d, want %d", len(rows), len(groups[0].Tools))
+	}
+
+	// All menu rows must span the menu panel's inner width uniformly.
+	wantRowW := rows[0].Bounds.W
+	if wantRowW < 200 {
+		t.Fatalf("menu row width = %.1f, want full inner menu width (>= 200)", wantRowW)
+	}
+	for i, r := range rows {
+		if math.Abs(r.Bounds.W-wantRowW) > 1.0 {
+			t.Fatalf("row %d (%q) width %.1f != row 0 width %.1f", i, r.Label, r.Bounds.W, wantRowW)
+		}
+	}
+
+	// Labels must not collapse or overlap trailing bindings, and bindings must align along the right side.
+	findInRow := func(row uitest.Node, text string) uitest.Node {
+		t.Helper()
+		for _, n := range tv.FindAllByText(text) {
+			if n.Key == row.Key || n.Role == input.RoleMenuItem || n.Text != text {
+				continue
+			}
+			if n.Bounds.Y >= row.Bounds.Y-1 && n.Bounds.Y+n.Bounds.H <= row.Bounds.Y+row.Bounds.H+1 &&
+				n.Bounds.X >= row.Bounds.X-1 && n.Bounds.X <= row.Bounds.X+row.Bounds.W+1 {
+				return n
+			}
+		}
+		t.Fatalf("text %q not found inside row %q (bounds=%v)", text, row.Label, row.Bounds)
+		return uitest.Node{}
+	}
+
+	var bindRights []float64
+	for i, tool := range groups[0].Tools {
+		row := rows[i]
+		lbl := findInRow(row, tool.Label)
+		if lbl.Bounds.W < 80 {
+			t.Fatalf("row %q label did not expand with Flex(1): width=%.1f (row=%v)", tool.Label, lbl.Bounds.W, row.Bounds)
+		}
+		if tool.Binding != "" {
+			bind := findInRow(row, tool.Binding)
+			if lbl.Bounds.X+lbl.Bounds.W > bind.Bounds.X+0.5 {
+				t.Fatalf("row %q label %v overlaps binding %v", tool.Label, lbl.Bounds, bind.Bounds)
+			}
+			// Binding must leave room for the trailing keycap + right padding inside the row.
+			if bind.Bounds.X+bind.Bounds.W >= row.Bounds.X+row.Bounds.W-16 {
+				t.Fatalf("row %q binding %v crowds right edge of row %v", tool.Label, bind.Bounds, row.Bounds)
+			}
+			bindRights = append(bindRights, bind.Bounds.X+bind.Bounds.W)
+		} else if lbl.Bounds.X+lbl.Bounds.W >= row.Bounds.X+row.Bounds.W-16 {
+			t.Fatalf("row %q label %v crowds trailing keycap at right edge of row %v", tool.Label, lbl.Bounds, row.Bounds)
+		}
+	}
+	for i := 1; i < len(bindRights); i++ {
+		if math.Abs(bindRights[i]-bindRights[0]) > 2.0 {
+			t.Fatalf("binding %d right %.1f not aligned with binding 0 right %.1f", i, bindRights[i], bindRights[0])
+		}
 	}
 }

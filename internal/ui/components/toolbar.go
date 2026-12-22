@@ -294,7 +294,7 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Node, ps overlay
 	}
 	bind.Body(func() {
 		style := KeycapStyle(semantic, scale, true)
-		ui.Col(c).Gap(0).Body(func() {
+		ui.Col(c).W(ui.Fill).Cross(ui.AlignStretch).Gap(0).Body(func() {
 			for _, t := range g.Tools {
 				t := t
 				ui.Key(c, t.ID, func() {
@@ -322,6 +322,7 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Node, ps overlay
 						Disabled:      !t.Enabled,
 						PreserveFocus: true,
 					}).
+						W(ui.Fill).
 						H(ui.Px(row)).
 						PadXY(theme.Space08.DIPs(scale), 0).
 						Gap(theme.Space08.DIPs(scale)).
@@ -337,17 +338,17 @@ func (b ToolBar) menu(c *ui.Ctx, semantic theme.Theme, panel ui.Node, ps overlay
 					}
 					item.Body(func() {
 						markSize := 14 * scale / theme.DefaultUIFontSize
-						ui.Box(c).Size(ui.Px(markSize), ui.Px(markSize)).Body(func() {
+						ui.Box(c).Size(ui.Px(markSize), ui.Px(markSize)).Shrink(0).Body(func() {
 							if t.On {
 								Icon(c, IconCheck.SVG(), markSize, semantic.Accent.Foreground)
 							}
 						})
 						CenteredLabel(c, t.Label, theme.TextSmall, semantic.Text.Default).W(ui.Flex(1))
 						if t.Binding != "" {
-							CenteredLabel(c, t.Binding, theme.TextXSmall, semantic.Text.Muted)
+							CenteredLabel(c, t.Binding, theme.TextXSmall, semantic.Text.Muted).Shrink(0)
 						}
 						if b.Keyed && t.Cap != "" {
-							Keycaps(c, style, []string{t.Cap}, "")
+							Keycaps(c, style, []string{t.Cap}, "").Shrink(0)
 						}
 					})
 				})

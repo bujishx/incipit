@@ -168,7 +168,7 @@ func (s *State) trayView(c *ui.Ctx, semantic theme.Theme, h, k float32, hidden, 
 		}
 	}, func(outCh ui.Channel) {
 		if len(held) == 0 {
-			ui.Col(c).H(ui.Flex(1)).Justify(ui.AlignCenter).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
+			ui.Col(c).W(ui.Pct(1)).H(ui.Flex(1)).Justify(ui.AlignCenter).Align(ui.AlignCenter, ui.AlignCenter).Body(func() {
 				shelfHint(c, semantic, locales.TrayHint(), true, 0, outCh, k, animate)
 			})
 		}

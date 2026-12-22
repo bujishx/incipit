@@ -482,7 +482,7 @@ func previewText(c *ui.Ctx, semantic theme.Theme, m exportMetrics, plan export.P
 // previewPicture shows a picture as it will be copied, and its size.
 func previewPicture(c *ui.Ctx, semantic theme.Theme, m exportMetrics, job *exportJob, plan export.Plan, f export.File) {
 	bitmap, state := job.pictures.Picture(f.Media, time.Unix(0, 0).Add(c.Now()))
-	ui.Col(c).H(ui.Flex(1)).MinH(ui.Px(0)).PadAll(m.inset).Gap(m.gap).Body(func() {
+	ui.Col(c).H(ui.Flex(1)).MinH(ui.Px(0)).W(ui.Pct(1)).MinW(ui.Px(0)).PadAll(m.inset).Gap(m.gap).Body(func() {
 		ui.Box(c).H(ui.Flex(1)).MinH(ui.Px(0)).W(ui.Pct(1)).Radius(8*m.k).Bg(semantic.Surface.Inset).
 			Align(ui.AlignCenter, ui.AlignCenter).Clip(ui.ClipRounded).Body(func() {
 			switch {
