@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/text/query"
-	"github.com/caelyreth/incipit/locales"
 	"ekesti.dev/etch/sys/input"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/text/query"
+	"github.com/caelyreth/incipit/locales"
 )
 
 func TestQueryFieldFindInSheetReactivity(t *testing.T) {
@@ -301,4 +301,56 @@ func TestSwitcherAndFindBarLayoutAndImmediateFocus(t *testing.T) {
 	if rows == 0 {
 		t.Fatal("no switcher rows found")
 	}
+}
+
+func TestQueryFieldSuggestionsPopoverStacksRowsVertically(t *testing.T) {
+	t.Parallel()
+	state, _, tester := onDesk(t)
+	state.StartFind("")
+	tester.Frame()
+	settle(tester)
+
+	// Typing "$" opens the query suggestions popover with multiple rows + help text.
+	tester.Type("$")
+	tester.Frame()
+	settle(tester)
+
+	if !state.finder.input.completing(state.FindQuery) {
+		t.Fatalf("expected active completion for %q", state.FindQuery)
+	}
+	listNode, ok := tester.tv.FindByRole(input.RoleList, locales.Suggestions())
+	if !ok {
+		t.Fatalf("missing suggestions popover list %q", locales.Suggestions())
+	}
+	var itemRects []ui.DevNodeInfo
+	for _, n := range tester.tv.Root().Dev().TreeSnapshot() {
+		if n.Role == input.RoleListItem && n.Bounds.H > 0 &&
+			n.Bounds.X >= listNode.Bounds.X-1 && n.Bounds.X+n.Bounds.W <= listNode.Bounds.X+listNode.Bounds.W+1 &&
+			n.Bounds.Y >= listNode.Bounds.Y-1 && n.Bounds.Y+n.Bounds.H <= listNode.Bounds.Y+listNode.Bounds.H+1 {
+			itemRects = append(itemRects, n)
+		}
+	}
+	if len(itemRects) < 2 {
+		t.Fatalf("expected at least 2 suggestion rows inside popover, got %d", len(itemRects))
+	}
+	for i := 1; i < len(itemRects); i++ {
+		prev, cur := itemRects[i-1], itemRects[i]
+		if cur.Bounds.Y < prev.Bounds.Y+prev.Bounds.H-0.5 {
+			t.Fatalf("suggestion row %d (%q, Y=%.1f) overlapped row %d (%q, Y=%.1f..%.1f)",
+				i, cur.Label, cur.Bounds.Y, i-1, prev.Label, prev.Bounds.Y, prev.Bounds.Y+prev.Bounds.H)
+		}
+	}
+	chosen := state.finder.input.completion.Items[state.finder.input.suggestion]
+	if chosen.Help != "" {
+		last := itemRects[len(itemRects)-1]
+		helpNode, ok := tester.tv.FindByText(chosen.Help)
+		if !ok {
+			t.Fatalf("missing suggestion help label %q", chosen.Help)
+		}
+		if helpNode.Bounds.Y < last.Bounds.Y+last.Bounds.H-0.5 {
+			t.Fatalf("suggestion help (Y=%.1f) overlapped last row (%q, Y=%.1f..%.1f)",
+				helpNode.Bounds.Y, last.Label, last.Bounds.Y, last.Bounds.Y+last.Bounds.H)
+		}
+	}
+	tester.tv.AssertNoDevWarnings(t)
 }

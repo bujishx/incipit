@@ -5,9 +5,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caelyreth/incipit/internal/ui/components"
 	rtmotion "ekesti.dev/etch/motion"
 	"ekesti.dev/etch/ui"
+	"github.com/caelyreth/incipit/internal/ui/components"
 )
 
 // shiftSpring is the field's [0..1] progress spring. Because it drives
@@ -29,25 +29,42 @@ func shiftSpring(d time.Duration) rtmotion.SpringSpec {
 // their way.
 func (s *State) comeHome(c *ui.Ctx, el ui.Node, animate bool) {
 	if !s.field.home {
+		s.field.homing = false
+		s.field.homingCh = ui.Channel{}
 		return
 	}
 	s.field.axis.CancelWheel(s.field.scroll)
 	if !animate {
 		s.field.scroll, s.field.home, s.field.homing = s.field.homeTo, false, false
+		s.field.homingCh = ui.Channel{}
 		s.field.axis.Snap(s.field.scroll)
 		return
 	}
-	if !s.field.homing {
-		springHandle(c, el, "scroll", s.field.scroll, components.MotionScene, false)
-		s.field.homing = true
-		c.RequestFrame()
-		return
-	}
 	if s.field.changeT >= 0 {
-		s.field.scroll = s.along(c, el, "scroll", s.field.scroll, s.field.homeTo)
+		if s.field.homing {
+			if s.field.shiftActive && s.field.homingCh != (ui.Channel{}) {
+				s.field.scroll = springHandle(c, el, "scroll", s.field.homeTo, components.MotionScene, true).Value()
+			}
+			s.field.homing = false
+			s.field.homingCh = ui.Channel{}
+		}
+		scroll0 := s.field.scroll
+		if over := s.field.axis.Overscroll(); over != 0 {
+			scroll0 -= over
+			s.field.axis.Snap(s.field.scroll)
+		}
+		s.field.scroll = s.along(c, el, "scroll", scroll0, s.field.homeTo)
 		if s.field.scroll == s.field.homeTo {
 			s.field.home, s.field.homing = false, false
+			s.field.homingCh = ui.Channel{}
+			s.field.axis.Snap(s.field.scroll)
 		}
+		return
+	}
+	if !s.field.homing {
+		s.field.homingCh = springHandle(c, el, "scroll", s.field.scroll, components.MotionScene, false)
+		s.field.homing = true
+		c.RequestFrame()
 		return
 	}
 	ch := springHandle(c, el, "scroll", s.field.homeTo, components.MotionScene, true)
@@ -56,6 +73,7 @@ func (s *State) comeHome(c *ui.Ctx, el ui.Node, animate bool) {
 	if !ch.Active(c) && abs32(s.field.scroll-s.field.homeTo) < 0.05 {
 		s.field.scroll = s.field.homeTo
 		s.field.home, s.field.homing = false, false
+		s.field.homingCh = ui.Channel{}
 		return
 	}
 	ui.OnSettle(c, ch, func() { s.markDirty() })
@@ -66,20 +84,103 @@ type shiftAnimKey struct {
 	gen  uint64
 }
 
+type liveShift struct {
+	ch    ui.Channel
+	gen   uint64
+	t     float32
+	valid bool
+}
+
+// peekShift reads the live L1 progress of an active non-swap shift without
+// subscribing the enclosing scope to per-frame rebuilds, and syncs s.field.scroll
+// before scroll-range clamping or place transitions inspect it.
+func (s *State) peekShift(c *ui.Ctx, field ui.Node, animate bool) liveShift {
+	if !animate || !s.field.shiftActive || s.field.from == nil || s.field.now.depth == stageSwap {
+		return liveShift{t: -1}
+	}
+	sp := shiftSpring(components.MotionScene)
+	var ch ui.Channel
+	gen := s.field.shiftGen
+	ui.Key(c, shiftAnimKey{node: field.Key(), gen: gen}, func() {
+		ch = ui.Spring(c, 1, sp, 0)
+	})
+	t := max(0, min(1, ch.Value()))
+	if !ch.Active(c) && t >= 1-float32(sp.SettleEps) {
+		t = 1
+	}
+	if st, ok := s.field.starts["scroll"]; ok {
+		if s.field.home {
+			s.field.scroll = st.from + (st.to-st.from)*rest(t, st.t)
+		} else {
+			delete(s.field.starts, "scroll")
+		}
+	}
+	return liveShift{ch: ch, gen: gen, t: t, valid: true}
+}
+
+// snapshotShiftFrames evaluates the live card frames at progress u directly
+// from s.field.shiftTracks when present so any per-track origin alignment
+// matches what cards.go rendered on screen.
+func (s *State) snapshotShiftFrames(visTop, visBot, u float32) []stageFrame {
+	if len(s.field.shiftTracks) == 0 {
+		return stageShift(s.field.from, s.field.rest, s.field.shiftEnter, s.field.shiftExit, s.field.now.depth, visTop, visBot, u)
+	}
+	u = max(0, min(1, u))
+	stays := make(map[string]bool, len(s.field.rest))
+	for _, fr := range s.field.rest {
+		stays[fr.ID] = true
+	}
+	eval := func(id string, sz stageSize) (stageFrame, bool) {
+		tr, ok := s.field.shiftTracks[id]
+		if !ok {
+			return stageFrame{}, false
+		}
+		fade := u
+		if tr.fadeEnd > tr.fadeStart {
+			fade = max(0, min(1, (u-tr.fadeStart)/(tr.fadeEnd-tr.fadeStart)))
+		}
+		return stageFrame{
+			ID:    id,
+			Size:  sz,
+			Rect:  stageLerpRect(tr.startRect, tr.endRect, u),
+			Shown: stageLerp(tr.startShown, tr.endShown, fade),
+		}, true
+	}
+	frames := make([]stageFrame, 0, len(s.field.from)+len(s.field.rest))
+	if u < 1 {
+		for _, fr := range s.field.from {
+			if stays[fr.ID] {
+				continue
+			}
+			if out, ok := eval(fr.ID, fr.Size); ok {
+				frames = append(frames, out)
+			}
+		}
+	}
+	for _, fr := range s.field.rest {
+		if out, ok := eval(fr.ID, fr.Size); ok {
+			frames = append(frames, out)
+		} else {
+			frames = append(frames, fr)
+		}
+	}
+	return frames
+}
+
 // shift moves the field to frames, the layout at rest of what f found: at
 // once, or from what it drew on one spring, the change taking over from
 // wherever one under way has got to.
-func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, shapes []shape, visTop, visBot float32, animate bool) []stageFrame {
+func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, shapes []shape, visTop, visBot float32, animate bool, live liveShift) []stageFrame {
 	if s.field.shown == nil {
 		s.field.shown, s.field.shownShape = map[string]card{}, map[string]shape{}
 	}
 	// If an L1 shift is currently in flight, snapshot its live GPU progress
 	// before deciding whether this build interrupts or retargets it.
 	liveT := float32(-1)
-	if s.field.shiftActive && s.field.from != nil && s.field.now.depth != stageSwap {
-		liveT = max(0, min(1, s.field.shiftCh.Value()))
+	if live.valid {
+		liveT = live.t
 		u := rest(liveT, s.field.changeFrom)
-		s.field.drawn = stageShift(s.field.from, s.field.rest, s.field.shiftEnter, s.field.shiftExit, s.field.now.depth, visTop, visBot, u)
+		s.field.drawn = s.snapshotShiftFrames(visTop, visBot, u)
 		if st, ok := s.field.starts["poise-x"]; ok {
 			s.field.poise.X = st.from + (st.to-st.from)*rest(liveT, st.t)
 		}
@@ -129,6 +230,7 @@ func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, sh
 			s.field.shiftGen++
 		default:
 			s.field.from, s.field.changeFrom = s.field.drawn, max(0, curProgress)
+			s.field.starts = map[string]alongStart{}
 		}
 	case moved:
 		// The field's first layout stands at once: there is nothing for it
@@ -221,9 +323,13 @@ func (s *State) shift(c *ui.Ctx, field ui.Node, frames []stageFrame, f found, sh
 		// cards and horizon bind to it directly with zero L2 rebuilds during flight.
 		sp := shiftSpring(components.MotionScene)
 		var ch ui.Channel
-		ui.Key(c, shiftAnimKey{node: field.Key(), gen: s.field.shiftGen}, func() {
-			ch = ui.Spring(c, 1, sp, 0)
-		})
+		if live.valid && s.field.shiftGen == live.gen {
+			ch = live.ch
+		} else {
+			ui.Key(c, shiftAnimKey{node: field.Key(), gen: s.field.shiftGen}, func() {
+				ch = ui.Spring(c, 1, sp, 0)
+			})
+		}
 		s.field.shiftCh = ch
 		t = max(0, min(1, ch.Value()))
 		if !ch.Active(c) && t >= 1-float32(sp.SettleEps) {
@@ -314,6 +420,13 @@ func (s *State) along(c *ui.Ctx, el ui.Node, key string, now, target float32) fl
 
 func (s *State) alongRange(key string, fallback float32) (float32, float32) {
 	if st, ok := s.field.starts[key]; ok {
+		if st.t != s.field.changeFrom {
+			if 1-st.t <= 1e-4 {
+				return st.to, st.to
+			}
+			from := st.to - (st.to-st.from)*(1-s.field.changeFrom)/(1-st.t)
+			return from, st.to
+		}
 		return st.from, st.to
 	}
 	return fallback, fallback

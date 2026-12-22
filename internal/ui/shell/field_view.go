@@ -133,6 +133,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 				s.field.base, s.field.viewTop, s.field.viewBottom = h/2-lift, top+rl.above, h-foot-rl.below
 				s.field.lo, s.field.hi = -max(0, above+3*m.pad-h/2+lift), max(0, below+3*m.pad-h/2-lift)
 			}
+			liveShift := s.peekShift(c, view, animate)
 			var scrolling bool
 			s.field.scroll, scrolling = components.OverscrollPanel.Step(&s.field.axis,
 				s.field.scroll, s.field.lo, s.field.hi, h, s.Settings.UIFontSize, s.frameNow(c), animate)
@@ -188,7 +189,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			}
 			s.reveal(c, frames, f)
 			visTop := -(s.field.base - (s.field.scroll - s.field.axis.Overscroll()))
-			drawn := s.shift(c, view, frames, f, shapes, visTop, visTop+h, animate)
+			drawn := s.shift(c, view, frames, f, shapes, visTop, visTop+h, animate, liveShift)
 			switch {
 			case !animate || first || s.field.now.depth == stageSwap:
 				springHandle(c, view, "poise-x", poise.X, components.MotionScene, false)
@@ -250,7 +251,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 				horizon := h/2 - s.field.poise.Y - (s.field.scroll - s.field.axis.Overscroll())
 				origin = horizon
 				free = horizon - pill.H/2
-				bound := h/2 - poise.Y - (s.field.scroll - s.field.axis.Overscroll()) - pill.H/2
+				bound := h/2 - poise.Y - (s.scrollAt() - s.field.axis.Overscroll()) - pill.H/2
 				away = [2]bool{bound > h-foot-pill.H-rl.below, bound < top+rl.above}
 				fieldPy = max(top+rl.heldAbove, min(free, footY))
 				s.field.fieldPillY = fieldPy
@@ -291,8 +292,49 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 				}
 			}
 			s.field.offered = swapOffered(s.field.swapT)
+			homingL1 := s.field.homing && !s.field.shiftActive && s.field.changeT < 0
+			l1Moving := s.field.shiftActive || homingL1
+			if s.field.shiftActive {
+				px0, px1 := s.alongRange("poise-x", s.field.poise.X)
+				py0, py1 := s.alongRange("poise-y", s.field.poise.Y)
+				s0, s1 := s.alongRange("scroll", s.field.scroll)
+				over := s.field.axis.Overscroll()
+				if listed {
+					s.field.shiftOrigin = [2]stagePoint{
+						{X: w/2 + px0, Y: s.field.base - (s0 - over)},
+						{X: w/2 + px1, Y: s.field.base - (s1 - over)},
+					}
+				} else {
+					s.field.shiftOrigin = [2]stagePoint{
+						{X: w/2 + px0, Y: h/2 - py0 - (s0 - over)},
+						{X: w/2 + px1, Y: h/2 - py1 - (s1 - over)},
+					}
+				}
+				p0, p1 := s.alongRange("pill-y", py)
+				s.field.shiftPillY = [2]float32{p0, p1}
+				// When returning from or entering a far-scrolled view where the pill was
+				// clamped to the viewport edge, align entering cards (those without an
+				// explicit enter rect) to the pill's visual horizon rather than the
+				// off-screen scroll origin so they ride smoothly in lockstep with the
+				// pill instead of sweeping across it.
+				if !listed && s.field.shiftEnter.Empty() {
+					enterOriginY0 := s.field.shiftOrigin[1].Y + (p0 - p1)
+					if enterDeltaY := enterOriginY0 - s.field.shiftOrigin[0].Y; abs32(enterDeltaY) > 0.25 {
+						for id, tr := range s.field.shiftTracks {
+							if tr.fadeStart > 0 {
+								tr.startRect.Y += enterDeltaY
+								s.field.shiftTracks[id] = tr
+							}
+						}
+					}
+				}
+			}
+			fadeFrames := drawn
+			if s.field.shiftActive {
+				fadeFrames = frames
+			}
 			var drawnAbove, drawnBelow float32
-			for _, fr := range drawn {
+			for _, fr := range fadeFrames {
 				if _, ok := s.field.shown[fr.ID]; !ok {
 					continue
 				}
@@ -303,12 +345,24 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 					drawnBelow = max(drawnBelow, fr.Rect.Y+fr.Rect.H)
 				}
 			}
-			topFadeTarget, bottomFadeTarget := min(top, max(0, drawnAbove-origin)), min(top, max(0, origin+drawnBelow-h))
+			targetOrigin, targetFree, targetFootY, targetHeldAbove := origin, free, footY, rl.heldAbove
+			if l1Moving {
+				destScroll := s.scrollAt() - s.field.axis.Overscroll()
+				targetFootY = h - foot - pill.H - heldBelow
+				targetHeldAbove = heldAbove
+				if listed {
+					targetOrigin = s.field.base - destScroll
+				} else {
+					targetOrigin = h/2 - poise.Y - destScroll
+					targetFree = targetOrigin - pill.H/2
+				}
+			}
+			topFadeTarget, bottomFadeTarget := min(top, max(0, drawnAbove-targetOrigin)), min(top, max(0, targetOrigin+drawnBelow-h))
 			var stuckTop, stuckFoot float32
 			if listed {
-				stuckTop, stuckFoot = 0, origin+drawnBelow-s.field.viewBottom
+				stuckTop, stuckFoot = 0, targetOrigin+drawnBelow-s.field.viewBottom
 			} else {
-				stuckTop, stuckFoot = top+rl.heldAbove-free, free-footY
+				stuckTop, stuckFoot = top+targetHeldAbove-targetFree, targetFree-targetFootY
 			}
 			if stuckFoot > 0 {
 				s.field.stuckFoot = true
@@ -321,6 +375,18 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 			s.field.stuck = stuckCh.Value()
 			if stuckCh.Active(c) {
 				ui.OnSettle(c, stuckCh, func() { s.markDirty() })
+			}
+			backdropPy := py
+			backdropHeldAbove, backdropHeldBelow := rl.heldAbove, rl.heldBelow
+			if s.field.shiftActive {
+				if stuckTarget > 0 || away[0] != away[1] {
+					backdropPy = s.field.shiftPillY[1]
+					backdropHeldAbove, backdropHeldBelow = heldAbove, heldBelow
+				} else {
+					backdropPy = s.field.shiftPillY[0]
+					backdropHeldAbove, _ = s.alongRange("held-above", rl.heldAbove)
+					backdropHeldBelow, _ = s.alongRange("held-below", rl.heldBelow)
+				}
 			}
 			computeBackdrop := func(stuckVal, away0, away1, ribbonFadeRaw float32) (edge, ribbonFade, shown float32, atFoot bool) {
 				atFoot = s.field.stuckFoot
@@ -340,10 +406,10 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 						atFoot, flip = false, -over
 					}
 				}
-				baseEdge, rawExtra := py+pill.H+rl.heldBelow+10*k, max(0, rl.below-rl.heldBelow)
+				baseEdge, rawExtra := backdropPy+pill.H+backdropHeldBelow+10*k, max(0, rl.below-rl.heldBelow)
 				side := 0
 				if atFoot {
-					baseEdge, rawExtra = h-(py-rl.heldAbove)+10*k, max(0, rl.above-rl.heldAbove)
+					baseEdge, rawExtra = h-(backdropPy-backdropHeldAbove)+10*k, max(0, rl.above-rl.heldAbove)
 					side = 1
 				}
 				baseEdge = max(0, baseEdge)
@@ -393,28 +459,15 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 					at = stagePoint{X: w/2 + poise.X, Y: s.field.base - (s.field.scroll - s.field.axis.Overscroll())}
 				}
 				s.field.origin = at
+				bandAt := at
 				if s.field.shiftActive {
-					px0, px1 := s.alongRange("poise-x", s.field.poise.X)
-					py0, py1 := s.alongRange("poise-y", s.field.poise.Y)
-					scrollVis := s.field.scroll - s.field.axis.Overscroll()
-					if listed {
-						s.field.shiftOrigin = [2]stagePoint{
-							{X: w/2 + px0, Y: origin},
-							{X: w/2 + px1, Y: origin},
-						}
-					} else {
-						s.field.shiftOrigin = [2]stagePoint{
-							{X: w/2 + px0, Y: h/2 - py0 - scrollVis},
-							{X: w/2 + px1, Y: h/2 - py1 - scrollVis},
-						}
-					}
-					p0, p1 := s.alongRange("pill-y", py)
-					s.field.shiftPillY = [2]float32{p0, p1}
+					bandAt = s.field.shiftOrigin[1]
+				} else if homingL1 {
+					bandAt = stagePoint{X: w/2 + poise.X, Y: targetOrigin}
 				}
-				s.bandNames(c, semantic, f, marks, at, m, animate)
+				s.bandNames(c, semantic, f, marks, bandAt, m, animate)
 				parting := s.field.parts != nil || s.field.parted
 				s.field.parted = false
-				homingL1 := s.field.homing && !s.field.shiftActive && s.field.changeT < 0
 				emitCards := func() {
 					for _, fr := range drawn {
 						cd, ok := s.field.shown[fr.ID]
@@ -440,7 +493,7 @@ func (s *State) fieldView(c *ui.Ctx, semantic theme.Theme, look stageLook, x, w,
 							}
 						} else if tr, okT := s.field.shiftTracks[fr.ID]; okT {
 							y0, y1 := s.field.shiftOrigin[0].Y+tr.startRect.Y, s.field.shiftOrigin[1].Y+tr.endRect.Y
-							if (y0 > h+h/2 || y0+tr.startRect.H < -h/2) && (y1 > h+h/2 || y1+tr.endRect.H < -h/2) {
+							if min(y0, y1) > h+h/2 || max(y0+tr.startRect.H, y1+tr.endRect.H) < -h/2 {
 								if live[fr.ID] {
 									s.unbuilt(cd, fr.Rect)
 								}

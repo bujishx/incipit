@@ -344,62 +344,64 @@ func (s *State) suggestions(c *ui.Ctx, semantic theme.Theme, in *queryInput, slo
 				if animate {
 					hl.Animate(ui.Anim{Key: components.FLIPKey("qf-hl-" + prefix), Props: ui.AnimPos, Spring: components.Settle(components.MotionNormal)})
 				}
-				for _, item := range items {
-					item := item
-					ui.Key(c, item.Label, func() {
-						btn := ui.Row(c).H(ui.Px(row)).W(ui.Pct(1)).Shrink(0).
-							PadXY(theme.Space06.DIPs(scale), 0).Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space08.DIPs(scale)).
-							Cursor(input.CursorPointer).
-							Access(ui.Access{Role: input.RoleListItem, Label: item.Label, Actions: input.ActionPress}).
-							OnClick(func(*ui.InputEvent) {
-								if !in.completing(*curValPtr) || slot.buf.Text() != *curValPtr {
+				ui.Col(c).W(ui.Pct(1)).Body(func() {
+					for _, item := range items {
+						item := item
+						ui.Key(c, item.Label, func() {
+							btn := ui.Row(c).H(ui.Px(row)).W(ui.Pct(1)).Shrink(0).
+								PadXY(theme.Space06.DIPs(scale), 0).Align(ui.AlignStart, ui.AlignCenter).Gap(theme.Space08.DIPs(scale)).
+								Cursor(input.CursorPointer).
+								Access(ui.Access{Role: input.RoleListItem, Label: item.Label, Actions: input.ActionPress}).
+								OnClick(func(*ui.InputEvent) {
+									if !in.completing(*curValPtr) || slot.buf.Text() != *curValPtr {
+										return
+									}
+									ed := in.replacement(*curValPtr, item)
+									slot.buf.SetSelectionRunes(ed.from, ed.to)
+									slot.buf.ReplaceText(nil, ed.text)
+									if value != nil {
+										*value = slot.buf.Text()
+									}
+									slot.val.Set(slot.buf.Text())
+									slot.revSt.Touch()
+									inputRef.Focus(ui.FocusOpts{PreventScroll: true})
+									s.markDirty()
+								})
+							btn.Body(func() {
+								if item.Of == "tag" {
+									components.TagChip(c, "#"+strings.TrimPrefix(item.Label, "#"), theme.RowNote,
+										theme.Space04.DIPs(scale), width, semantic.Tag.Background, semantic.Tag.Foreground)
+									ui.Box(c).W(ui.Flex(1))
+									if item.Hint != "" {
+										components.CenteredLabel(c, item.Hint, theme.RowMeta, semantic.Text.Muted).Shrink(0)
+									}
 									return
 								}
-								ed := in.replacement(*curValPtr, item)
-								slot.buf.SetSelectionRunes(ed.from, ed.to)
-								slot.buf.ReplaceText(nil, ed.text)
-								if value != nil {
-									*value = slot.buf.Text()
-								}
-								slot.val.Set(slot.buf.Text())
-								slot.revSt.Touch()
-								inputRef.Focus(ui.FocusOpts{PreventScroll: true})
-								s.markDirty()
-							})
-						btn.Body(func() {
-							if item.Of == "tag" {
-								components.TagChip(c, "#"+strings.TrimPrefix(item.Label, "#"), theme.RowNote,
-									theme.Space04.DIPs(scale), width, semantic.Tag.Background, semantic.Tag.Foreground)
-								ui.Box(c).W(ui.Flex(1))
-								if item.Hint != "" {
-									components.CenteredLabel(c, item.Hint, theme.RowMeta, semantic.Text.Muted).Shrink(0)
-								}
-								return
-							}
-							components.BaselineRow(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(theme.Space08.DIPs(scale)).Body(func() {
-								color := semantic.Text.Default
-								if item.Of == "" {
-									color = semantic.Accent.Foreground
-									components.Label(c, item.Label, theme.RowTitle, color).MaxLines(1).Shrink(0)
-								} else {
-									components.Label(c, item.Label, theme.RowTitle, color).MaxLines(1).MinW(ui.Px(0))
-								}
-								ui.Box(c).W(ui.Flex(1))
-								if item.Hint != "" {
-									components.Label(c, item.Hint, theme.RowMeta, semantic.Text.Muted).MaxLines(1).Shrink(0)
-								}
+								components.BaselineRow(c).W(ui.Flex(1)).MinW(ui.Px(0)).Gap(theme.Space08.DIPs(scale)).Body(func() {
+									color := semantic.Text.Default
+									if item.Of == "" {
+										color = semantic.Accent.Foreground
+										components.Label(c, item.Label, theme.RowTitle, color).MaxLines(1).Shrink(0)
+									} else {
+										components.Label(c, item.Label, theme.RowTitle, color).MaxLines(1).MinW(ui.Px(0))
+									}
+									ui.Box(c).W(ui.Flex(1))
+									if item.Hint != "" {
+										components.Label(c, item.Hint, theme.RowMeta, semantic.Text.Muted).MaxLines(1).Shrink(0)
+									}
+								})
 							})
 						})
-					})
-				}
-				if chosen.Help != "" {
-					ui.Box(c).W(ui.Pct(1)).PadXY(0, pad).Body(func() {
-						components.HorizontalDivider(c, semantic, components.VariantDivider)
-					})
-					components.Label(c, chosen.Help, theme.RowNote, semantic.Text.Muted).
-						W(ui.Pct(1)).PadXY(theme.Space06.DIPs(scale), theme.Space02.DIPs(scale)).
-						MaxLines(3)
-				}
+					}
+					if chosen.Help != "" {
+						ui.Box(c).W(ui.Pct(1)).PadXY(0, pad).Body(func() {
+							components.HorizontalDivider(c, semantic, components.VariantDivider)
+						})
+						components.Label(c, chosen.Help, theme.RowNote, semantic.Text.Muted).
+							W(ui.Pct(1)).PadXY(theme.Space06.DIPs(scale), theme.Space02.DIPs(scale)).
+							MaxLines(3)
+					}
+				})
 			})
 		},
 		overlay.PopoverOpts{
