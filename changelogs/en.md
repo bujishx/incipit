@@ -1,3 +1,12 @@
+### 1.0.0-alpha.20
+
+Lighter, smoother Field and Desk animations, restored continuous rounded corners, and fixes for heading conversion and Settings pickers.
+
+- **Heading conversion across toolbar, Format menu, and Windows shortcuts:** Fixed turning paragraphs into headings via the writing dock and selection toolbar's **Turn Into** menu, kept **Format** menu heading items enabled for partial inline selections, and fixed `Ctrl+Alt+1/2/3` heading shortcuts on Windows. Thanks to dlam12138 for the report.
+- **Settings pickers, popovers, and control polish:** Clicking the **Dark color scheme**, **Light color scheme**, prose font, and **Restore Backup** pickers in Settings now opens them reliably with properly aligned dropdown chevrons, query-bar suggestion rows stack cleanly without overlapping, and clicking segmented controls such as **Caret motion** no longer flashes a keyboard focus ring. Thanks to chumyin for the Settings picker fix.
+- **Continuous rounded corners:** Restored smooth continuous (squircle) rounded corners across macOS and all platforms. Thanks to chumyin for the report.
+- **Lighter, steadier Field and Desk transitions:** Moved Field group shifts, search transitions, and Desk animations onto GPU-driven motion channels, significantly reducing CPU usage during animations while keeping card text crisp and consistent in weight mid-flight, preventing sheet word counts from flickering or lingering out of place, and moving cards, the search bar, and the top backdrop blur in lockstep when returning from scrolled Settings or groups.
+
 ### 1.0.0-alpha.19
 
 Fixes a startup crash on Hyprland and improves rendering of animated SVG icons at zero opacity.
