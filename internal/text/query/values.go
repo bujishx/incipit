@@ -116,6 +116,12 @@ func datePoint(v string, now time.Time) (point, bool) {
 	}
 	if n := len(v); n >= 2 {
 		if count, err := strconv.Atoi(v[:n-1]); err == nil && count >= 0 {
+			// AddDate rolls a missing day into the next month. Clamp the
+			// day first so that one month before March 31 stays in February.
+			calendarAge := func(years, months int) time.Time {
+				last := month.AddDate(-years, 1-months, -1).Day()
+				return now.AddDate(-years, -months, min(0, last-now.Day()))
+			}
 			at, unit := now, true
 			switch v[n-1] {
 			case 'd':
@@ -123,9 +129,9 @@ func datePoint(v string, now time.Time) (point, bool) {
 			case 'w':
 				at = now.AddDate(0, 0, -7*count)
 			case 'm':
-				at = now.AddDate(0, -count, 0)
+				at = calendarAge(0, count)
 			case 'y':
-				at = now.AddDate(-count, 0, 0)
+				at = calendarAge(count, 0)
 			default:
 				unit = false
 			}

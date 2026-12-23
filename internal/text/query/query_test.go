@@ -144,6 +144,28 @@ func TestDatesReadAtNow(t *testing.T) {
 	}
 }
 
+func TestCalendarAgesStayInTheRequestedMonth(t *testing.T) {
+	t.Parallel()
+	loc := time.FixedZone("UTC+8", 8*60*60)
+	at := func(y int, m time.Month, d int) time.Time {
+		return time.Date(y, m, d, 14, 30, 0, 0, loc)
+	}
+	for _, tc := range []struct {
+		query string
+		now   time.Time
+		want  Dates
+	}{
+		{"1m", at(2026, 3, 31), Dates{From: at(2026, 2, 28)}},
+		{">1m", at(2024, 3, 31), Dates{To: at(2024, 2, 29)}},
+		{"1y", at(2024, 2, 29), Dates{From: at(2023, 2, 28)}},
+		{"2m..1m", at(2026, 5, 31), Dates{From: at(2026, 3, 31), To: at(2026, 4, 30)}},
+	} {
+		if got, ok := ParseDates(tc.query, tc.now); !ok || got != tc.want {
+			t.Errorf("%s at %v: %v %v, want %v", tc.query, tc.now, got, ok, tc.want)
+		}
+	}
+}
+
 func TestCountsRead(t *testing.T) {
 	t.Parallel()
 	for v, want := range map[string]Counts{
